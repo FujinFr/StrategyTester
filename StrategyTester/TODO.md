@@ -52,16 +52,19 @@ Retour : `0` = OK, `≠0` = erreur.
 - FAIT **`src/indicators.{hpp,cpp}`** — `double sma(const vector<double>& close, int i, int period)`. Moyenne les `period` dernières clôtures jusqu'à `i`.
     Renvoie `-1` si historique insuffisant (`i+1 < period`).
 
-- FAIT **`src/strategies/strategy.hpp`** — classe abstraite. Virtuelle pure : `Signal next(const vector<double>& close, int i) const`.
+- FAIT **`src/strategies/strategy.hpp`** — classe abstraite. Virtuelle pure : `Signal next(const vector<ptr<srategy>> candles, int i) const`.
     **Règle anti-look-ahead : `next` ne lit JAMAIS au-delà de `i`.**
 
-- A VERIFIER **`src/strategies/sma_crossover.{hpp,cpp}`** — `SmaCrossover : Strategy`, construite `(fast, slow)`. `next` → `Long` si `sma(fast) > sma(slow)`, sinon `Flat`.
+- FAIT **`src/strategies/sma_crossover.{hpp,cpp}`** — `SmaCrossover : Strategy`, construite `(fast, slow)`. `next` → `Long` si `sma(fast) > sma(slow)`,
+  `Short` si `sma(fast) < sma(slow)`, `Flat` pendant la chauffe (`i < slow-1`) ou en cas d'égalité. Sommes glissantes (`fastSum`/`slowSum`) seedées une fois.
 
 - [ ] **`src/backtest.{hpp,cpp}`** — `Result run(candles, strat, initialCapital, feeBps)`. Tout-ou-rien, suis `cash` + `units` :
-  - entrée Long : `units = cash*(1-fee)/price` ; `cash = 0`
-  - sortie : `cash = units*price*(1-fee)` ; enregistre le `Trade`
-  - **frais à l'entrée ET à la sortie** (`fee = feeBps/10000`)
-  - `equity[i] = inPos ? units*price : cash`
+  - equity courante : `E = cash + units*price`
+  - position cible selon le signal : Long → `target = E/price` ; Short → `target = -E/price` ; Flat → `target = 0`
+  - transaction unique (entrée, sortie, flip) : `Δ = target - units` ; `cash -= Δ*price + fee*|Δ*price|` ; `units = target`
+  - **frais à l'entrée ET à la sortie** (`fee = feeBps/10000`), toujours soustrait sur `|Δ*price|`
+  - enregistre le `Trade` à chaque fermeture (`side` = signe de `units` avant fermeture : Long=1, Short=2)
+  - `equity[i] = cash + units*price`
 
 - [ ] **`src/metrics.{hpp,cpp}`** — `Metrics computeMetrics(result, candles, initial)` :
   - rendement total ; CAGR via durée réelle (secondes → années)

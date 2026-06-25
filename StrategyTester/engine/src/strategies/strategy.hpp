@@ -8,6 +8,6 @@ namespace st {
     class Strategy {
         public:
             virtual ~Strategy() = default;
-            virtual Signal next(const std::vector<double>& close, int i) const = 0;
+            virtual Signal next(const std::vector<Candle>& close, int i) const = 0;
     };
 }

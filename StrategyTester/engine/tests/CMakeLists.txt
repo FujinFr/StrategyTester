@@ -1,0 +1,28 @@
+# ÉCHAFAUDAGE — build isolé du seul test SmaCrossover.
+# Projet autonome (configurable seul) : ne dépend PAS du CMakeLists racine,
+# qui lui essaie de compiler api/backtest/metrics (pas encore écrits).
+#
+# On ne compile QUE ce qui est nécessaire à SmaCrossover :
+#   - src/indicators.cpp        (st::sma)
+#   - src/strategies/sma_crossover.cpp
+#   - le harnais de test
+#
+# Build :
+#   cmake -S engine/tests -B engine/tests/build
+#   cmake --build engine/tests/build
+#   ./engine/tests/build/test_sma_crossover
+
+cmake_minimum_required(VERSION 3.20)
+project(strategytester_tests CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+set(ENGINE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+add_executable(test_sma_crossover
+  test_sma_crossover.cpp
+  ${ENGINE_SRC}/src/indicators.cpp
+  ${ENGINE_SRC}/src/strategies/sma_crossover.cpp)
+
+target_include_directories(test_sma_crossover PRIVATE ${ENGINE_SRC}/src)

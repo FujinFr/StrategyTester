@@ -29,7 +29,7 @@ namespace st {
         double entryPrice;
         std::time_t exitTime;
         double exitPrice;
-        double resultOfTrade;
+        double resultOfTrade; // combien on a fait sur ce trade
     };
 
     // la structure qui garde les resultats concretement (plus-value, rendement...)
@@ -37,10 +37,10 @@ namespace st {
     {
         double totalReturnPercent;
         double compoundAnnualGrowthRate; // === taux de rendement moyen
-        double sharpe;
-        double maxDDPercent;
+        double sharpe; // savoir si les gains sont dus a de la technique OU du risque important
+        double maxDDPercent; // plus grosse perte
         double winRatePercent;
-        double profitFactor;
+        double profitFactor; // combien je gagne par euro perdu
         double numOfTrades;
         double reserved;
     };

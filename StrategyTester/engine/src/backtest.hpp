@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <vector>
 #include "./types.hpp"
 #include "strategies/strategy.hpp"
@@ -9,6 +10,6 @@ namespace st {
 
         public:
             // run le backtests avce les strategies donnes, les bougies trouvees...
-            Result run(std::vector<Candle>candles, std::vector<Strategy> strat, double initialCapital, double feeBps);
+            Result run(const std::vector<Candle>& candles, const Strategy& strat, double initialCapital, double feeBps);
     };
 }
