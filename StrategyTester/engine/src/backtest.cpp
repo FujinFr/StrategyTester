@@ -41,15 +41,13 @@ void makeMetrics(st::Metrics& metrics, const std::vector<double>& equity, const 
 
     // CAGR = (valInitiale / valfinale)**(1 / anneesPassees) - 1
     double rewardIndicator = equity[lastPriceIndex] / equity[0];
-    struct std::tm firstTime = *std::localtime(&candles[0].time);
-    struct std::tm lastTime = *std::localtime(&candles[candles.size() - 1].time);
-    double yearsPassed = lastTime.tm_year - firstTime.tm_year;
+    double yearsPassed = difftime(candles.back().time, candles.front().time) / (double)(365.25 * 24 * 3600);
 
     // si moins d'un an entre les 2
     if (yearsPassed == 0.00)
-        yearsPassed = 1;
-
-    metrics.compoundAnnualGrowthRate = std::pow(rewardIndicator, 1 / (double)yearsPassed) - 1;
+        metrics.compoundAnnualGrowthRate = 0.00;
+    else
+        metrics.compoundAnnualGrowthRate = std::pow(rewardIndicator, 1 / (double)yearsPassed) - 1;
 
     // number of trades
     metrics.numOfTrades = trades.size();
@@ -121,8 +119,9 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
             : 0.00;
         double entry = targetUnits - units;
 
-        if (entry != 0) {
-            // si on ne veut pas flat (== si on veut miser) ==> assez de bougies avant
+        // si le lastTrade existe pas, on dit au'on est en Flat
+        if (static_cast<double>(signalOfCandle) != lastTrade.value_or(st::Trade{.side=0.00}).side) {
+            // si la direction a change (short==> long, long ==> short, long ==> flat....)
 
             // on fais varier le capital avec ce qu'on mise
             initialCapital -= entry * price + (fee * std::abs(entry * price));
@@ -142,6 +141,9 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
                 // ajoute le trade, car il est fini
                 trades.push_back(*lastTrade);
 
+                // detruit le trade, car ds ts les cas on a fini avec
+                lastTrade = std::nullopt;
+
                 // si on a un flat, on arrete le trade, et on ne cree pas car FLAT
                 if (signalOfCandle == st::Signal::Flat)
                 {
@@ -154,7 +156,7 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
             double side = (signalOfCandle == st::Signal::Short) ? 2
                 : (signalOfCandle == st::Signal::Long) ? 1
                 : 0;
-            double entryPrice = candle.openPrice;
+            double entryPrice = candle.closePrice;
             std::time_t entryTime = candle.time;
 
             lastTrade = st::Trade{.side=side, .entryTime=entryTime, .entryPrice=entryPrice};
