@@ -3,12 +3,11 @@
 #include <cstddef>
 #include <cstdlib>
 #include <ctime>
-#include <iterator>
-#include <memory>
 #include "strategies/strategy.hpp"
 #include "types.hpp"
 #include <cmath>
 #include <numeric>
+#include <optional>
 #include <vector>
 
 // equity = les differents nveaux du wallet
@@ -26,15 +25,16 @@ void makeMetrics(st::Metrics& metrics, const std::vector<double>& equity, const 
 
     // tous les trades gagnants
     std::vector<double> winningTrades;
-    std::copy_if(trades.begin(), trades.end(), std::back_inserter(winningTrades)  , [](double result) {
-            return result > 0;
-            });
-
     // tous les trades perdants
     std::vector<double> loosingTrades;
-    std::copy_if(trades.begin(), trades.end(), std::back_inserter(loosingTrades)  , [](double result) {
-            return result < 0;
-            });
+    for(const auto& trade : trades) {
+        if(trade.resultOfTrade > 0) {
+            winningTrades.push_back(std::fabs(trade.resultOfTrade));
+        }
+        else if(trade.resultOfTrade < 0) {
+            loosingTrades.push_back(std::fabs(trade.resultOfTrade));
+        }
+    }
 
     double totalWon = std::accumulate(winningTrades.begin(), winningTrades.end(), 0.00);
     double absoluteTotalLost = std::fabs(std::accumulate(loosingTrades.begin(), loosingTrades.end(), 0.00));
@@ -45,12 +45,18 @@ void makeMetrics(st::Metrics& metrics, const std::vector<double>& equity, const 
     struct std::tm lastTime = *std::localtime(&candles[candles.size() - 1].time);
     double yearsPassed = lastTime.tm_year - firstTime.tm_year;
 
+    // si moins d'un an entre les 2
+    if (yearsPassed == 0.00)
+        yearsPassed = 1;
+
     metrics.compoundAnnualGrowthRate = std::pow(rewardIndicator, 1 / (double)yearsPassed) - 1;
 
     // number of trades
-    metrics.numOfTrades = candles.size();
+    metrics.numOfTrades = trades.size();
 
     // Profit Factor = cbn je gagne par euro perdu
+    if (absoluteTotalLost == 0.00)
+        absoluteTotalLost = 1;
     metrics.profitFactor = (totalWon / absoluteTotalLost);
 
     // max draw down = cbn j'ai perdu au max (%)
@@ -78,31 +84,11 @@ void makeMetrics(st::Metrics& metrics, const std::vector<double>& equity, const 
     }
     else {
         double deltaAverageReturnByYear = std::sqrt(variance);
-        metrics.sharpe = (metrics.compoundAnnualGrowthRate - 0.03) / deltaAverageReturnByYear * std::sqrt(252);
+        metrics.sharpe = (average - (0.03 / 252)) / deltaAverageReturnByYear * std::sqrt(252);
     }
 
     // total return percent = pourcent brut gagne
     metrics.totalReturnPercent = (equity[equity.size() - 1] - equity[0]) / equity[0] * 100;
-}
-
-double calculateResultOfTrade(const std::vector<st::Candle>& candles, std::size_t& i, double openPrice, st::Signal signal) {
-    
-    double res = 0.00;
-    bool request = (signal == st::Signal::Short) ? candles[i].openPrice > candles[i].closePrice
-                    : (signal == st::Signal::Long) ? candles[i].openPrice < candles[i].closePrice
-                    : false;
-
-    // LONG: du tant que ca monte, on augmente le gain, et l'index
-    // SHORT: du tant que ca baisse, on baisse le gain, et on monte l'index
-    while (request) {
-        request = (signal == st::Signal::Short) ? candles[i].openPrice > candles[i].closePrice
-                    : (signal == st::Signal::Long) ? candles[i].openPrice < candles[i].closePrice
-                    : false;
-        res += std::fabs(candles[i].openPrice - candles[i].closePrice);
-        i++;
-    }
-
-    return res;
 }
 
 st::Result st::Backtest::run(const std::vector<Candle>& candles,
@@ -116,6 +102,8 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
     std::vector<Trade> trades; // tous les trades (1 trade = 1 bougie)
     Metrics metrics; // les resultats a la fin
 
+    // le dernier trade qui est a save
+    std::optional<st::Trade> lastTrade;
     // pour ttes les bougies
     for (std::size_t i = 0; i < candles.size(); i++) {
 
@@ -127,37 +115,65 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
 
         double price = candles[i].closePrice;
         double currentEquity = initialCapital + units * price;
-
         // si signal == long ==> un nbr d'actions target SINN SI short ==> autre target SINN flat ==> 0.00 (on ne mise pas)
         double targetUnits = (signalOfCandle == st::Signal::Long) ? currentEquity / price
-                                : (signalOfCandle == st::Signal::Short) ? - currentEquity / price
-                                : 0.00;
-
+            : (signalOfCandle == st::Signal::Short) ? - currentEquity / price
+            : 0.00;
         double entry = targetUnits - units;
-        // si on ne veut pas flat ==> assez de bougies avant
+
         if (entry != 0) {
+            // si on ne veut pas flat (== si on veut miser) ==> assez de bougies avant
+
+            // on fais varier le capital avec ce qu'on mise
             initialCapital -= entry * price + (fee * std::abs(entry * price));
+            // le nbr d'actions du trade avant, pour pouvoir calculer le resultOfTrade
+            double saveUnitsOfPreviousTrade = units;
             units = targetUnits;
 
-            // creation du trade selon la bougie
-            st::Trade trade;
+            if (lastTrade) {
+                // si on avait un trade avant ==> on le cloture et le push_back
+
+                lastTrade->exitTime = candle.time;
+                lastTrade->exitPrice = candle.closePrice;
+                // le resultat sur le total de la position prise
+                if (lastTrade->side == 2 || lastTrade->side == 1) // si short OU long (unist gere le signe)
+                    lastTrade->resultOfTrade = (lastTrade->exitPrice - lastTrade->entryPrice) * saveUnitsOfPreviousTrade;
+
+                // ajoute le trade, car il est fini
+                trades.push_back(*lastTrade);
+
+                // si on a un flat, on arrete le trade, et on ne cree pas car FLAT
+                if (signalOfCandle == st::Signal::Flat)
+                {
+                    equity.push_back(initialCapital + units * price);
+                    continue;
+                }
+            }
+
             // comment la bougie etait
-            trade.side = (signalOfCandle == st::Signal::Short) ? 2
-                         : (signalOfCandle == st::Signal::Long) ? 1
-                         : 0;
-            trade.entryPrice = candle.openPrice;
-            trade.entryTime = candle.time;
-            trade.exitPrice = candle.closePrice;
-            trade.exitTime = candle.time;
+            double side = (signalOfCandle == st::Signal::Short) ? 2
+                : (signalOfCandle == st::Signal::Long) ? 1
+                : 0;
+            double entryPrice = candle.openPrice;
+            std::time_t entryTime = candle.time;
 
-            // le resultat sur le total de la position prise
-            trade.resultOfTrade = calculateResultOfTrade(candles, i, candle.openPrice, signalOfCandle);
-
-            // ajoute ce trade a la liste
-            trades.push_back(trade);
+            lastTrade = st::Trade{.side=side, .entryTime=entryTime, .entryPrice=entryPrice};
         }
 
         equity.push_back(initialCapital + units * price);
+    }
+
+    // si y'a un dernier trade pas close
+    if (lastTrade) {
+        // si on avait un trade avant ==> on le cloture et le push_back
+
+        lastTrade->exitTime = candles[candles.size() - 1].time;
+        lastTrade->exitPrice = candles[candles.size() - 1].closePrice;
+        // le resultat sur le total de la position prise
+        if (lastTrade->side == 2 || lastTrade->side == 1) // si short OU long (units gere le signe)
+            lastTrade->resultOfTrade = (lastTrade->exitPrice - lastTrade->entryPrice) * units;
+
+        trades.push_back(*lastTrade);
     }
 
     // faire les metrics (== resultat de l'operation)
