@@ -27,10 +27,11 @@ add_executable(test_sma_crossover
 
 target_include_directories(test_sma_crossover PRIVATE ${ENGINE_SRC}/src)
 
-# Harnais pour Backtest::run (backtest.cpp contient makeMetrics : pas besoin de metrics.cpp)
+# Harnais pour Backtest::run (makeMetrics vit maintenant dans metrics.cpp)
 add_executable(test_run
   test_run.cpp
   ${ENGINE_SRC}/src/backtest.cpp
+  ${ENGINE_SRC}/src/metrics.cpp
   ${ENGINE_SRC}/src/indicators.cpp
   ${ENGINE_SRC}/src/strategies/sma_crossover.cpp)
 

@@ -16,7 +16,5 @@ int run_backtest(const double* candles, int n, int strategy_id,
                  double* out_equity, double* out_trades, int max_trades,
                  int* out_n_trades, double* out_metrics);
 #endif
-ENGINE_API_H
-#define ENGINE_API_H
 #endif // !ENGINE_API_H
 

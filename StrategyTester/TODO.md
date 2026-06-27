@@ -58,7 +58,7 @@ Retour : `0` = OK, `≠0` = erreur.
 - FAIT **`src/strategies/sma_crossover.{hpp,cpp}`** — `SmaCrossover : Strategy`, construite `(fast, slow)`. `next` → `Long` si `sma(fast) > sma(slow)`,
   `Short` si `sma(fast) < sma(slow)`, `Flat` pendant la chauffe (`i < slow-1`) ou en cas d'égalité. Sommes glissantes (`fastSum`/`slowSum`) seedées une fois.
 
-- [ ] **`src/backtest.{hpp,cpp}`** — `Result run(candles, strat, initialCapital, feeBps)`. Tout-ou-rien, suis `cash` + `units` :
+- FAIT **`src/backtest.{hpp,cpp}`** — `Result run(candles, strat, initialCapital, feeBps)`. Tout-ou-rien, suis `cash` + `units` :
   - equity courante : `E = cash + units*price`
   - position cible selon le signal : Long → `target = E/price` ; Short → `target = -E/price` ; Flat → `target = 0`
   - transaction unique (entrée, sortie, flip) : `Δ = target - units` ; `cash -= Δ*price + fee*|Δ*price|` ; `units = target`
@@ -66,7 +66,7 @@ Retour : `0` = OK, `≠0` = erreur.
   - enregistre le `Trade` à chaque fermeture (`side` = signe de `units` avant fermeture : Long=1, Short=2)
   - `equity[i] = cash + units*price`
 
-- [ ] **`src/metrics.{hpp,cpp}`** — `Metrics computeMetrics(result, candles, initial)` :
+- FAIT **`src/metrics.{hpp,cpp}`** — `Metrics computeMetrics(result, candles, initial)` :
   - rendement total ; CAGR via durée réelle (secondes → années)
   - **Sharpe annualisé** : `mean/std × √252` sur les rendements barre-à-barre de l'equity
   - max drawdown (suivi du pic courant) ; win rate ; profit factor
@@ -78,7 +78,7 @@ Retour : `0` = OK, `≠0` = erreur.
 - [ ] **`src/main.cpp`** — `main()` de test natif : génère une marche aléatoire **déterministe** (LCG seedé) ~1000 bougies, appelle `run_backtest`, `printf` les métriques.
     Ton banc d'essai sans Java.
 
-- FAIT **`CMakeLists.txt`** — déjà écrit. (Rappel : quand tu ajoutes une stratégie, ajoute son `.cpp` ici **+** dans le `switch` de `api.cpp`.)
+- FAIT **`CMakeLists.txt`** — déjà écrit. (Rappel : quand on ajoute une stratégie, on ajoute son `.cpp` ici  dans le `switch` de `api.cpp`.)
 
 **✅ Checkpoint :** `cd engine && cmake -B build && cmake --build build && ./build/engine_cli`
 
