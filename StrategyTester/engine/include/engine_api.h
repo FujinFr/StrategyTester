@@ -9,12 +9,14 @@
 extern "C" int run_backtest(const double* candles, int n, int strategy_id,
                  const double* params, int n_params,
                  double* out_equity, double* out_trades, int max_trades,
-                 int* out_n_trades, double* out_metrics);
+                 int* out_n_trades, double* out_metrics
+                 , double initialCapital, double fee);
 #else // for C
 int run_backtest(const double* candles, int n, int strategy_id,
                  const double* params, int n_params,
                  double* out_equity, double* out_trades, int max_trades,
-                 int* out_n_trades, double* out_metrics);
+                 int* out_n_trades, double* out_metrics
+                 , double initialCapital, double fee);
 #endif
 #endif // !ENGINE_API_H
 

@@ -72,10 +72,10 @@ Retour : `0` = OK, `≠0` = erreur.
   - max drawdown (suivi du pic courant) ; win rate ; profit factor
   - protège le `std` contre une variance négative (flottant)
 
-- [ ] **`src/api.cpp`** — implémente `run_backtest` : reconstruis `vector<Candle>` depuis `candles` à plat, lis les params (défauts si `n_params` plus petit),
+- FAIT **`src/api.cpp`** — implémente `run_backtest` : reconstruis `vector<Candle>` depuis `candles` à plat, lis les params (défauts si `n_params` plus petit),
     choisis la stratégie via `switch(strategy_id)`, appelle `run` + `computeMetrics`, **recopie** equity/trades/metrics dans les buffers (respecte les strides), borne par `max_trades`.
 
-- [ ] **`src/main.cpp`** — `main()` de test natif : génère une marche aléatoire **déterministe** (LCG seedé) ~1000 bougies, appelle `run_backtest`, `printf` les métriques.
+- FAIT **`src/main.cpp`** — `main()` de test natif : génère une marche aléatoire **déterministe** (LCG seedé) ~1000 bougies, appelle `run_backtest`, `printf` les métriques.
     Ton banc d'essai sans Java.
 
 - FAIT **`CMakeLists.txt`** — déjà écrit. (Rappel : quand on ajoute une stratégie, on ajoute son `.cpp` ici  dans le `switch` de `api.cpp`.)

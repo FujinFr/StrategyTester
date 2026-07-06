@@ -36,3 +36,14 @@ add_executable(test_run
   ${ENGINE_SRC}/src/strategies/sma_crossover.cpp)
 
 target_include_directories(test_run PRIVATE ${ENGINE_SRC}/src)
+
+# Harnais de frontière C-ABI : appelle run_backtest en tableaux plats (comme le fera Java/FFM)
+add_executable(test_api
+  test_api.cpp
+  ${ENGINE_SRC}/src/api.cpp
+  ${ENGINE_SRC}/src/backtest.cpp
+  ${ENGINE_SRC}/src/metrics.cpp
+  ${ENGINE_SRC}/src/indicators.cpp
+  ${ENGINE_SRC}/src/strategies/sma_crossover.cpp)
+
+target_include_directories(test_api PRIVATE ${ENGINE_SRC}/src ${ENGINE_SRC}/include)

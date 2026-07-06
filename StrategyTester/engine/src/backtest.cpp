@@ -25,17 +25,17 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
 
     // le dernier trade qui est a save
     std::optional<st::Trade> lastTrade;
+    std::optional<st::Signal> pendingSignal;
     // pour ttes les bougies
     for (std::size_t i = 0; i < candles.size(); i++) {
 
         // la bougie analysee
         st::Candle candle = candles[i];
 
-        // calcule pour chaque strategie son evelotion ==> ex (pour sma): long si evolue plus que la tendance SINN short
-        st::Signal signalOfCandle = strat.next(candles, i);
+        st::Signal signalOfCandle = pendingSignal.value_or(st::Signal::Flat);
+        double currentEquity = initialCapital + units * candle.openPrice;
 
-        double price = candles[i].closePrice;
-        double currentEquity = initialCapital + units * price;
+        double price = candle.openPrice;
         // si signal == long ==> un nbr d'actions target SINN SI short ==> autre target SINN flat ==> 0.00 (on ne mise pas)
         double targetUnits = (signalOfCandle == st::Signal::Long) ? currentEquity / price
             : (signalOfCandle == st::Signal::Short) ? - currentEquity / price
@@ -56,7 +56,7 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
                 // si on avait un trade avant ==> on le cloture et le push_back
 
                 lastTrade->exitTime = candle.time;
-                lastTrade->exitPrice = candle.closePrice;
+                lastTrade->exitPrice = candle.openPrice;
                 // le resultat sur le total de la position prise
                 if (lastTrade->side == 2 || lastTrade->side == 1) // si short OU long (unist gere le signe)
                     lastTrade->resultOfTrade = (lastTrade->exitPrice - lastTrade->entryPrice) * saveUnitsOfPreviousTrade;
@@ -70,7 +70,8 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
                 // si on a un flat, on arrete le trade, et on ne cree pas car FLAT
                 if (signalOfCandle == st::Signal::Flat)
                 {
-                    equity.push_back(initialCapital + units * price);
+                    equity.push_back(initialCapital + units * candle.closePrice);
+                    pendingSignal = strat.next(candles, i);
                     continue;
                 }
             }
@@ -79,13 +80,15 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
             double side = (signalOfCandle == st::Signal::Short) ? 2
                 : (signalOfCandle == st::Signal::Long) ? 1
                 : 0;
-            double entryPrice = candle.closePrice;
+            double entryPrice = candle.openPrice;
             std::time_t entryTime = candle.time;
 
             lastTrade = st::Trade{.side=side, .entryTime=entryTime, .entryPrice=entryPrice};
         }
 
-        equity.push_back(initialCapital + units * price);
+        equity.push_back(initialCapital + units * candle.closePrice);
+        // calcule pour chaque strategie son evelotion ==> ex (pour sma): long si evolue plus que la tendance SINN short
+        pendingSignal = strat.next(candles, i);
     }
 
     // si y'a un dernier trade pas close
