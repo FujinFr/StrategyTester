@@ -1,171 +1,171 @@
 # StrategyTester — Ce qu'il faut coder
 
-Stack : TSX, Java, C++
+Stack : C++ (moteur) · Java/Spring (API + pont FFM) · React/TSX (UI)
 
 ---
 
-## Ordre de dev
+## Ordre de dev global
 
-1. **Moteur C++ seul** → `make run-engine` doit afficher des métriques cohérentes.
-2. **Pont FFM** avec un `run_backtest` qui renvoie une valeur bidon → `curl` l'endpoint, ça répond.
-3. **Vraie logique** dans le moteur.
-4. **Front** en dernier.
+1. ✅ **Moteur C++ seul** — `make run-engine` affiche des métriques cohérentes.
+2. 🚧 **Pont FFM** — Java appelle `run_backtest` sur des bougies synthétiques → mêmes chiffres que `test_api`.
+3. ⬜ **Données réelles + REST** — CSV Nasdaq daily, endpoint `POST /api/backtest`, `curl` répond.
+4. ⬜ **Front React** — formulaire + equity curve + tableau de trades + métriques.
+5. ⬜ **Voie B (AST + IA locale)** — seulement quand 1→4 tournent de bout en bout.
 
 ---
 
 ## ⚠️ Le contrat partagé (C++ ET Java doivent matcher à l'identique)
 
-C'est ici que naissent 90 % des bugs d'interop. À figer une fois.
+C'est ici que naissent 90 % des bugs d'interop. **Source de vérité : `engine/include/engine_api.h`.**
 
-**Signature C ABI** (`engine_api.h`, sous `extern "C"`) :
+**Signature C ABI — 12 paramètres** (l'ordre est sacré) :
 ```c
 int run_backtest(const double* candles, int n, int strategy_id,
                  const double* params, int n_params,
                  double* out_equity, double* out_trades, int max_trades,
-                 int* out_n_trades, double* out_metrics);
+                 int* out_n_trades, double* out_metrics,
+                 double initialCapital, double fee);
 ```
 
 **Layouts à plat (tableaux de `double`) :**
-| Buffer        | Taille          | Contenu (par élément)                                      |
-|---------------|-----------------|-----------------------------------------------------------|
-| `candles`     | 6 × n           | `[time, open, high, low, close, volume]`                  |
-| `out_equity`  | n               | valeur du portefeuille à chaque barre                     |
+| Buffer        | Taille          | Contenu (par élément)                                           |
+|---------------|-----------------|-----------------------------------------------------------------|
+| `candles`     | 6 × n           | `[time, open, high, low, close, volume]`                        |
+| `params`      | n_params        | `params[0]=fast`, `params[1]=slow` (pour SmaCrossover)          |
+| `out_equity`  | n               | valeur du portefeuille à chaque barre                           |
 | `out_trades`  | 6 × max_trades  | `[side, entryTime, entryPrice, exitTime, exitPrice, returnPct]` |
-| `out_metrics` | ≥ 8             | voir ordre ci-dessous                                     |
+| `out_metrics` | ≥ 8             | voir ordre ci-dessous                                           |
+
+- `side` : 1.0 = Long, 2.0 = Short.
+- `fee` : en **basis points** (10.0 = 0,10 %), appliqués à l'entrée ET à la sortie.
+- Retour : `0` = OK, `≠0` = erreur.
 
 **Ordre des métriques** (à ne jamais changer) :
 `[0]totalReturn% · [1]cagr% · [2]sharpe · [3]maxDD% · [4]winRate% · [5]profitFactor · [6]numTrades · [7]réservé`
 
-**Params** : `params[0]=fast`, `params[1]=slow`, `params[2]=feeBps`.
+---
 
-Retour : `0` = OK, `≠0` = erreur.
+## C++ — `engine/` — ✅ FAIT
+
+`engine_api.h` · `types.hpp` · `indicators.{hpp,cpp}` · `strategies/strategy.hpp` ·
+`strategies/sma_crossover.{hpp,cpp}` · `backtest.{hpp,cpp}` · `metrics.cpp` · `api.cpp` ·
+harnais `tests/` (sma_crossover, run, api) · CLI `src/main.cpp`.
+
+Vérification : `make run-engine` et `make test-engine`.
 
 ---
 
-## C++ — `engine/`
+## Java — `backend/` — 🚧 EN COURS (ordre EXACT des fichiers)
 
-- FAIT **`include/engine_api.h`** — la signature ci-dessus, sous `extern "C"`. Documente les layouts en commentaire.
+Package : `com.baptiste.backtester`. Les squelettes vides existent déjà.
+Échafaudage déjà posé : `build.gradle` (tâche `buildEngine`, `--enable-native-access`,
+system property `engine.lib-path`) · `application.yml`.
 
-- FAIT **`src/types.hpp`** — `namespace st`. Structs internes : `Candle`, `enum class Signal{Flat,Long}`, `Trade`, `Metrics`,
-        `Result{vector<double> equity; vector<Trade> trades; Metrics metrics;}`.
+### 1. `api/dto/` — les 5 records miroirs (échauffement, ~15 min)
+Miroirs des structs C++ (règle « types miroirs » du CLAUDE.md). Dans l'ordre :
+1. `TradeDto.java` — record : side, entryTime, entryPrice, exitTime, exitPrice, returnPct.
+2. `MetricsDto.java` — record : les 7 métriques (le champ réservé ne traverse pas).
+3. `EquityPoint.java` — record : time, equity.
+4. `BacktestRequest.java` — record : ce que le front enverra (strategyId, params,
+   initialCapital, feeBps, bornes de dates).
+5. `BacktestResponse.java` — record : metrics + equity + trades.
 
-- FAIT **`src/indicators.{hpp,cpp}`** — `double sma(const vector<double>& close, int i, int period)`. Moyenne les `period` dernières clôtures jusqu'à `i`.
-    Renvoie `-1` si historique insuffisant (`i+1 < period`).
+### 2. `engine/NativeEngine.java` — le downcall (CŒUR, le morceau délicat)
+Responsabilité unique : charger la dylib et exposer le `MethodHandle` de `run_backtest`.
+Ne connaît QUE le C ABI — aucun DTO ici.
+- `SymbolLookup` sur le chemin de la dylib → trouve le symbole `run_backtest`.
+- `FunctionDescriptor` : traduire les 12 paramètres UN PAR UN, dans l'ordre.
+  Questions à te poser : `const double*` → quel `ValueLayout` ? `int` → lequel ?
+  Et le `int*` de `out_n_trades` — pointeur ou entier ?
+- `Linker.nativeLinker().downcallHandle(...)` → `MethodHandle`, construit UNE fois.
+- Doc : https://openjdk.org/jeps/454 ·
+  https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/foreign/package-summary.html
 
-- FAIT **`src/strategies/strategy.hpp`** — classe abstraite. Virtuelle pure : `Signal next(const vector<ptr<srategy>> candles, int i) const`.
-    **Règle anti-look-ahead : `next` ne lit JAMAIS au-delà de `i`.**
+### 3. `engine/EngineBridge.java` — le marshalling (CŒUR)
+Responsabilité unique : DTOs ↔ segments off-heap, UN SEUL downcall (règle d'or).
+- `Arena.ofConfined()` en try-with-resources.
+- Allouer : candles 6×n, params, out_equity n, out_trades 6×max_trades,
+  out_n_trades (1 int), out_metrics 8.
+- Remplir candles (à plat, même ordre que le C++), invoquer, vérifier rc == 0,
+  **relire les sorties AVANT la fin du try** (l'Arena meurt à la sortie),
+  reconstruire les DTOs.
+- Piège : ne lire que `out_n_trades` trades dans out_trades, pas max_trades.
+- Doc : https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/foreign/Arena.html ·
+  https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/foreign/MemorySegment.html
 
-- FAIT **`src/strategies/sma_crossover.{hpp,cpp}`** — `SmaCrossover : Strategy`, construite `(fast, slow)`. `next` → `Long` si `sma(fast) > sma(slow)`,
-  `Short` si `sma(fast) < sma(slow)`, `Flat` pendant la chauffe (`i < slow-1`) ou en cas d'égalité. Sommes glissantes (`fastSum`/`slowSum`) seedées une fois.
+### 4. `NativeEngineTest.java` (test JUnit — échafaudage) → **CHECKPOINT FFM**
+Régénère les MÊMES 400 bougies synthétiques que `tests/test_api.cpp`
+(même formule sinusoïdale, SMA 10/30, capital 10000, fee 10 bps) et vérifie que
+les métriques Java == métriques C++ (totalReturn ≈ 40.13 %, 11 trades…).
+Si ça matche : la frontière est prouvée. `cd backend && ./gradlew test`.
 
-- FAIT **`src/backtest.{hpp,cpp}`** — `Result run(candles, strat, initialCapital, feeBps)`. Tout-ou-rien, suis `cash` + `units` :
-  - equity courante : `E = cash + units*price`
-  - position cible selon le signal : Long → `target = E/price` ; Short → `target = -E/price` ; Flat → `target = 0`
-  - transaction unique (entrée, sortie, flip) : `Δ = target - units` ; `cash -= Δ*price + fee*|Δ*price|` ; `units = target`
-  - **frais à l'entrée ET à la sortie** (`fee = feeBps/10000`), toujours soustrait sur `|Δ*price|`
-  - enregistre le `Trade` à chaque fermeture (`side` = signe de `units` avant fermeture : Long=1, Short=2)
-  - `equity[i] = cash + units*price`
+### 5. `engine/EngineConfig.java` — wiring Spring
+`@Configuration` : lit `engine.lib-path` (application.yml / system property),
+expose NativeEngine + EngineBridge en beans.
+Doc : https://docs.spring.io/spring-boot/reference/features/external-config.html
 
-- FAIT **`src/metrics.{hpp,cpp}`** — `Metrics computeMetrics(result, candles, initial)` :
-  - rendement total ; CAGR via durée réelle (secondes → années)
-  - **Sharpe annualisé** : `mean/std × √252` sur les rendements barre-à-barre de l'equity
-  - max drawdown (suivi du pic courant) ; win rate ; profit factor
-  - protège le `std` contre une variance négative (flottant)
+### 6. Données : récupérer le CSV Nasdaq daily (pas du code)
+`backend/src/main/resources/data/nasdaq_daily.csv`. Source à choisir
+(ex. stooq.com symbole `^ndx`, export Yahoo Finance). Format attendu :
+date, open, high, low, close, volume.
 
-- FAIT **`src/api.cpp`** — implémente `run_backtest` : reconstruis `vector<Candle>` depuis `candles` à plat, lis les params (défauts si `n_params` plus petit),
-    choisis la stratégie via `switch(strategy_id)`, appelle `run` + `computeMetrics`, **recopie** equity/trades/metrics dans les buffers (respecte les strides), borne par `max_trades`.
+### 7. `data/MarketDataService.java` — chargement des données (CŒUR)
+Lit le CSV → liste de bougies triées par date croissante, filtrées sur la
+période demandée. C'est LUI qui garantit l'ordre chronologique.
 
-- FAIT **`src/main.cpp`** — `main()` de test natif : génère une marche aléatoire **déterministe** (LCG seedé) ~1000 bougies, appelle `run_backtest`, `printf` les métriques.
-    Ton banc d'essai sans Java.
+### 8. `api/BacktestController.java` — le REST (CŒUR)
+`POST /api/backtest` : BacktestRequest → MarketDataService → EngineBridge →
+BacktestResponse. CORS pour le front Vite (:5173).
+Doc : https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller.html ·
+https://docs.spring.io/spring-framework/reference/web/webmvc-cors.html
 
-- FAIT **`CMakeLists.txt`** — déjà écrit. (Rappel : quand on ajoute une stratégie, on ajoute son `.cpp` ici  dans le `switch` de `api.cpp`.)
-
-**✅ Checkpoint :** `cd engine && cmake -B build && cmake --build build && ./build/engine_cli`
-
----
-
-## Java — `backend/`
-
-- [ ] **`api/dto/` (5 records)** — miroirs du JSON :
-  - `BacktestRequest(String symbol, from, to, int fastPeriod, slowPeriod, double feeBps, initialCapital)`
-  - `EquityPoint(long time, double equity)`
-  - `TradeDto(String side, long entryTime, double entryPrice, long exitTime, double exitPrice, double returnPct)`
-  - `MetricsDto(double totalReturnPct, cagr, sharpe, maxDrawdownPct, winRate, profitFactor, int numTrades)`
-  - `BacktestResponse(List<EquityPoint> equityCurve, List<TradeDto> trades, MetricsDto metrics)`
-
-- [ ] **`engine/NativeEngine.java`** — le pont FFM (le morceau délicat). Au constructeur :
-  - `Linker.nativeLinker()` + `SymbolLookup.libraryLookup(libPath, Arena.global())`
-  - `FunctionDescriptor.of(...)` dans l'ordre EXACT du header :
-        retour `JAVA_INT`, puis `ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS`
-  - `linker.downcallHandle(lookup.find("run_backtest").orElseThrow(), desc)`
-  - Méthode `run(...)` : dans `try (Arena arena = Arena.ofConfined())`, `allocateFrom` pour les entrées, `allocate` pour les sorties, **UN SEUL** `handle.invoke(...)`,
-        relis avec `toArray(JAVA_DOUBLE)` / `get(JAVA_INT,0)`.
-  - **Règle d'or : une seule traversée, jamais par bougie.**
-
-- [ ] **`engine/EngineBridge.java`** — conversion : `List<double[]>` → `double[n*6]` (`System.arraycopy`) → `NativeEngine.run` → reconstruis `BacktestResponse`
-    (zippe equity + timestamps, déroule trades par paquets de 6, mappe metrics).
-
-- [ ] **`engine/EngineConfig.java`** — `@Configuration`, 2 `@Bean` : `NativeEngine` (`@Value("${engine.lib-path}")`) et `EngineBridge`.
-
-- [ ] **`data/MarketDataService.java`** — `@Service`, `List<double[]> fetch(symbol, from, to)`. Pour démarrer : même marche aléatoire déterministe que `main.cpp`.
-    (Vrai fetch Stooq plus tard, ici.)
-
-- [ ] **`api/BacktestController.java`** — `@RestController`, `@PostMapping("/api/backtest")` : `fetch` → `params = {fast, slow, feeBps}` → `engineBridge.run(candles, 0, params)`.
-
-- [ ] **`resources/application.yml`** :
-  ```yaml
-  server:
-    port: 8080
-  engine:
-    lib-path: ${ENGINE_LIB:../engine/build/libstrategytester.dylib}
-  ```
-
-- [ ] **`build.gradle`** (généré, à éditer) — ajoute à la fin :
-  ```groovy
-  tasks.register('buildEngine', Exec) {
-      workingDir = file('../engine')
-      commandLine 'sh', '-c', 'cmake -B build && cmake --build build'
-  }
-  tasks.named('bootRun') {
-      dependsOn 'buildEngine'
-      jvmArgs = ['--enable-native-access=ALL-UNNAMED']
-  }
-  ```
-
-**✅ Checkpoint :** `run_backtest` renvoie une valeur bidon → `./gradlew bootRun` → `curl` l'endpoint répond.
+### 9. **CHECKPOINT REST** — le backend répond
+`make run-backend` puis :
+```
+curl -s -X POST localhost:8080/api/backtest -H 'Content-Type: application/json' \
+  -d '{"strategyId":0,"params":[10,30],"initialCapital":10000,"feeBps":10}'
+```
 
 ---
 
-## React — `frontend/`
+## React — `frontend/` — ⬜ (ordre des fichiers)
 
-- [ ] **`vite.config.ts`** — plugin React + proxy (interconnexion réseau, évite le CORS) :
-  ```ts
-  server: { proxy: { '/api': 'http://localhost:8080' } }
-  ```
-- [ ] **`src/types.ts`** — interfaces miroir des DTO Java (mêmes champs) : `EquityPoint`, `Trade`, `Metrics`, `BacktestResponse`, `BacktestRequest`.
-- [ ] **`src/api/client.ts`** — `runBacktest(req): Promise<BacktestResponse>` : `fetch('/api/backtest', POST, JSON)`, throw si `!res.ok`.
-- [ ] **`src/ui/StrategyForm.tsx`** — champs (symbole, SMA fast/slow, frais, capital) en `useState` + bouton `onRun`. Props `{ onRun, loading }`.
-- [ ] **`src/ui/EquityChart.tsx`** — `lightweight-charts` v4 dans `useEffect([data])` : `createChart` → `addLineSeries` → `setData(data.map(p => ({ time: p.time as UTCTimestamp, value: p.equity })))` → `fitContent()`. **Nettoie avec `chart.remove()` au retour.**
-- [ ] **`src/ui/MetricsPanel.tsx`** — les 7 métriques en cartes. Props `{ m: Metrics }`.
-- [ ] **`src/ui/TradesTable.tsx`** — tableau des trades (dates `new Date(t*1000)`, `returnPct` colorée selon le signe). Props `{ trades: Trade[] }`.
-- [ ] **`src/App.tsx`** — état (`result`, `loading`, `error`), `handleRun` (try/catch autour de `runBacktest`), compose le form + (si résultat) panel + chart + table.
+1. `src/types.ts` — interfaces TS miroirs des DTOs Java (3e couche de la règle miroirs).
+2. `src/api.ts` — un `fetch` typé vers `POST /api/backtest`.
+3. Formulaire de config (stratégie, fast/slow, capital, fees, période).
+4. Affichage métriques (cartes chiffrées).
+5. Equity curve (graphe) + tableau des trades.
+   Lib de graphe au choix : https://recharts.org/ (simple, React-natif) ou
+   https://tradingview.github.io/lightweight-charts/ (finance, plus pro).
 
 ---
 
-## Racine
+## Voie B (AST + IA locale) — ⬜ PLUS TARD
 
-- [ ] **`Makefile`** — cibles `.PHONY` :
-  - `engine` : `cd engine && cmake -B build && cmake --build build`
-  - `run-engine` : `./engine/build/engine_cli`
-  - `run-backend` : `cd backend && ./gradlew bootRun`
-  - `run-frontend` : `cd frontend && npm run dev`
-  - `build`, `clean`
+Ne pas commencer avant que 1→4 du plan global tournent. Décisions actées (CLAUDE.md § Voie B) :
+l'utilisateur décrit sa stratégie en texte ; **Java orchestre** (appelle Ollama, valide le JSON,
+boucle de réparation) ; **C++ construit et évalue l'AST**. Rien de l'existant n'est à refaire —
+on AJOUTE :
+
+1. **JSON Schema des règles** (papier-crayon, ~2-4 h) — LE livrable de conception.
+   Un seul document, trois consommateurs : prompt IA, validateur Java, parseur C++.
+2. **C++** : nœuds AST (Valeur/Condition/Logique), parseur nlohmann/json → AST,
+   `RuleStrategy : Strategy` (le backtest ne change pas). (~8-13 h)
+3. **Contrat v2 FFM** : la string JSON traverse (nouvelle signature C ABI + DTO Java + TS). (~3-5 h)
+4. **Chaîne IA** : Java ⇄ Ollama + boucle de réparation ; endpoints séparés
+   `/api/strategy/parse` (texte → règle validée, confirmée par l'utilisateur dans le front)
+   et `/api/backtest` (règle → résultats). (~7-12 h)
+
+Doc : nlohmann/json https://json.nlohmann.me/ · JSON Schema https://json-schema.org/learn ·
+API Ollama https://docs.ollama.com/api (format `/api/chat`, option `format: json`).
 
 ---
 
-## Lancer l'app finale (2 terminaux)
+## Build / run
 
 ```
-make run-backend     # :8080  (recompile le C++ via Gradle)
-make run-frontend    # :5173
+make run-engine     # moteur C++ seul (CLI démo via C-ABI)
+make test-engine    # les 3 harnais de test C++
+make run-backend    # API :8080 (Gradle recompile la dylib avant)
+make run-frontend   # Vite :5173
 ```

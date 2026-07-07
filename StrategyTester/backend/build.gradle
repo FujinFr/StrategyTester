@@ -23,6 +23,30 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// ÉCHAFAUDAGE — recompile la dylib C++ avant de lancer/tester le backend.
+def engineSrcDir   = file("${projectDir}/../engine")
+def engineBuildDir = file("${projectDir}/../engine/build")
+def engineLib      = file("${engineBuildDir}/libstrategytester.dylib")
+
+tasks.register('buildEngine', Exec) {
+	description = 'Compile la lib native C++ via CMake'
+	commandLine 'sh', '-c',
+		"cmake -S '${engineSrcDir}' -B '${engineBuildDir}' && " +
+		"cmake --build '${engineBuildDir}' --target strategytester"
+}
+
+// FFM : Java 24+ restreint l'accès natif -> flag obligatoire, sinon warning
+// puis erreur au premier downcall. Le chemin de la dylib arrive en system
+// property (surcharge la valeur par défaut d'application.yml).
+tasks.named('bootRun') {
+	dependsOn 'buildEngine'
+	jvmArgs '--enable-native-access=ALL-UNNAMED'
+	systemProperty 'engine.lib-path', engineLib.absolutePath
+}
+
 tasks.named('test') {
 	useJUnitPlatform()
+	dependsOn 'buildEngine'
+	jvmArgs '--enable-native-access=ALL-UNNAMED'
+	systemProperty 'engine.lib-path', engineLib.absolutePath
 }
