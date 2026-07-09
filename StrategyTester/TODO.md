@@ -7,7 +7,7 @@ Stack : C++ (moteur) · Java/Spring (API + pont FFM) · React/TSX (UI)
 ## Ordre de dev global
 
 1. ✅ **Moteur C++ seul** — `make run-engine` affiche des métriques cohérentes.
-2. 🚧 **Pont FFM** — Java appelle `run_backtest` sur des bougies synthétiques → mêmes chiffres que `test_api`.
+2. ✅ **Pont FFM** — Java appelle `run_backtest` sur des bougies synthétiques → mêmes chiffres que `test_api`. (Checkpoint vert le 09/07/2026 : `EngineBridgeTest` passe.)
 3. ⬜ **Données réelles + REST** — CSV Nasdaq daily, endpoint `POST /api/backtest`, `curl` répond.
 4. ⬜ **Front React** — formulaire + equity curve + tableau de trades + métriques.
 5. ⬜ **Voie B (AST + IA locale)** — seulement quand 1→4 tournent de bout en bout.
@@ -61,27 +61,7 @@ Package : `com.baptiste.backtester`. Les squelettes vides existent déjà.
 Échafaudage déjà posé : `build.gradle` (tâche `buildEngine`, `--enable-native-access`,
 system property `engine.lib-path`) · `application.yml`.
 
-### 1. `api/dto/` — les 5 records miroirs (échauffement, ~15 min)
-Miroirs des structs C++ (règle « types miroirs » du CLAUDE.md). Dans l'ordre :
-1. `TradeDto.java` — record : side, entryTime, entryPrice, exitTime, exitPrice, returnPct.
-2. `MetricsDto.java` — record : les 7 métriques (le champ réservé ne traverse pas).
-3. `EquityPoint.java` — record : time, equity.
-4. `BacktestRequest.java` — record : ce que le front enverra (strategyId, params,
-   initialCapital, feeBps, bornes de dates).
-5. `BacktestResponse.java` — record : metrics + equity + trades.
-
-### 2. `engine/NativeEngine.java` — le downcall (CŒUR, le morceau délicat)
-Responsabilité unique : charger la dylib et exposer le `MethodHandle` de `run_backtest`.
-Ne connaît QUE le C ABI — aucun DTO ici.
-- `SymbolLookup` sur le chemin de la dylib → trouve le symbole `run_backtest`.
-- `FunctionDescriptor` : traduire les 12 paramètres UN PAR UN, dans l'ordre.
-  Questions à te poser : `const double*` → quel `ValueLayout` ? `int` → lequel ?
-  Et le `int*` de `out_n_trades` — pointeur ou entier ?
-- `Linker.nativeLinker().downcallHandle(...)` → `MethodHandle`, construit UNE fois.
-- Doc : https://openjdk.org/jeps/454 ·
-  https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/foreign/package-summary.html
-
-### 3. `engine/EngineBridge.java` — le marshalling (CŒUR)
+### 3. ✅ `engine/EngineBridge.java` — le marshalling (CŒUR)
 Responsabilité unique : DTOs ↔ segments off-heap, UN SEUL downcall (règle d'or).
 - `Arena.ofConfined()` en try-with-resources.
 - Allouer : candles 6×n, params, out_equity n, out_trades 6×max_trades,
@@ -93,7 +73,7 @@ Responsabilité unique : DTOs ↔ segments off-heap, UN SEUL downcall (règle d'
 - Doc : https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/foreign/Arena.html ·
   https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/foreign/MemorySegment.html
 
-### 4. `NativeEngineTest.java` (test JUnit — échafaudage) → **CHECKPOINT FFM**
+### 4. ✅ `EngineBridgeTest.java` (test JUnit — échafaudage) → **CHECKPOINT FFM VERT**
 Régénère les MÊMES 400 bougies synthétiques que `tests/test_api.cpp`
 (même formule sinusoïdale, SMA 10/30, capital 10000, fee 10 bps) et vérifie que
 les métriques Java == métriques C++ (totalReturn ≈ 40.13 %, 11 trades…).

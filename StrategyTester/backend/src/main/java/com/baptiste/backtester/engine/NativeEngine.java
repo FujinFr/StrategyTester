@@ -20,7 +20,7 @@ import java.lang.invoke.MethodHandle;
 class NativeEngine {
 
     // def de la fonction qui fait le lien entre JAVA et c++
-    public static final FunctionDescriptor descRunBacktest = FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
+    private static final FunctionDescriptor descRunBacktest = FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
             ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
             ValueLayout.ADDRESS, ValueLayout.ADDRESS,
             ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS,
@@ -28,6 +28,7 @@ class NativeEngine {
 
     // trougve le fichier et la fct (ici run_backtest)
     private static final Linker linker = Linker.nativeLinker();
+    // duree de vie de la lib (ici egale a la duree de vie de la JVM)
     private static final Arena arena = Arena.global();
     private static final SymbolLookup engineApi = SymbolLookup.libraryLookup(
             System.getProperty("engine.lib-path", "../engine/build/libstrategytester.dylib"),

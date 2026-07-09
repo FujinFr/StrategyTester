@@ -10,9 +10,9 @@
 //   1er trade    : Long, entry 15718.85, exit 15482.28, return -1.51 %
 //
 // CONTRAT SUPPOSÉ d'EngineBridge (à implémenter — étape ③) :
-//   public BacktestResponse run(double[] candlesFlat, int strategyId,
-//                               double[] params, double initialCapital,
-//                               double feeBps)
+//   public BacktestResponse runBacktest(double[] candlesFlat, int strategyId,
+//                                       double[] params, double initialCapital,
+//                                       double feeBps)
 //   - candlesFlat : 6×n à plat [time, open, high, low, close, volume]
 //   - lève une exception si le code retour C != 0
 //   Si tu préfères une autre signature, adapte CE test en conséquence.
@@ -44,11 +44,11 @@ class EngineBridgeTest {
     }
 
     @Test
-    void memesChiffresQueLeMoteurNatif() {
+    void memesChiffresQueLeMoteurNatif() throws Throwable {
         final int n = 400;
         EngineBridge bridge = new EngineBridge();
 
-        BacktestResponse res = bridge.run(
+        BacktestResponse res = bridge.runBacktest(
                 syntheticCandles(n),
                 /* strategyId */ 0,          // SmaCrossover
                 /* params     */ new double[] {10.0, 30.0},
