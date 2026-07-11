@@ -26,7 +26,6 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
     // le dernier trade qui est a save
     std::optional<st::Trade> lastTrade;
     std::optional<st::Signal> pendingSignal;
-    las
     // pour ttes les bougies
     for (std::size_t i = 0; i < candles.size(); i++) {
 

@@ -34,7 +34,7 @@ public class MarketDataService {
                 String[] m = line.split(",");
 
                 // si la ligne contient bien ce qu'on veut
-                if (m.length != 6 && !m[0].contains("Date")) {
+                if (m.length == 6 && !m[0].contains("Date")) {
                     String date = m[0];
                     String openPrice = m[1];
                     String highestPrice = m[2];
@@ -46,7 +46,7 @@ public class MarketDataService {
                     LocalDate dateOfLine = LocalDate.parse(date, formatter);
 
                     // si la date actuelle est superieure ou egale au beginTime
-                    if (dateOfLine.isAfter(beginTime)
+                    if (!dateOfLine.isBefore(beginTime)
                             && dateOfLine.isBefore(endTime)
                        ) {
                         /*
