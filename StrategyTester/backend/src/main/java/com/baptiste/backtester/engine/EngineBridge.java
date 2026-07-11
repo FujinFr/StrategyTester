@@ -13,6 +13,8 @@ import com.baptiste.backtester.api.dto.MetricsDto;
 import com.baptiste.backtester.api.dto.TradeDto;
 import com.baptiste.backtester.api.dto.TradeDto.Side;
 
+import org.springframework.stereotype.Component;
+
 /**
   EngineBridge ==> lance le backtest et traite les resulatst pour avoir un format comrehensible
 
@@ -31,10 +33,11 @@ int* out_n_trades, double* out_metrics
 
 lance le run_backtest
 */
+@Component
 public class EngineBridge {
 
     // pour run run_backtest en c++
-    private static final MethodHandle mh = NativeEngine.runBacktest;
+    private static final MethodHandle mhRunBacktest = NativeEngine.runBacktest;
 
     // la fonction qu'on lancera pour chaque appel
     public BacktestResponse runBacktest(double[] candlesFlat, int strategyId, double[] params, double initialCapital, double feeBps)  {
@@ -60,7 +63,7 @@ public class EngineBridge {
             MemorySegment newParams = arena.allocateFrom(ValueLayout.JAVA_DOUBLE, params);
 
             // appelle la fonction pour backtest en c++
-            int rc = (int) mh.invoke(newCandlesFlat,
+            int rc = (int) mhRunBacktest.invoke(newCandlesFlat,
                     n,
                     strategyId,
                     newParams,
