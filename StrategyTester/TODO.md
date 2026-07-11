@@ -120,6 +120,22 @@ curl -s -X POST localhost:8080/api/backtest -H 'Content-Type: application/json' 
 
 ---
 
+## Timeframes intraday (15m…) — ⬜ APRÈS LA VOIE A
+
+Décision (11/07/2026) : rester en CSV daily (Stooq) jusqu'à la fin de la Voie A.
+Ensuite, source **Hyperliquid** (API publique gratuite, bougies 1m→1M, endpoint
+`candleSnapshot`) branchée dans `MarketDataService` — seule cette couture change.
+⚠️ Prérequis moteur : le « nombre de périodes par an » (252 daily / 6552 pour du
+15m actions / 365·n en crypto 24-7) est ENFOUI dans metrics.cpp (Sharpe, CAGR).
+Le faire voyager en paramètre (params[] ou métrique réservée) AVANT d'accepter
+un autre timeframe, sinon Sharpe/CAGR faux en silence.
+Intraday actions gratuit : historique trop court (Yahoo ~60 j) → pas la peine.
+Fraîcheur des données : le CSV statique suffit pour backtester (reproductible) ;
+le fetch automatique arrivera avec la source Hyperliquid (API à jour, sans anti-bot
+— Stooq bloque les robots, vérifié le 11/07/2026). Pas d'auto-fetch Stooq/AlphaVantage.
+
+---
+
 ## Voie B (AST + IA locale) — ⬜ PLUS TARD
 
 Ne pas commencer avant que 1→4 du plan global tournent. Décisions actées (CLAUDE.md § Voie B) :
