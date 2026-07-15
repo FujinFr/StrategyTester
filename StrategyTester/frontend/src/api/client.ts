@@ -1,0 +1,21 @@
+import type { BacktestRequest, BacktestResponse } from "../types";
+
+export async function runBacktest(backtestRequest: BacktestRequest) : Promise<BacktestResponse>  {
+
+  const mesEntetes = new Headers();
+  mesEntetes.append("Content-Type", "application/json");
+
+  const response = await fetch("http://localhost:8080/api/backtest", {
+    method: "POST",
+    headers: mesEntetes,
+    body: JSON.stringify(backtestRequest)
+  }
+  );
+
+  if (!response.ok) {
+    throw new Error(`Backtest request failed:\n error:${await response.text()}\n status:${response.status} -- frontend-api-client.ts`);
+  }
+
+  return await response.json();
+
+}
