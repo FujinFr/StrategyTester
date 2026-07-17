@@ -5,6 +5,7 @@ export async function runBacktest(backtestRequest: BacktestRequest) : Promise<Ba
   const mesEntetes = new Headers();
   mesEntetes.append("Content-Type", "application/json");
 
+  // appelle notre API REST pour faire le backend Java
   const response = await fetch("http://localhost:8080/api/backtest", {
     method: "POST",
     headers: mesEntetes,
