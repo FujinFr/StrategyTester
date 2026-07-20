@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { type BacktestResponse } from './types';
+import { type BacktestRequest, type BacktestResponse } from './types';
 import { runBacktest } from './api/client';
+import StrategyForm from './ui/StrategyForm';
 
 function App() {
 
@@ -8,21 +9,12 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
 
-  const handleRunBacktest = async () => {
+  const handleRunBacktest = async (request: BacktestRequest) => {
     setLoading(true);
     setError(null);
 
     try {
-      const resOfBacktest: BacktestResponse = await runBacktest(
-        {
-          strategyId:0,
-          params:[10, 50],
-          initialCapital:10000,
-          feeBps:10,
-          beginTime:0,
-          endTime:1893456000
-        }
-      );
+      const resOfBacktest: BacktestResponse = await runBacktest(request);
       setResult(resOfBacktest);
     } catch (e) {
       setError((e instanceof Error ? e.message : String(e)));
@@ -35,7 +27,9 @@ function App() {
     <>
       <h1>StrategyTester -- test your crypto strategy in seconds to perform the BEST</h1>
 
-      <button onClick={handleRunBacktest}>Run your backtest</button>
+      {/* Je passe au form la fonction qu'il appellera == il va run le backtest avec les args du form */}
+      <StrategyForm onRun={handleRunBacktest}/>
+
       <div className="loading">
         {loading && <p>Loading...</p>}
       </div>
@@ -43,7 +37,7 @@ function App() {
         {error && error}
       </div>
       <div className="showResults">
-        {!error && result?.metrics.totalReturnPct}
+        {!error && result?.metrics.totalReturnPct.toFixed(2)}
       </div>
     </>
   )
