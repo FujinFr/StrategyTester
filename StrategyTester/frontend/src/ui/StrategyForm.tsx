@@ -8,7 +8,7 @@ type Props = {
 }
 
 export default function StrategyForm({ onRun }: Props) {
-  
+
   const [endTime, setEndTime] = useState<string>(new Date().toLocaleDateString("fr-CA", {year:"numeric", month: "2-digit", day:"2-digit"}));
   const [beginTime, setBeginTime] = useState<string>("1970-01-01");
   const [params, setParams] = useState<string>("");
@@ -41,56 +41,67 @@ export default function StrategyForm({ onRun }: Props) {
   }
 
   const handleSubmissionOfParams = () => {
-    // renvoie les parametres renseignes dans el formulaire
+    // renvoie les parametres renseignes dans el formulaire (tous sous forme de string A CHANGEr en fct du type de l'attribut)
     const backtestRequest: BacktestRequest = {} as BacktestRequest;
-    backtestRequest.params = params.trim().split(',').map((param: string) => Number(param.trim()));
+
+    // params
+    const paramsNumbers = params.trim().match(/\d+\.?\d*/g);
+    if (paramsNumbers) backtestRequest.params = paramsNumbers.map((param: string) => Number(param.trim()));
+  //fees
     backtestRequest.feeBps = Number(feeBps);
+    // capital de depart
     backtestRequest.initialCapital = Number(initialCapital);
+    // la startegy choisie
     backtestRequest.strategyId = Number(strategyId);
+    // jor de fin
     backtestRequest.endTime = new Date(endTime).getTime() / 1000;
+    // jour de debut
     backtestRequest.beginTime = new Date(beginTime).getTime() / 1000;
 
     onRun(backtestRequest);
   }
 
   return (
-  <>
-      {/* le temps */}
-      <label>
-        Begin Time:
-        <input id="beginTime" type="date" value={beginTime} onChange={handleSetBeginTime} />
-      </label>
-      <label>
-        End Time:
-        <input id="endTime" type="date" value={endTime} onChange={handleSetEndTime} />
-      </label>
+    <>
+      <div className="card">
+        {/* le temps */}
+        <label>
+          Begin Time:
+          <input id="beginTime" type="date" value={beginTime} onChange={handleSetBeginTime} />
+        </label>
+        <label>
+          End Time:
+          <input id="endTime" type="date" value={endTime} onChange={handleSetEndTime} />
+        </label>
 
-      {/* le strategyId */}
-      <label>
-        Strategy ID:
-        <input id="strategyId" type="number" value={strategyId} onChange={handleSetStrategyId} />
-      </label>
+        {/* le strategyId */}
+        <label>
+          Strategy ID:
+          <input id="strategyId" type="number" value={strategyId} onChange={handleSetStrategyId} />
+        </label>
 
-      {/* le initialCapital */}
-    <label>
-      Initial Capital:
-      <input id="initialCapital" type="number" value={initialCapital} onChange={handleSetInitialCapital} />
-    </label>
+        {/* le initialCapital */}
+        <label>
+          Initial Capital:
+          <input id="initialCapital" type="number" value={initialCapital} onChange={handleSetInitialCapital} />
+        </label>
 
-      {/* fees */}
-    <label>
-        Fee BPS:
-        <input id="feeBps" type="number" value={feeBps} onChange={handleSetFeeBps} />
-    </label>
+        {/* fees */}
+        <label>
+          Fee BPS:
+          <input id="feeBps" type="number" value={feeBps} onChange={handleSetFeeBps} />
+        </label>
 
-      {/* params */}
-    <label>
-      Params:
-      <input id="params" type="text" value={params.toString()} onChange={handleSetParams} />
-    </label>
+        {/* params */}
+        <label>
+          Params:
+          <input id="params" type="text" value={params.toString()} onChange={handleSetParams} />
+        </label>
 
-      {/* Le boutton pour valider les params */}
-      <button onClick={handleSubmissionOfParams}>Submit</button>
-  </>
+        {/* Le boutton pour valider les params */}
+        <button onClick={handleSubmissionOfParams}>Submit</button>
+
+      </div>
+    </>
   );
 }
