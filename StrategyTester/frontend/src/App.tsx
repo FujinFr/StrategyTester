@@ -3,6 +3,7 @@ import { type BacktestRequest, type BacktestResponse } from './types';
 import { runBacktest } from './api/client';
 import StrategyForm from './ui/StrategyForm';
 import MetricsPanel from './ui/MetricsPanel';
+import TradeTable from './ui/TradesTable';
 
 function App() {
 
@@ -41,6 +42,7 @@ function App() {
       </div>
       <div className="showResults">
         {result && <MetricsPanel resultMetrics={result.metrics} />}
+        {result && <TradeTable trades={result.trades} />}
       </div>
     </>
   )
