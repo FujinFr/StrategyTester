@@ -286,14 +286,43 @@ button:focus-visible {
   word-break: break-word;
 }
 
+/* conteneur du rapport de métriques (ne s'affiche que rempli) */
 .showResults:not(:empty) {
-  max-width: 440px;
-  margin: 20px auto;
-  padding: 22px;
-  font-size: 40px;
+  width: 100%;
+  max-width: 660px;
+  margin: 24px auto;
+  padding: 0 16px;
+  box-sizing: border-box;
+}
+
+/* grille responsive de tuiles : se réarrange/stacke selon la largeur */
+.showResultsInner {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px;
+}
+
+/* une tuile par métrique */
+.showResultsInner > div {
+  padding: 16px 18px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+/* le rendement total = métrique vedette : pleine largeur, en accent */
+.showResultsInner > .showTotalReturnPct {
+  grid-column: 1 / -1;
+  font-size: 22px;
   font-weight: 600;
   color: var(--accent);
   background: var(--accent-bg);
-  border: 1px solid var(--accent-border);
-  border-radius: 14px;
+  border-color: var(--accent-border);
 }

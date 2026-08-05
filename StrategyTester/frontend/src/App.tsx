@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { type BacktestRequest, type BacktestResponse } from './types';
 import { runBacktest } from './api/client';
 import StrategyForm from './ui/StrategyForm';
+import MetricsPanel from './ui/MetricsPanel';
 
 function App() {
 
@@ -25,7 +26,8 @@ function App() {
 
   return (
     <>
-      <h1>StrategyTester -- test your crypto strategy in seconds to perform the BEST</h1>
+      <h1>StrategyTester</h1>
+      <h3>test your crypto strategy in seconds to perform the BEST</h3>
 
       {/* Je passe au form la fonction qu'il appellera == il va run le backtest avec les args du form */}
       <StrategyForm onRun={handleRunBacktest}/>
@@ -37,7 +39,7 @@ function App() {
         {error && error}
       </div>
       <div className="showResults">
-        {!error && result?.metrics.totalReturnPct.toFixed(2)}
+        {result && <MetricsPanel resultMetrics={result.metrics} />}
       </div>
     </>
   )
