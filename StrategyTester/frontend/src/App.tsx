@@ -10,6 +10,7 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
 
+  // appelle le backtestser en JAVA
   const handleRunBacktest = async (request: BacktestRequest) => {
     setLoading(true);
     setError(null);

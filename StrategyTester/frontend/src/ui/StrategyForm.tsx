@@ -58,6 +58,7 @@ export default function StrategyForm({ onRun }: Props) {
     // jour de debut
     backtestRequest.beginTime = new Date(beginTime).getTime() / 1000;
 
+    // fais le backtest
     onRun(backtestRequest);
   }
 

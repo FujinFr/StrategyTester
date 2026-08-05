@@ -4,6 +4,7 @@ type metricsType = {
   resultMetrics: MetricsDto
 }
 
+// affiche les metrics
 export default  function MetricsPanel( {resultMetrics}: metricsType ) {
   return (
     <>

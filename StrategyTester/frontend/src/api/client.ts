@@ -3,6 +3,7 @@ import type { BacktestRequest, BacktestResponse } from "../types";
 export async function runBacktest(backtestRequest: BacktestRequest) : Promise<BacktestResponse>  {
 
   const mesEntetes = new Headers();
+  // definit les headers comme du JSON
   mesEntetes.append("Content-Type", "application/json");
 
   // appelle notre API REST pour faire le backend Java
