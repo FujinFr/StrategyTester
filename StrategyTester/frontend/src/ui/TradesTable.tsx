@@ -23,12 +23,14 @@ export default function TradeTable( { trades }: tradeTableInputType ) {
   // liste tous les items
   const listItems = trades.map(trade =>
     <tr key={trade.entryTime} id={String(trade.entryTime)}>
+
       <td><b>Side: {trade.side}</b></td>
       <td>Entry time: {String(new Date(trade.entryTime * 1000))}</td>
       <td>Exit time: {String(new Date(trade.exitTime * 1000))}</td>
       <td>Entry price: {trade.entryPrice}</td>
       <td>Exit price: {trade.exitPrice}</td>
       <td><b>Return percent of the trade: {trade.returnPct}</b></td>
+
     </tr>
   );
 
