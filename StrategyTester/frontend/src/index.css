@@ -326,3 +326,100 @@ button:focus-visible {
   background: var(--accent-bg);
   border-color: var(--accent-border);
 }
+
+/* ------------------------------------------------------------------ */
+/* ÉCHAFAUDAGE — styles ajoutés pour le ROUTING (navbar, liens, page   */
+/* résultats, tableau des trades). Tokens & dark-mode déjà définis     */
+/* plus haut → réutilisés. Aucun JSX modifié : on ne cible que des     */
+/* classes/éléments déjà présents.                                     */
+/* ------------------------------------------------------------------ */
+
+/* --- Barre de navigation (App.tsx = layout, visible sur toutes les pages) --- */
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  margin-bottom: 8px;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+/* le <br> présent dans la nav est neutralisé pour garder une nav horizontale */
+.navbar br {
+  display: none;
+}
+.navbar a {
+  padding: 7px 16px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text-h);
+  text-decoration: none;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.navbar a:hover {
+  color: var(--accent);
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+}
+
+/* --- Liens "CTA" hors nav (accueil → backtest, retour) : couleur accent --- */
+a {
+  color: var(--accent);
+}
+
+/* --- Page résultats : la grille de métriques a perdu son conteneur   */
+/*     .showResults (resté sur le form) → on la rend autonome/centrée.  */
+.showResultsInner {
+  max-width: 660px;
+  margin: 24px auto;
+  padding: 0 16px;
+  box-sizing: border-box;
+}
+
+/* --- Tableau des trades → cartes lisibles (les dates sont longues :  */
+/*     en colonnes serrées ça déborderait ; en cartes ça respire).     */
+table {
+  display: block;
+  width: 100%;
+  max-width: 660px;
+  margin: 20px auto;
+  padding: 0 16px;
+  box-sizing: border-box;
+}
+tbody {
+  display: grid;
+  gap: 12px;
+}
+tbody tr {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 6px 18px;
+  padding: 14px 18px;
+  text-align: left;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+tbody td {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text);
+  word-break: break-word;
+}
+tbody td b {
+  color: var(--text-h);
+}
