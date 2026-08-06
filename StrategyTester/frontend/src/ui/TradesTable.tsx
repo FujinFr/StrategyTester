@@ -36,11 +36,11 @@ export default function TradeTable( { trades }: tradeTableInputType ) {
 
   return(
     <>
-      <table id="trade to show">
+      <table id="trade-to-show">
         <tbody>
           {listItems}
         </tbody>
-      </table>;
+      </table>
     </>
   );
 }
