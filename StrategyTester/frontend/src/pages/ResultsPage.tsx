@@ -8,6 +8,8 @@ function ResultsPage() {
   const location = useLocation();
   const result = location.state as BacktestResponse | null;
 
+  const finalCapital = result?.equity[result.equity.length - 1]?.equity.toFixed(2) ?? 0.0;
+
   if (!result) {
     return (
       <>
@@ -21,6 +23,7 @@ function ResultsPage() {
   return (
     <>
       <h1>Résultats</h1>
+      <h3>FINAL CAPITAL: {finalCapital}</h3>
       <MetricsPanel resultMetrics={result.metrics} />
       <TradeTable trades={result.trades} />
     </>
