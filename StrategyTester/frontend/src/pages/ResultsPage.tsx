@@ -23,7 +23,7 @@ function ResultsPage() {
   return (
     <>
       <h1>Résultats</h1>
-      <h3>FINAL CAPITAL: {finalCapital}</h3>
+      <h3 className='finalCapital'>FINAL CAPITAL: {finalCapital}</h3>
       <MetricsPanel resultMetrics={result.metrics} />
       <TradeTable trades={result.trades} />
     </>

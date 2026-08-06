@@ -423,3 +423,29 @@ tbody td {
 tbody td b {
   color: var(--text-h);
 }
+
+/* --- Sous-titre générique (Home / Backtester) : discret sous le h1 --- */
+h3 {
+  font-weight: 400;
+  font-size: 17px;
+  line-height: 1.4;
+  color: var(--text);
+  margin: 0 auto 22px;
+  max-width: 560px;
+  padding: 0 20px;
+}
+
+/* --- Capital final = chiffre VEDETTE. Nécessite className="finalCapital"  */
+/*     sur le <h3> concerné (sinon il hérite du style sous-titre ci-dessus). */
+.finalCapital {
+  display: inline-block;
+  margin: 4px auto 28px;
+  padding: 14px 30px;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.6px;
+  color: var(--accent);
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+  border-radius: 14px;
+}
