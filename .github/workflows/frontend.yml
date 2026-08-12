@@ -1,12 +1,4 @@
-# ÉCHAFAUDAGE — CI du front UNIQUEMENT (durcissement supply chain).
-#
-# Périmètre volontairement réduit : ce fichier ne couvre que `frontend/`, parce
-# que c'est la seule couche dont le build passe aujourd'hui sur Linux tel quel.
-# Les jobs `engine` (cmake + make test-engine) et `backend` (./gradlew test)
-# sont à TOI — ils sont bloqués par deux choses à corriger d'abord :
-#   1. le Makefile racine n'est pas versionné (.gitignore l'avale)
-#   2. `libstrategytester.dylib` est écrit en dur dans build.gradle + application.yml
-# Voir la discussion ; tant que ces deux points tiennent, un job Linux serait rouge.
+# refais tt le frontend (avec les fichiers du commit) sur la VM GitHub pour voir que ca compile
 
 name: frontend
 
@@ -21,10 +13,6 @@ on:
       - "StrategyTester/frontend/**"
       - ".github/workflows/frontend.yml"
 
-# ③ Le GITHUB_TOKEN est en lecture seule pour TOUT le workflow.
-# C'est ce jeton que les vers type Shai-Hulud cherchent en priorité : en lecture
-# seule il ne permet ni de pousser du code, ni de publier, ni de modifier le CI.
-# Élargir job par job le jour où un job en aura besoin — jamais ici en global.
 permissions:
   contents: read
 
@@ -36,32 +24,20 @@ jobs:
         working-directory: StrategyTester/frontend
 
     steps:
-      # ④ Actions épinglées par SHA complet, pas par tag : un tag peut être
-      # re-pointé vers un autre commit par quelqu'un qui a pris le compte du
-      # mainteneur — c'est exactement le scénario du 04/08/2026.
-      # `persist-credentials: false` : sinon checkout laisse un jeton git en
-      # clair dans .git/config, lisible par n'importe quelle étape suivante.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: "22" # = ta version locale (v22.16.0)
+          node-version: "22" # = version locale (v22.16.0)
           cache: npm
           cache-dependency-path: StrategyTester/frontend/package-lock.json
 
-      # ① `npm ci` (jamais `npm install`) : rejoue le package-lock.json à
-      #    l'identique et ÉCHOUE si le lock a divergé du package.json.
-      #    C'est cette propriété qui t'a protégé le 04/08 : le lock épinglait
-      #    keyv 4.5.4 alors que la 6.0.0 était empoisonnée.
-      # ② `--ignore-scripts` : redondant avec frontend/.npmrc, gardé explicite
-      #    pour que la garantie soit lisible ici sans ouvrir un autre fichier.
+          #`npm ci` (jamais `npm install`) : rejoue le package-lock.json à
+          #    l'identique et ÉCHOUE si le lock a divergé du package.json.
       - name: Install (lock verrouillé, scripts désactivés)
         run: npm ci --ignore-scripts
-
-      # Vérifie les signatures de registre + attestations de provenance.
-      # Testé en local le 12/08/2026 : 157/157 signées, 62 attestées, exit 0.
       - name: Vérifier les signatures npm
         run: npm audit signatures
 
