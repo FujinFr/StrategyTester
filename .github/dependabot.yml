@@ -1,0 +1,57 @@
+# ÉCHAFAUDAGE — mises à jour de dépendances sous fenêtre de refroidissement.
+#
+# Pourquoi : les compromissions npm (Shai-Hulud/ChainDrop, 04/08/2026) sont
+# détectées et dépubliées en quelques heures à quelques jours. Ne jamais monter
+# vers une version publiée « il y a 2 h » suffit à absorber ces vagues.
+#
+# ⚠️ À savoir : le cooldown ne freine QUE les mises à jour de version.
+# Les mises à jour de SÉCURITÉ (CVE publiée) ne sont jamais retardées.
+# Depuis le 14/07/2026 Dependabot applique 3 jours par défaut ; on monte à 7.
+
+version: 2
+updates:
+  # ---------- Front React (npm) — la surface exposée ----------
+  - package-ecosystem: "npm"
+    directory: "/StrategyTester/frontend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+      semver-major-days: 30 # une majeure casse : laisse les autres essuyer les plâtres
+    # Regroupe les PR pour ne pas noyer le repo : 2 PR au lieu de 13.
+    groups:
+      outils-dev:
+        patterns:
+          - "eslint*"
+          - "@eslint/*"
+          - "typescript*"
+          - "@types/*"
+          - "vite"
+          - "@vitejs/*"
+          - "globals"
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "react-router-dom"
+
+  # ---------- Backend Spring (gradle) ----------
+  # gradle ne supporte que `default-days` (pas la granularité semver).
+  - package-ecosystem: "gradle"
+    directory: "/StrategyTester/backend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+
+  # ---------- Les actions elles-mêmes ----------
+  # Indispensable puisque le CI les épingle par SHA : sans ça, les SHA gèlent
+  # et tu rates les correctifs de sécurité des actions.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
