@@ -23,10 +23,15 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-// ÉCHAFAUDAGE — recompile la dylib C++ avant de lancer/tester le backend.
+// ÉCHAFAUDAGE — recompile la lib native C++ avant de lancer/tester le backend.
 def engineSrcDir   = file("${projectDir}/../engine")
 def engineBuildDir = file("${projectDir}/../engine/build")
-def engineLib      = file("${engineBuildDir}/libstrategytester.dylib")
+
+// Le nom du fichier produit dépend de la plateforme : libstrategytester.dylib
+// sur macOS, libstrategytester.so sur Linux (donc dans Docker et en CI).
+// System.mapLibraryName applique la convention de l'OS courant à partir du seul
+// nom logique de la cible CMake -> aucun suffixe écrit en dur ici.
+def engineLib      = file("${engineBuildDir}/${System.mapLibraryName('strategytester')}")
 
 tasks.register('buildEngine', Exec) {
 	description = 'Compile la lib native C++ via CMake'

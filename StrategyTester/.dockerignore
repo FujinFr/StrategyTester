@@ -1,0 +1,43 @@
+# les secrets A NE SURTOUT PAS RETIRER
+**/.env
+**/.env.local
+**/*.pem
+**/*.key
+**/secrets/
+**/.npmrc
+**/.pypirc
+**/kubeconfig
+
+# ne pas garder les node modules (lents a transferer Et eviter de garder mes creations sur ma machine)
+**/node_modules/
+
+# general a ignorer
+**/*.log
+**/.DS_Store
+**/.git
+**/.gitignore
+**/.vscode/
+**/.idea/
+**/*.swp
+**/.cache
+
+# pour Java
+**/target/
+**/out/
+**/*.jar
+**/*.war
+**/*.class
+**/.mvn/
+**/.idea/
+**/*.log
+# le Gradle genere (pas le fichier pour compiler)
+**/.gradle
+**/bin/
+
+# build (la lib, les CMAKE...)
+**/dist/
+**/build/
+
+# a garder
+!backend/gradle/wrapper/gradle-wrapper.jar
+!frontend/.npmrc
