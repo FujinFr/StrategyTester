@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "name": "Stochastique en zone basse, filtre par la volatilite",
+  "description": "Montre le cas le plus exigeant du schema : un indicateur applique a un autre indicateur (SMA de l'ATR), plus un NON et un encadrement.",
+  "long": {
+    "type": "and",
+    "operands": [
+      { "type": "crosses_above",
+        "left":  { "type": "stoch", "fastk_period": 14, "slowk_period": 3, "slowd_period": 3, "output": "k" },
+        "right": { "type": "stoch", "fastk_period": 14, "slowk_period": 3, "slowd_period": 3, "output": "d" } },
+      { "type": "between",
+        "value": { "type": "stoch", "fastk_period": 14, "slowk_period": 3, "slowd_period": 3, "output": "k" },
+        "low":   { "type": "const", "value": 0 },
+        "high":  { "type": "const", "value": 25 } },
+      { "type": "not",
+        "operand": { "type": "gt",
+                     "left":  { "type": "atr", "period": 14 },
+                     "right": { "type": "mul",
+                                "left":  { "type": "sma", "period": 50, "source": { "type": "atr", "period": 14 } },
+                                "right": { "type": "const", "value": 2 } } } },
+      { "type": "rising", "source": { "type": "sma", "period": 200 }, "lookback": 5 }
+    ]
+  }
+}

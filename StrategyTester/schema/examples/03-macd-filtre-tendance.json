@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "name": "MACD filtre par la tendance longue",
+  "description": "Croisement MACD, mais uniquement dans le sens de la tendance a 200 barres. Montre le ET n-aire et un indicateur multi-sorties.",
+  "long": {
+    "type": "and",
+    "operands": [
+      { "type": "crosses_above",
+        "left":  { "type": "macd", "fast_period": 12, "slow_period": 26, "signal_period": 9, "output": "macd" },
+        "right": { "type": "macd", "fast_period": 12, "slow_period": 26, "signal_period": 9, "output": "signal" } },
+      { "type": "gt", "left": { "type": "field", "name": "close" }, "right": { "type": "sma", "period": 200 } }
+    ]
+  },
+  "short": {
+    "type": "and",
+    "operands": [
+      { "type": "crosses_below",
+        "left":  { "type": "macd", "fast_period": 12, "slow_period": 26, "signal_period": 9, "output": "macd" },
+        "right": { "type": "macd", "fast_period": 12, "slow_period": 26, "signal_period": 9, "output": "signal" } },
+      { "type": "lt", "left": { "type": "field", "name": "close" }, "right": { "type": "sma", "period": 200 } }
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "name": "Croisement SMA 20/50",
+  "description": "Equivalent Voie B de la strategie SmaCrossover codee en Voie A. Sert de test de non-regression entre les deux voies.",
+  "long":  { "type": "crosses_above", "left": { "type": "sma", "period": 20 }, "right": { "type": "sma", "period": 50 } },
+  "short": { "type": "crosses_below", "left": { "type": "sma", "period": 20 }, "right": { "type": "sma", "period": 50 } }
+}

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "name": "Retour a la moyenne RSI",
+  "description": "Achat en survente, vente en surachat. Montre l'usage des constantes comme noeuds a part entiere.",
+  "long":  { "type": "lt", "left": { "type": "rsi", "period": 14 }, "right": { "type": "const", "value": 30 } },
+  "short": { "type": "gt", "left": { "type": "rsi", "period": 14 }, "right": { "type": "const", "value": 70 } }
+}

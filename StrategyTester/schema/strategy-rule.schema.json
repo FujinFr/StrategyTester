@@ -1,0 +1,379 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://strategytester/schemas/strategy-rule-v1.json",
+  "title": "StrategyTester — regle de strategie (Voie B)",
+  "description": "Document unique a trois consommateurs : prompt de l'IA locale, validateur Java, parseur C++. Toute evolution doit rester coherente sur les trois.",
+
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "long"],
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "Version du schema. Permet de faire evoluer le format sans casser les regles deja enregistrees."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "Nom lisible, affiche dans le front."
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "Texte libre. Peut contenir la phrase d'origine de l'utilisateur."
+    },
+    "long": {
+      "$ref": "#/$defs/boolNode",
+      "description": "Condition d'entree en position longue."
+    },
+    "short": {
+      "$ref": "#/$defs/boolNode",
+      "description": "Condition d'entree en position courte. Absent = la strategie ne short jamais. Si long ET short sont vrais sur la meme barre, le moteur renvoie Flat (regle deterministe, pas d'arbitrage implicite)."
+    }
+  },
+
+  "$defs": {
+    "period": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5000,
+      "description": "Nombre de barres. Borne haute volontaire : une IA locale peut halluciner une periode absurde."
+    },
+    "positiveNumber": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1000
+    },
+
+    "priceField": {
+      "enum": ["open", "high", "low", "close", "volume"]
+    },
+
+    "valueNode": {
+      "description": "Produit un NOMBRE a la barre i.",
+      "oneOf": [
+        { "$ref": "#/$defs/v_const" },
+        { "$ref": "#/$defs/v_field" },
+        { "$ref": "#/$defs/v_arith" },
+        { "$ref": "#/$defs/v_movingAverage" },
+        { "$ref": "#/$defs/v_oscillator" },
+        { "$ref": "#/$defs/v_macd" },
+        { "$ref": "#/$defs/v_bbands" },
+        { "$ref": "#/$defs/v_stoch" },
+        { "$ref": "#/$defs/v_aroon" },
+        { "$ref": "#/$defs/v_volatility" },
+        { "$ref": "#/$defs/v_volume" },
+        { "$ref": "#/$defs/v_priceTransform" },
+        { "$ref": "#/$defs/v_sar" },
+        { "$ref": "#/$defs/v_ultosc" }
+      ]
+    },
+
+    "boolNode": {
+      "description": "Produit un BOOLEEN a la barre i.",
+      "oneOf": [
+        { "$ref": "#/$defs/c_compare" },
+        { "$ref": "#/$defs/c_cross" },
+        { "$ref": "#/$defs/c_between" },
+        { "$ref": "#/$defs/c_trend" },
+        { "$ref": "#/$defs/l_andOr" },
+        { "$ref": "#/$defs/l_not" }
+      ]
+    },
+
+    "v_const": {
+      "title": "Constante numerique",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value"],
+      "properties": {
+        "type": { "const": "const" },
+        "value": { "type": "number" }
+      },
+      "examples": [{ "type": "const", "value": 30 }]
+    },
+
+    "v_field": {
+      "title": "Champ brut d'une bougie",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name"],
+      "properties": {
+        "type": { "const": "field" },
+        "name": { "$ref": "#/$defs/priceField" }
+      },
+      "examples": [{ "type": "field", "name": "close" }]
+    },
+
+    "v_arith": {
+      "title": "Operation arithmetique entre deux valeurs",
+      "description": "Necessaire pour les seuils relatifs : close > SMA(20) * 1.02, ou stop = ATR(14) * 2.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "left", "right"],
+      "properties": {
+        "type": { "enum": ["add", "sub", "mul", "div"] },
+        "left": { "$ref": "#/$defs/valueNode" },
+        "right": { "$ref": "#/$defs/valueNode" }
+      }
+    },
+
+    "v_movingAverage": {
+      "title": "Moyennes mobiles et regressions (TA-Lib, serie unique)",
+      "description": "source est un valueNode : SMA(RSI(14), 5) est donc exprimable.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "period"],
+      "properties": {
+        "type": {
+          "enum": ["sma", "ema", "wma", "dema", "tema", "trima", "kama", "linearreg", "stddev", "max", "min", "sum"]
+        },
+        "source": {
+          "$ref": "#/$defs/valueNode",
+          "description": "Defaut : {\"type\":\"field\",\"name\":\"close\"} si absent."
+        },
+        "period": { "$ref": "#/$defs/period" }
+      },
+      "examples": [
+        { "type": "sma", "period": 20 },
+        { "type": "ema", "period": 50, "source": { "type": "field", "name": "high" } }
+      ]
+    },
+
+    "v_oscillator": {
+      "title": "Oscillateurs a serie unique (TA-Lib)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "period"],
+      "properties": {
+        "type": { "enum": ["rsi", "roc", "rocp", "mom", "cmo", "trix"] },
+        "source": { "$ref": "#/$defs/valueNode" },
+        "period": { "$ref": "#/$defs/period" }
+      },
+      "examples": [{ "type": "rsi", "period": 14 }]
+    },
+
+    "v_macd": {
+      "title": "MACD (3 sorties)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "output"],
+      "properties": {
+        "type": { "const": "macd" },
+        "source": { "$ref": "#/$defs/valueNode" },
+        "fast_period": { "$ref": "#/$defs/period", "default": 12 },
+        "slow_period": { "$ref": "#/$defs/period", "default": 26 },
+        "signal_period": { "$ref": "#/$defs/period", "default": 9 },
+        "output": {
+          "enum": ["macd", "signal", "hist"],
+          "description": "Un indicateur multi-sorties reste UN valueNode : la sortie voulue est selectionnee ici."
+        }
+      }
+    },
+
+    "v_bbands": {
+      "title": "Bandes de Bollinger (3 sorties)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "period", "output"],
+      "properties": {
+        "type": { "const": "bbands" },
+        "source": { "$ref": "#/$defs/valueNode" },
+        "period": { "$ref": "#/$defs/period" },
+        "stddev_up": { "$ref": "#/$defs/positiveNumber", "default": 2 },
+        "stddev_down": { "$ref": "#/$defs/positiveNumber", "default": 2 },
+        "output": { "enum": ["upper", "middle", "lower"] }
+      }
+    },
+
+    "v_stoch": {
+      "title": "Stochastique (2 sorties, lit high/low/close)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "output"],
+      "properties": {
+        "type": { "enum": ["stoch", "stochrsi"] },
+        "fastk_period": { "$ref": "#/$defs/period", "default": 14 },
+        "slowk_period": { "$ref": "#/$defs/period", "default": 3 },
+        "slowd_period": { "$ref": "#/$defs/period", "default": 3 },
+        "output": { "enum": ["k", "d"] }
+      }
+    },
+
+    "v_aroon": {
+      "title": "Aroon (2 sorties, lit high/low)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "period", "output"],
+      "properties": {
+        "type": { "const": "aroon" },
+        "period": { "$ref": "#/$defs/period" },
+        "output": { "enum": ["up", "down", "osc"] }
+      }
+    },
+
+    "v_volatility": {
+      "title": "Volatilite et directionnel (lisent high/low/close)",
+      "description": "Pas de champ source : ces indicateurs ont besoin de plusieurs series et les lisent directement dans les bougies.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["atr", "natr", "trange", "adx", "adxr", "cci", "willr", "dx"] },
+        "period": { "$ref": "#/$defs/period" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "trange" } }, "required": ["type"] },
+          "then": { "not": { "required": ["period"] } },
+          "else": { "required": ["period"] }
+        }
+      ],
+      "examples": [{ "type": "atr", "period": 14 }]
+    },
+
+    "v_volume": {
+      "title": "Indicateurs de volume (lisent close/volume, parfois high/low)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["obv", "ad", "adosc", "mfi"] },
+        "period": { "$ref": "#/$defs/period" },
+        "fast_period": { "$ref": "#/$defs/period", "default": 3 },
+        "slow_period": { "$ref": "#/$defs/period", "default": 10 }
+      }
+    },
+
+    "v_priceTransform": {
+      "title": "Transformations de prix (sans parametre)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["avgprice", "medprice", "typprice", "wclprice"] }
+      }
+    },
+
+    "v_sar": {
+      "title": "Parabolic SAR",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "sar" },
+        "acceleration": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 0.02 },
+        "maximum": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 0.2 }
+      }
+    },
+
+    "v_ultosc": {
+      "title": "Ultimate Oscillator (3 periodes)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "ultosc" },
+        "period1": { "$ref": "#/$defs/period", "default": 7 },
+        "period2": { "$ref": "#/$defs/period", "default": 14 },
+        "period3": { "$ref": "#/$defs/period", "default": 28 }
+      }
+    },
+
+    "c_compare": {
+      "title": "Comparaison de deux valeurs",
+      "description": "eq est deconseille sur des flottants : deux moyennes mobiles ne sont jamais exactement egales. Prefere between avec une tolerance.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "left", "right"],
+      "properties": {
+        "type": { "enum": ["gt", "gte", "lt", "lte", "eq", "neq"] },
+        "left": { "$ref": "#/$defs/valueNode" },
+        "right": { "$ref": "#/$defs/valueNode" }
+      },
+      "examples": [
+        {
+          "type": "lt",
+          "left": { "type": "rsi", "period": 14 },
+          "right": { "type": "const", "value": 30 }
+        }
+      ]
+    },
+
+    "c_cross": {
+      "title": "Croisement",
+      "description": "Vrai UNIQUEMENT sur la barre du croisement (etat i-1 vs etat i), pas tant que la condition dure.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "left", "right"],
+      "properties": {
+        "type": { "enum": ["crosses_above", "crosses_below"] },
+        "left": { "$ref": "#/$defs/valueNode" },
+        "right": { "$ref": "#/$defs/valueNode" }
+      },
+      "examples": [
+        {
+          "type": "crosses_above",
+          "left": { "type": "sma", "period": 20 },
+          "right": { "type": "sma", "period": 50 }
+        }
+      ]
+    },
+
+    "c_between": {
+      "title": "Encadrement",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value", "low", "high"],
+      "properties": {
+        "type": { "const": "between" },
+        "value": { "$ref": "#/$defs/valueNode" },
+        "low": { "$ref": "#/$defs/valueNode" },
+        "high": { "$ref": "#/$defs/valueNode" },
+        "inclusive": { "type": "boolean", "default": true }
+      }
+    },
+
+    "c_trend": {
+      "title": "Sens de variation sur N barres",
+      "description": "rising : la valeur a la barre i est strictement superieure a celle a i-lookback.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "source"],
+      "properties": {
+        "type": { "enum": ["rising", "falling"] },
+        "source": { "$ref": "#/$defs/valueNode" },
+        "lookback": { "$ref": "#/$defs/period", "default": 1 }
+      }
+    },
+
+    "l_andOr": {
+      "title": "ET / OU (n-aire)",
+      "description": "operands accepte 2 elements ou plus : (A ET B ET C) s'ecrit en un seul noeud, sans imbrication artificielle.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "operands"],
+      "properties": {
+        "type": { "enum": ["and", "or"] },
+        "operands": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/boolNode" }
+        }
+      }
+    },
+
+    "l_not": {
+      "title": "NON",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "operand"],
+      "properties": {
+        "type": { "const": "not" },
+        "operand": { "$ref": "#/$defs/boolNode" }
+      }
+    }
+  }
+}

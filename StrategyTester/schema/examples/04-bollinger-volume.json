@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "Cassure de Bollinger confirmee par le volume",
+  "description": "Le prix sort de la bande haute ET le volume depasse sa propre moyenne. Montre l'arithmetique et une moyenne mobile appliquee au volume.",
+  "long": {
+    "type": "and",
+    "operands": [
+      { "type": "gt",
+        "left":  { "type": "field", "name": "close" },
+        "right": { "type": "bbands", "period": 20, "stddev_up": 2, "stddev_down": 2, "output": "upper" } },
+      { "type": "gt",
+        "left":  { "type": "field", "name": "volume" },
+        "right": { "type": "mul",
+                   "left":  { "type": "sma", "period": 20, "source": { "type": "field", "name": "volume" } },
+                   "right": { "type": "const", "value": 1.5 } } }
+    ]
+  }
+}
