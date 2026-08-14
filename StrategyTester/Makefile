@@ -16,6 +16,7 @@ run-engine: build-engine
 test-engine:
 	cmake -S engine/tests -B $(TESTS_BUILD)
 	cmake --build $(TESTS_BUILD)
+	./$(TESTS_BUILD)/test_asserts
 	./$(TESTS_BUILD)/test_sma_crossover
 	./$(TESTS_BUILD)/test_run
 	./$(TESTS_BUILD)/test_api

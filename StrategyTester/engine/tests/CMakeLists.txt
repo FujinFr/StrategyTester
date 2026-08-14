@@ -47,3 +47,15 @@ add_executable(test_api
   ${ENGINE_SRC}/src/strategies/sma_crossover.cpp)
 
 target_include_directories(test_api PRIVATE ${ENGINE_SRC}/src ${ENGINE_SRC}/include)
+
+# Suite d'ASSERTIONS : contrairement aux 3 harnais ci-dessus (qui affichent et
+# renvoient toujours 0), celui-ci compare a des valeurs attendues et renvoie 1
+# en cas d'echec -> c'est lui qui rend `make test-engine` et le CI utiles.
+add_executable(test_asserts
+  test_asserts.cpp
+  ${ENGINE_SRC}/src/backtest.cpp
+  ${ENGINE_SRC}/src/metrics.cpp
+  ${ENGINE_SRC}/src/indicators.cpp
+  ${ENGINE_SRC}/src/strategies/sma_crossover.cpp)
+
+target_include_directories(test_asserts PRIVATE ${ENGINE_SRC}/src)

@@ -1,0 +1,429 @@
+// ÉCHAFAUDAGE — suite d'assertions du moteur (pas du cœur).
+//
+// Les 3 autres harnais AFFICHENT des chiffres pour lecture humaine et
+// renvoient toujours 0 : ils ne peuvent pas échouer. Celui-ci COMPARE à des
+// valeurs attendues et renvoie 1 dès qu'une seule est fausse -> exploitable
+// par `make test-engine` et par le CI.
+
+#include "backtest.hpp"
+#include "indicators.hpp"
+#include "strategies/sma_crossover.hpp"
+#include "strategies/strategy.hpp"
+#include "types.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <ctime>
+#include <vector>
+
+namespace {
+
+int checksRun = 0;
+int checksFailed = 0;
+
+void ok(bool condition, const char* what) {
+    ++checksRun;
+    if (condition) {
+        std::printf("  [ok]   %s\n", what);
+    } else {
+        ++checksFailed;
+        std::printf("  [FAIL] %s\n", what);
+    }
+}
+
+void near(double got, double want, double tol, const char* what) {
+    ++checksRun;
+    if (std::fabs(got - want) <= tol) {
+        std::printf("  [ok]   %s  (%.10g)\n", what, got);
+    } else {
+        ++checksFailed;
+        std::printf("  [FAIL] %s  attendu %.10g, obtenu %.10g\n", what, want, got);
+    }
+}
+
+const char* signalName(st::Signal s) {
+    switch (s) {
+        case st::Signal::Long:  return "Long";
+        case st::Signal::Short: return "Short";
+        default:                return "Flat";
+    }
+}
+
+// Stratégie de test : le signal de chaque barre est imposé, pas calculé.
+// Permet d'isoler la boucle de backtest de toute logique d'indicateur.
+class ScriptedStrategy : public st::Strategy {
+public:
+    explicit ScriptedStrategy(std::vector<st::Signal> script) : script(std::move(script)) {}
+
+    st::Signal next(const std::vector<st::Candle>&, int i) const override {
+        if (i < 0 || i >= static_cast<int>(script.size())) return st::Signal::Flat;
+        return script[static_cast<std::size_t>(i)];
+    }
+
+private:
+    std::vector<st::Signal> script;
+};
+
+// Même série que test_api.cpp, multipliée par `scale`.
+// scale doit être une puissance de 2 : la multiplication est alors EXACTE en
+// binaire, donc les tests d'invariance d'échelle ne dépendent pas d'un arrondi.
+std::vector<st::Candle> sineCandles(int n, double scale) {
+    std::vector<st::Candle> candles;
+    candles.reserve(static_cast<std::size_t>(n));
+    const std::time_t t0 = 1577836800;
+    for (int k = 0; k < n; ++k) {
+        const double close = 15000.0 * (1.0 + 0.0006 * k + 0.05 * std::sin(k / 12.0)) * scale;
+        candles.push_back(st::Candle{
+            t0 + static_cast<std::time_t>(k) * 86400,
+            close, close, close, close, 1000.0});
+    }
+    return candles;
+}
+
+std::vector<st::Candle> flatCandles(int n, double price) {
+    std::vector<st::Candle> candles;
+    candles.reserve(static_cast<std::size_t>(n));
+    const std::time_t t0 = 1577836800;
+    for (int k = 0; k < n; ++k) {
+        candles.push_back(st::Candle{
+            t0 + static_cast<std::time_t>(k) * 86400,
+            price, price, price, price, 1000.0});
+    }
+    return candles;
+}
+
+// Une bougie par prix fourni, open == high == low == close, un jour d'ecart.
+std::vector<st::Candle> pricedCandles(const std::vector<double>& prices) {
+    std::vector<st::Candle> candles;
+    candles.reserve(prices.size());
+    const std::time_t t0 = 1577836800;
+    for (std::size_t k = 0; k < prices.size(); ++k) {
+        const double p = prices[k];
+        candles.push_back(st::Candle{
+            t0 + static_cast<std::time_t>(k) * 86400, p, p, p, p, 1000.0});
+    }
+    return candles;
+}
+
+// ---------------------------------------------------------------- 1. la SMA
+void testSma() {
+    std::printf("\n== 1. st::sma — valeurs exactes ==\n");
+
+    const std::vector<double> c = {10.0, 20.0, 30.0, 40.0, 50.0};
+
+    near(st::sma(c, 4, 5), 30.0, 1e-12, "moyenne des 5 valeurs");
+    near(st::sma(c, 2, 3), 20.0, 1e-12, "fenetre glissante [10,20,30] a i=2");
+    near(st::sma(c, 4, 2), 45.0, 1e-12, "fenetre glissante [40,50] a i=4");
+    near(st::sma(c, 0, 1), 10.0, 1e-12, "periode 1 = la valeur elle-meme");
+
+    ok(st::sma(c, 1, 3) == -1.0, "sentinelle -1 tant que i+1 < periode");
+    ok(st::sma(c, 0, 5) == -1.0, "sentinelle -1 des la premiere barre");
+
+    // La SMA doit suivre l'echelle des prix : 1/1024 est exact en binaire.
+    const double scale = 1.0 / 1024.0;
+    std::vector<double> small;
+    for (double v : c) small.push_back(v * scale);
+    near(st::sma(small, 4, 5), 30.0 * scale, 1e-15, "sma suit l'echelle des prix");
+}
+
+// ------------------------------------------------- 2. chauffe (anti-tricherie)
+void testWarmup() {
+    std::printf("\n== 2. Chauffe : Flat tant que i < slow-1 ==\n");
+
+    const int fast = 10;
+    const int slow = 30;
+    const auto candles = sineCandles(120, 1.0);
+
+    st::SmaCrossover strat(fast, slow);
+    bool allFlat = true;
+    int firstNonFlat = -1;
+
+    for (int i = 0; i < static_cast<int>(candles.size()); ++i) {
+        const st::Signal s = strat.next(candles, i);
+        if (i < slow - 1 && s != st::Signal::Flat) {
+            allFlat = false;
+            if (firstNonFlat < 0) firstNonFlat = i;
+        }
+        if (i >= slow - 1 && s != st::Signal::Flat && firstNonFlat < 0) firstNonFlat = i;
+    }
+
+    ok(allFlat, "aucun signal avant la barre slow-1");
+    ok(firstNonFlat >= slow - 1,
+       "le premier signal non-Flat arrive au plus tot a slow-1");
+    std::printf("         (premier signal non-Flat a i=%d, slow-1=%d)\n",
+                firstNonFlat, slow - 1);
+}
+
+// ------------------------------------------------------- 3. anti-look-ahead
+void testNoLookAhead() {
+    std::printf("\n== 3. Anti-look-ahead : le futur ne change pas le passe ==\n");
+
+    const int n = 200;
+    const int cut = 120; // on ne touche qu'aux bougies >= cut
+    const auto candles = sineCandles(n, 1.0);
+
+    std::vector<st::Signal> reference;
+    {
+        st::SmaCrossover strat(10, 30);
+        for (int i = 0; i < n; ++i) reference.push_back(strat.next(candles, i));
+    }
+
+    // On defigure completement le futur : si une decision passee bouge,
+    // c'est que next() a lu au-dela de i.
+    auto tampered = candles;
+    for (int i = cut; i < n; ++i) {
+        tampered[static_cast<std::size_t>(i)].closePrice *= 3.0;
+        tampered[static_cast<std::size_t>(i)].openPrice *= 3.0;
+        tampered[static_cast<std::size_t>(i)].highest *= 3.0;
+        tampered[static_cast<std::size_t>(i)].lowest *= 3.0;
+    }
+
+    std::vector<st::Signal> after;
+    {
+        st::SmaCrossover strat(10, 30);
+        for (int i = 0; i < n; ++i) after.push_back(strat.next(tampered, i));
+    }
+
+    int firstDivergence = -1;
+    for (int i = 0; i < cut; ++i) {
+        if (reference[static_cast<std::size_t>(i)] != after[static_cast<std::size_t>(i)]) {
+            firstDivergence = i;
+            break;
+        }
+    }
+
+    ok(firstDivergence < 0,
+       "les signaux des barres 0..cut-1 sont inchanges apres alteration du futur");
+    if (firstDivergence >= 0) {
+        std::printf("         divergence a i=%d : %s -> %s\n", firstDivergence,
+                    signalName(reference[static_cast<std::size_t>(firstDivergence)]),
+                    signalName(after[static_cast<std::size_t>(firstDivergence)]));
+    }
+}
+
+// --------------------------------------------------- 4. frais entree ET sortie
+void testFeesChargedTwice() {
+    std::printf("\n== 4. Frais preleves a l'entree ET a la sortie ==\n");
+
+    // Prix constant a 100 : aucun gain ni perte de marche.
+    // Tout ecart d'equity vient donc UNIQUEMENT des frais.
+    const auto candles = flatCandles(5, 100.0);
+    const double capital = 10000.0;
+
+    // Signal applique a la barre i = next(candles, i-1) : le script ci-dessous
+    // ouvre une position Long a la barre 1 et la ferme a la barre 3.
+    const std::vector<st::Signal> script = {
+        st::Signal::Long, st::Signal::Long, st::Signal::Flat,
+        st::Signal::Flat, st::Signal::Flat};
+    const ScriptedStrategy strat(script);
+
+    st::Backtest bt;
+    const st::Result withoutFee = bt.run(candles, strat, capital, 0.0);
+    const st::Result withFee    = bt.run(candles, strat, capital, 10.0); // 10 bps = 0,10 %
+
+    near(withoutFee.equity.back(), 10000.0, 1e-9,
+         "sans frais, prix constant : capital inchange");
+
+    ok(withFee.trades.size() == 1, "exactement un aller-retour dans le scenario");
+
+    // notionnel 10 000 x 0,10 % = 10 par passage. Entree + sortie = 20.
+    const double notional = 10000.0;
+    const double oneFee = notional * (10.0 / 10000.0);
+    near(withFee.equity.back(), 10000.0 - 2.0 * oneFee, 1e-9,
+         "avec frais : 2 x 10 preleves (et non 1 seul)");
+    near(withoutFee.equity.back() - withFee.equity.back(), 2.0 * oneFee, 1e-9,
+         "l'ecart vaut exactement DEUX fois les frais");
+}
+
+// ------------------------------ 5. independance a l'echelle des prix (crypto)
+void testScaleInvariance() {
+    std::printf("\n== 5. Metriques independantes de l'echelle des prix ==\n");
+
+    const int n = 400;
+    st::Backtest bt;
+
+    st::SmaCrossover stratBig(10, 30);
+    const st::Result big = bt.run(sineCandles(n, 1.0), stratBig, 10000.0, 10.0);
+
+    // Prix ~1000x plus faibles (cas crypto). 1/1024 : exact en binaire.
+    st::SmaCrossover stratSmall(10, 30);
+    const st::Result small = bt.run(sineCandles(n, 1.0 / 1024.0), stratSmall, 10000.0, 10.0);
+
+    const double tol = 1e-9;
+    near(small.metrics.numOfTrades,         big.metrics.numOfTrades,         0.0, "meme nombre de trades");
+    near(small.metrics.totalReturnPercent,  big.metrics.totalReturnPercent,  tol, "meme totalReturn%");
+    near(small.metrics.compoundAnnualGrowthRate, big.metrics.compoundAnnualGrowthRate, tol, "meme CAGR");
+    near(small.metrics.sharpe,              big.metrics.sharpe,              tol, "meme Sharpe");
+    near(small.metrics.maxDDPercent,        big.metrics.maxDDPercent,        tol, "meme maxDD%");
+    near(small.metrics.winRatePercent,      big.metrics.winRatePercent,      tol, "meme winRate%");
+    near(small.metrics.profitFactor,        big.metrics.profitFactor,        tol, "meme profitFactor");
+}
+
+// ------------------------------------------------- 6. bornes des metriques
+void testMetricsSanity() {
+    std::printf("\n== 6. Bornes et coherence des metriques ==\n");
+
+    const int n = 400;
+    st::SmaCrossover strat(10, 30);
+    st::Backtest bt;
+    const st::Result r = bt.run(sineCandles(n, 1.0), strat, 10000.0, 10.0);
+
+    ok(std::isfinite(r.metrics.sharpe),        "Sharpe fini (ni NaN ni inf)");
+    ok(std::isfinite(r.metrics.maxDDPercent),  "maxDD fini");
+    ok(std::isfinite(r.metrics.profitFactor),  "profitFactor fini");
+
+    ok(r.metrics.maxDDPercent >= 0.0 && r.metrics.maxDDPercent <= 100.0,
+       "maxDD% dans [0, 100]");
+    ok(r.metrics.winRatePercent >= 0.0 && r.metrics.winRatePercent <= 100.0,
+       "winRate% dans [0, 100]");
+    ok(r.metrics.profitFactor >= 0.0, "profitFactor positif");
+
+    ok(r.equity.size() == static_cast<std::size_t>(n),
+       "un point d'equity par bougie");
+    ok(r.metrics.numOfTrades == static_cast<double>(r.trades.size()),
+       "numOfTrades == taille du vecteur trades");
+
+    const double recomputed =
+        (r.equity.back() - r.equity.front()) / r.equity.front() * 100.0;
+    near(r.metrics.totalReturnPercent, recomputed, 1e-9,
+         "totalReturn% recalcule depuis l'equity");
+}
+
+// --------------------------- 7. reutilisation d'un objet strategie (a etat)
+void testStrategyReuse() {
+    std::printf("\n== 7. Un meme objet strategie relance donne le meme resultat ==\n");
+
+    // SmaCrossover porte des sommes glissantes `mutable`. Ce test verrouille
+    // le fait qu'un 2e backtest sur le meme objet ne traine pas l'etat du 1er.
+    const auto candles = sineCandles(400, 1.0);
+    st::Backtest bt;
+    st::SmaCrossover strat(10, 30);
+
+    const st::Result first  = bt.run(candles, strat, 10000.0, 10.0);
+    const st::Result second = bt.run(candles, strat, 10000.0, 10.0);
+
+    near(second.metrics.totalReturnPercent, first.metrics.totalReturnPercent, 0.0,
+         "totalReturn% identique au 2e passage");
+    near(second.metrics.numOfTrades, first.metrics.numOfTrades, 0.0,
+         "nombre de trades identique au 2e passage");
+    near(second.equity.back(), first.equity.back(), 0.0,
+         "equity finale identique au 2e passage");
+}
+
+// ------------------------------------------- 8. positions SHORT (signe du P&L)
+void testShortSide() {
+    std::printf("\n== 8. Positions Short : signe et montant du P&L ==\n");
+
+    // Script : ouvre un Short a la barre 1, le ferme a la barre 3.
+    const std::vector<st::Signal> script = {
+        st::Signal::Short, st::Signal::Short, st::Signal::Flat,
+        st::Signal::Flat, st::Signal::Flat};
+    const ScriptedStrategy strat(script);
+    st::Backtest bt;
+
+    // (a) le prix BAISSE de 100 a 90 : un short doit GAGNER
+    {
+        const std::vector<double> prices = {100.0, 100.0, 90.0, 90.0, 90.0};
+        const auto candles = pricedCandles(prices);
+        const st::Result r = bt.run(candles, strat, 10000.0, 0.0);
+
+        ok(r.trades.size() == 1, "(baisse) un seul trade");
+        if (r.trades.size() == 1) {
+            near(r.trades[0].side, 2.0, 0.0, "(baisse) side == 2 (Short)");
+            near(r.trades[0].resultOfTrade, 1000.0, 1e-9,
+                 "(baisse) P&L = +1000 (100 unites vendues, -10 par unite)");
+        }
+        near(r.equity.back(), 11000.0, 1e-9, "(baisse) equity finale 11000");
+        ok(r.metrics.totalReturnPercent > 0.0, "(baisse) rendement positif sur un short");
+    }
+
+    // (b) le prix MONTE de 100 a 110 : le meme short doit PERDRE
+    {
+        const std::vector<double> prices = {100.0, 100.0, 110.0, 110.0, 110.0};
+        const auto candles = pricedCandles(prices);
+        const st::Result r = bt.run(candles, strat, 10000.0, 0.0);
+
+        if (r.trades.size() == 1) {
+            near(r.trades[0].resultOfTrade, -1000.0, 1e-9,
+                 "(hausse) P&L = -1000 sur le short");
+        }
+        near(r.equity.back(), 9000.0, 1e-9, "(hausse) equity finale 9000");
+        ok(r.metrics.totalReturnPercent < 0.0, "(hausse) rendement negatif sur un short");
+    }
+
+    // (c) frais preleves aux DEUX jambes, chacune sur son propre notionnel
+    {
+        const std::vector<double> prices = {100.0, 100.0, 90.0, 90.0, 90.0};
+        const auto candles = pricedCandles(prices);
+        const st::Result r = bt.run(candles, strat, 10000.0, 10.0); // 10 bps
+
+        // entree : 10 000 x 0,10 % = 10   |   sortie : 9 000 x 0,10 % = 9
+        near(r.equity.back(), 11000.0 - 10.0 - 9.0, 1e-9,
+             "(frais) 10 a l'entree + 9 a la sortie preleves");
+    }
+}
+
+// ------------------------------------------------------------------ 9. CAGR
+void testCagr() {
+    std::printf("\n== 9. CAGR : formule et cas degenere ==\n");
+
+    const double oneYear = 365.25 * 24 * 3600;
+
+    // (a) cas analytique : capital x4 en EXACTEMENT 2 ans -> CAGR = sqrt(4)-1 = 1
+    {
+        const std::time_t t0 = 1577836800;
+        std::vector<st::Candle> candles = {
+            {t0,                                            100.0, 100.0, 100.0, 100.0, 1000.0},
+            {t0 + static_cast<std::time_t>(oneYear),         100.0, 200.0, 100.0, 200.0, 1000.0},
+            {t0 + static_cast<std::time_t>(2 * oneYear),     200.0, 400.0, 200.0, 400.0, 1000.0}};
+
+        const ScriptedStrategy strat({st::Signal::Long, st::Signal::Long, st::Signal::Long});
+        st::Backtest bt;
+        const st::Result r = bt.run(candles, strat, 10000.0, 0.0);
+
+        near(r.equity.front(), 10000.0, 1e-9, "(a) equity initiale 10000");
+        near(r.equity.back(),  40000.0, 1e-9, "(a) equity finale 40000 (x4)");
+        near(r.metrics.totalReturnPercent, 300.0, 1e-9, "(a) totalReturn% = 300");
+        near(r.metrics.compoundAnnualGrowthRate, 1.0, 1e-9,
+             "(a) CAGR = 1.0 (soit +100 %/an) sur 2 ans");
+    }
+
+    // (b) cas degenere : toutes les bougies au MEME instant -> pas de division par 0
+    {
+        const std::time_t t0 = 1577836800;
+        std::vector<st::Candle> candles;
+        const std::vector<double> prices = {100.0, 100.0, 120.0, 120.0, 120.0};
+        for (double p : prices) candles.push_back(st::Candle{t0, p, p, p, p, 1000.0});
+
+        const ScriptedStrategy strat({st::Signal::Long, st::Signal::Long, st::Signal::Long,
+                                      st::Signal::Long, st::Signal::Long});
+        st::Backtest bt;
+        const st::Result r = bt.run(candles, strat, 10000.0, 0.0);
+
+        near(r.metrics.compoundAnnualGrowthRate, 0.0, 0.0,
+             "(b) duree nulle -> CAGR force a 0");
+        ok(std::isfinite(r.metrics.compoundAnnualGrowthRate),
+           "(b) CAGR fini (ni inf ni NaN)");
+        ok(r.metrics.totalReturnPercent > 0.0,
+           "(b) le totalReturn% reste calcule normalement");
+    }
+}
+
+} // namespace
+
+int main() {
+    std::printf("=== Assertions du moteur ===\n");
+
+    testSma();
+    testWarmup();
+    testNoLookAhead();
+    testFeesChargedTwice();
+    testScaleInvariance();
+    testMetricsSanity();
+    testStrategyReuse();
+    testShortSide();
+    testCagr();
+
+    std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
+    return checksFailed == 0 ? 0 : 1;
+}
