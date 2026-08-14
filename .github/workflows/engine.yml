@@ -1,0 +1,48 @@
+# Recompile le moteur C++ sous Linux et lance les harnais de test.
+#
+# Ce job a deja prouve son utilite avant meme d'exister : compiler sous Linux a
+# revele un `std::fmin` sans `<cmath>` que clang/libc++ masquait sur macOS.
+# Depuis test_asserts.cpp, il ne dit plus seulement "ca compile" mais aussi
+# "les chiffres sont justes" (SMA, chauffe, anti-look-ahead, frais x2,
+# invariance d'echelle, shorts, CAGR).
+
+name: engine
+
+on:
+  workflow_dispatch: # bouton "Run workflow" dans l'onglet Actions
+  push:
+    branches: [main]
+    paths:
+      - "StrategyTester/engine/**"
+      - "StrategyTester/Makefile"
+      - ".github/workflows/engine.yml"
+  pull_request:
+    paths:
+      - "StrategyTester/engine/**"
+      - "StrategyTester/Makefile"
+      - ".github/workflows/engine.yml"
+
+# Jeton en lecture seule : ce job ne pousse rien, ne publie rien.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15 # garde-fou : un job bloque peut tourner 6 h par defaut
+    defaults:
+      run:
+        working-directory: StrategyTester # la ou vit le Makefile
+
+    steps:
+      # Action epinglee par SHA : un tag peut etre re-pointe par quelqu'un qui a
+      # pris le compte du mainteneur. persist-credentials: false evite de laisser
+      # un jeton git en clair dans .git/config.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Aucune etape d'installation : ubuntu-latest embarque deja
+      # CMake 3.31, GNU Make 4.3 et g++ 13.2.
+      - name: Harnais C++ (assertions + affichage)
+        run: make test-engine

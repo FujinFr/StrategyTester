@@ -1,0 +1,68 @@
+# Le checkpoint du projet.
+#
+# `./gradlew test` declenche la tache buildEngine (CMake compile la lib C++ en
+# .so sous Linux) PUIS EngineBridgeTest, qui compare les metriques renvoyees par
+# Java a celles calculees par le C++. Vert ici = compilation C++ sous Linux,
+# frontiere FFM, et portabilite du chemin de lib, prouvees d'un coup.
+#
+# Note : le filtre `paths` inclut engine/** — une modification du moteur doit
+# relancer ce job, puisque Gradle recompile la lib avant de tester.
+
+name: backend
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "StrategyTester/backend/**"
+      - "StrategyTester/engine/**"
+      - ".github/workflows/backend.yml"
+  pull_request:
+    paths:
+      - "StrategyTester/backend/**"
+      - "StrategyTester/engine/**"
+      - ".github/workflows/backend.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: StrategyTester/backend
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # gradle-wrapper.jar est un binaire opaque commite dans le depot. Cette
+      # action verifie qu'il correspond bien a une distribution Gradle officielle.
+      # C'est le pendant exact de `npm audit signatures` cote front.
+      - uses: gradle/actions/wrapper-validation@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6
+
+      # Java 25 : impose par le toolchain declare dans build.gradle.
+      # cmake/g++, necessaires a la tache buildEngine, sont deja sur le runner.
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      # buildEngine (CMake -> libstrategytester.so) puis EngineBridgeTest.
+      - name: Tests Java + frontiere FFM
+        run: ./gradlew test
+
+      # Les rapports JUnit servent a diagnostiquer un echec sans relancer le job.
+      - name: Rapports de test
+        if: always() # meme (surtout) si l'etape precedente a echoue
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: rapports-junit
+          path: StrategyTester/backend/build/reports/tests/test
+          retention-days: 7
+          if-no-files-found: ignore
