@@ -50,7 +50,10 @@ extern "C" int run_backtest(const double *candles, int n, int strategy_id,
 
     // uniquement les premiers trades, sur le max_trade demande 
     // (ex: 100 000 trades demandes et 200 000 recus ==> coupe pour avoir que les 100 000 premiers)
-    for (size_t i = 0; i < std::fmin(max_trades, res.trades.size()); i++) {
+    const std::size_t maxTrades = max_trades > 0 ? static_cast<std::size_t>(max_trades) : 0;
+    const std::size_t nTrades = std::min(maxTrades, res.trades.size());
+
+    for (size_t i = 0; i < nTrades; i++) {
         out_trades[6 * i] = res.trades[i].side;
         out_trades[6 * i + 1] = res.trades[i].entryTime;
         out_trades[6 * i + 2] = res.trades[i].entryPrice;
@@ -62,7 +65,7 @@ extern "C" int run_backtest(const double *candles, int n, int strategy_id,
     }
 
     // le nombre de trades qu'on a traites
-    *out_n_trades = std::fmin(res.trades.size(), max_trades);
+    *out_n_trades = static_cast<int>(nTrades);
 
     // mets les metrics a jour (les vrais resultats)
     out_metrics[0] = res.metrics.totalReturnPercent;
