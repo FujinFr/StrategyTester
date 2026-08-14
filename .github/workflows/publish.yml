@@ -1,0 +1,109 @@
+# CD — etape 1 : Continuous DELIVERY.
+#
+# Construit les deux images Docker et les publie sur GHCR (le registre de
+# conteneurs de GitHub). Resultat : n'importe quelle machine peut faire tourner
+# la version exacte de n'importe quel commit avec un simple `docker run`, sans
+# cloner ni compiler.
+#
+#   docker pull ghcr.io/fujinfr/strategytester-backend:latest
+#
+# Ce n'est PAS du Continuous Deployment : rien n'est mis en ligne, aucun serveur
+# n'est touche. La publication est l'etape qui rend le deploiement possible.
+#
+# ⚠️ LIMITE CONNUE : ce workflow publie a chaque push sur main, sans attendre le
+# resultat de frontend.yml / engine.yml / backend.yml (Actions ne sait pas
+# chainer des workflows separes simplement). Le vrai verrou serait une
+# protection de branche exigeant les checks verts avant merge — ce qui suppose
+# de passer par des PR plutot que de pousser directement sur main.
+
+name: publish
+
+on:
+  workflow_dispatch: # pour publier a la demande
+  push:
+    branches: [main]
+    paths:
+      - "StrategyTester/**"
+      - ".github/workflows/publish.yml"
+
+# Lecture seule par defaut. L'ecriture est accordee au seul job qui en a besoin.
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # Elargissement CIBLE : packages: write est necessaire pour pousser sur
+    # GHCR. Il ne vaut que pour ce job, pas pour le fichier entier.
+    permissions:
+      contents: read
+      packages: write
+
+    # Une definition, deux images construites en parallele.
+    strategy:
+      fail-fast: false # si le backend casse, on veut quand meme savoir pour le front
+      matrix:
+        include:
+          - name: backend
+            dockerfile: backend/Dockerfile
+          - name: frontend
+            dockerfile: frontend/Dockerfile
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # GHCR refuse les majuscules dans un nom d'image, et ce depot s'appelle
+      # FujinFr/StrategyTester. Sans cette conversion :
+      #   "invalid reference format: repository name must be lowercase"
+      - name: Nom d'image en minuscules
+        id: img
+        run: |
+          repo=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          echo "name=ghcr.io/${repo}-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
+
+      # buildx : le moteur de build moderne, necessaire au cache distant.
+      - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4
+
+      # Le GITHUB_TOKEN du job suffit : aucun secret a creer.
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # context = StrategyTester/ : c'est la racine choisie dans docker-compose.yml,
+      # et c'est la que vit le .dockerignore qui reduit le contexte a ~1 Mo.
+      #
+      # platforms : amd64 SEUL. Les runners GitHub sont amd64, la compilation du
+      # C++ est donc native. Ajouter arm64 passerait par une emulation QEMU et
+      # multiplierait le temps de build par 10 a 20.
+      #
+      # cache type=gha : sans lui, chaque push recompile le C++ et retelecharge
+      # toutes les dependances Gradle (~5 min au lieu de ~1).
+      - name: Build et push ${{ matrix.name }}
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+        with:
+          context: StrategyTester
+          file: StrategyTester/${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.img.outputs.name }}:${{ github.sha }}
+            ${{ steps.img.outputs.name }}:latest
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Recapitulatif
+        run: |
+          {
+            echo "### Image publiee : \`${{ matrix.name }}\`"
+            echo ""
+            echo '```'
+            echo "docker pull ${{ steps.img.outputs.name }}:${{ github.sha }}"
+            echo "docker pull ${{ steps.img.outputs.name }}:latest"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
