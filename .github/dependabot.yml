@@ -19,6 +19,15 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 30 # une majeure casse : laisse les autres essuyer les plâtres
+    ignore:
+      # TypeScript 7 (réécriture native du compilateur) : typescript-eslint
+      # plafonne encore à `typescript >=4.8.4 <6.1.0` — vérifié le 14/08/2026,
+      # y compris sur la 8.67.0 et ses alphas. Proposer TS 7 produit un lot que
+      # `npm ci` refuse (ERESOLVE). On bloque donc les MAJEURES de typescript.
+      # À retirer dès que typescript-eslint relève son plafond :
+      #   npm view typescript-eslint peerDependencies.typescript
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     # Regroupe les PR pour ne pas noyer le repo : 2 PR au lieu de 13.
     groups:
       outils-dev:
