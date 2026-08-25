@@ -5,7 +5,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_library(strategytester SHARED
   src/api.cpp src/backtest.cpp src/metrics.cpp src/indicators.cpp
-  src/strategies/sma_crossover.cpp)
+  src/strategies/sma_crossover.cpp
+  # Voie B — interpreteur d'AST (fichiers encore vides, compilent deja)
+  src/rules/value_nodes.cpp src/rules/bool_nodes.cpp src/rules/rule_strategy.cpp)
 
 target_include_directories(strategytester PUBLIC include src)
 target_compile_options(strategytester PRIVATE -O3)

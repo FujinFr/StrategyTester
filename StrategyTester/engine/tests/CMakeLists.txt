@@ -53,9 +53,11 @@ target_include_directories(test_api PRIVATE ${ENGINE_SRC}/src ${ENGINE_SRC}/incl
 # en cas d'echec -> c'est lui qui rend `make test-engine` et le CI utiles.
 add_executable(test_asserts
   test_asserts.cpp
+  ${ENGINE_SRC}/src/api.cpp
   ${ENGINE_SRC}/src/backtest.cpp
   ${ENGINE_SRC}/src/metrics.cpp
   ${ENGINE_SRC}/src/indicators.cpp
   ${ENGINE_SRC}/src/strategies/sma_crossover.cpp)
 
-target_include_directories(test_asserts PRIVATE ${ENGINE_SRC}/src)
+# api.cpp -> il faut aussi include/ pour engine_api.h (les codes ST_*)
+target_include_directories(test_asserts PRIVATE ${ENGINE_SRC}/src ${ENGINE_SRC}/include)

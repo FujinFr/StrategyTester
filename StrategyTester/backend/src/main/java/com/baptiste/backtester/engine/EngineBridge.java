@@ -52,7 +52,7 @@ public class EngineBridge {
             // le nombre de bougies
             int n = (candlesFlat.length <= 0) ? 0 : candlesFlat.length / 6;
 
-                              /* memoire pour les resultats de l'appel de la fonction (a allouer pour qu'ils soient bien save) */
+            /* memoire pour les resultats de l'appel de la fonction (a allouer pour qu'ils soient bien save) */
             MemorySegment memoryForMetrics = arena.allocate(ValueLayout.JAVA_DOUBLE, 8);
             MemorySegment memoryForNTrades = arena.allocate(ValueLayout.JAVA_INT, 1);
             MemorySegment memoryForTrades = arena.allocate(ValueLayout.JAVA_DOUBLE, 6 * (n/2));
@@ -62,26 +62,35 @@ public class EngineBridge {
             MemorySegment newCandlesFlat = arena.allocateFrom(ValueLayout.JAVA_DOUBLE, candlesFlat);
             MemorySegment newParams = arena.allocateFrom(ValueLayout.JAVA_DOUBLE, params);
 
-            // appelle la fonction pour backtest en c++
-            int rc = (int) mhRunBacktest.invoke(newCandlesFlat,
-                    n,
-                    strategyId,
-                    newParams,
-                    params.length,
-                    memoryForEquity,
-                    memoryForTrades,
-                    n / 2,
-                    memoryForNTrades,
-                    memoryForMetrics,
-                    initialCapital,
-                    feeBps
-                    );
-
-            if (rc != 0) {
-                throw new IllegalArgumentException("rc != 0");
+            // MethodHandle.invoke declare `throws Throwable` : c'est la SEULE
+            // chose ici qui l'exige. On l'entoure au plus serre, sinon le catch
+            // avalerait aussi les exceptions typees levees juste apres.
+            int rc;
+            try {
+                rc = (int) mhRunBacktest.invoke(newCandlesFlat,
+                n,
+                strategyId,
+                newParams,
+                params.length,
+                memoryForEquity,
+                memoryForTrades,
+                n / 2,
+                memoryForNTrades,
+                memoryForMetrics,
+                initialCapital,
+                feeBps
+                );
+            } catch (Throwable t) {
+                throw new EngineInternalException("l'appel natif run_backtest a echoue", t);
             }
 
-                                            /* attribut les valeurs du resultat */
+            // Hors de tout catch : ces exceptions typees remontent telles quelles
+            // jusqu'au controller, qui pourra les mapper en 400 ou 500.
+            if (rc != EngineException.ST_OK) {
+                throw EngineException.forCode(rc);
+            }
+
+            /* attribut les valeurs du resultat */
             // le nombre de trades
             int numberOfTrades = memoryForNTrades.getAtIndex(ValueLayout.JAVA_INT, 0);
 
@@ -90,47 +99,44 @@ public class EngineBridge {
             int sizeOfEquity = memoryForEquity.toArray(ValueLayout.JAVA_DOUBLE).length;
             for (int i = 0; i < sizeOfEquity; i++) {
                 equity.add(new EquityPoint(
-                            (long)candlesFlat[6 * i],
-                            memoryForEquity.getAtIndex(ValueLayout.JAVA_DOUBLE, i)
-                            )
-                        );
+                (long)candlesFlat[6 * i],
+                    memoryForEquity.getAtIndex(ValueLayout.JAVA_DOUBLE, i)
+                )
+                );
             }
 
             // public record MetricsDto(double totalReturnPct, double cagrPct, double sharpe, double maxDDPct, double winRatePct, double profitFactor, int numTrades)
             MetricsDto metrics = new MetricsDto(
-                    memoryForMetrics.getAtIndex(ValueLayout.JAVA_DOUBLE, 0),
-                    memoryForMetrics.getAtIndex(ValueLayout.JAVA_DOUBLE, 1),
-                    memoryForMetrics.getAtIndex(ValueLayout.JAVA_DOUBLE, 2),
-                    memoryForMetrics.getAtIndex(ValueLayout.JAVA_DOUBLE, 3),
-                    memoryForMetrics.getAtIndex(ValueLayout.JAVA_DOUBLE, 4),
-                    memoryForMetrics.getAtIndex(ValueLayout.JAVA_DOUBLE, 5),
-                    (int) memoryForMetrics.getAtIndex(ValueLayout.JAVA_DOUBLE, 6)
-                    );
+                memoryForMetrics.getAtIndex(ValueLayout.JAVA_DOUBLE, 0),
+                memoryForMetrics.getAtIndex(ValueLayout.JAVA_DOUBLE, 1),
+                memoryForMetrics.getAtIndex(ValueLayout.JAVA_DOUBLE, 2),
+                memoryForMetrics.getAtIndex(ValueLayout.JAVA_DOUBLE, 3),
+                memoryForMetrics.getAtIndex(ValueLayout.JAVA_DOUBLE, 4),
+                memoryForMetrics.getAtIndex(ValueLayout.JAVA_DOUBLE, 5),
+            (int) memoryForMetrics.getAtIndex(ValueLayout.JAVA_DOUBLE, 6)
+            );
 
             // public record TradeDto(Side side, long entryTime, double entryPrice, long exitTime, double exitPrice, double returnPct)
             List<TradeDto> trades = new ArrayList<>();
             for (int i = 0; i < numberOfTrades; i++) {
                 int sideInInt = (int) memoryForTrades.getAtIndex(ValueLayout.JAVA_DOUBLE, (6 * i));
                 TradeDto.Side side = (sideInInt == 1) ? Side.LONG
-                    : (sideInInt == 2) ? Side.SHORT
-                    : Side.FLAT;
+                : (sideInInt == 2) ? Side.SHORT
+                : Side.FLAT;
 
                 trades.add(new TradeDto(
-                            side,
-                            (long) memoryForTrades.getAtIndex(ValueLayout.JAVA_DOUBLE, (6 * i) + 1),
-                            memoryForTrades.getAtIndex(ValueLayout.JAVA_DOUBLE, (6 * i) + 2),
-                            (long) memoryForTrades.getAtIndex(ValueLayout.JAVA_DOUBLE, (6 * i) + 3),
-                            memoryForTrades.getAtIndex(ValueLayout.JAVA_DOUBLE, (6 * i) + 4),
-                            memoryForTrades.getAtIndex(ValueLayout.JAVA_DOUBLE, (6 * i) + 5)
-                            )
-                        );
+                    side,
+                (long) memoryForTrades.getAtIndex(ValueLayout.JAVA_DOUBLE, (6 * i) + 1),
+                    memoryForTrades.getAtIndex(ValueLayout.JAVA_DOUBLE, (6 * i) + 2),
+                (long) memoryForTrades.getAtIndex(ValueLayout.JAVA_DOUBLE, (6 * i) + 3),
+                    memoryForTrades.getAtIndex(ValueLayout.JAVA_DOUBLE, (6 * i) + 4),
+                    memoryForTrades.getAtIndex(ValueLayout.JAVA_DOUBLE, (6 * i) + 5)
+                )
+                );
             }
 
             // construuit et return la reponse du backtest
             return new BacktestResponse(metrics, equity, trades);
-        }
-        catch (Throwable t) {
-            throw new RuntimeException("EngineBridge in backtest", t);
         }
     }
 }

@@ -5,6 +5,8 @@
 // valeurs attendues et renvoie 1 dès qu'une seule est fausse -> exploitable
 // par `make test-engine` et par le CI.
 
+#include "engine_api.h"
+
 #include "backtest.hpp"
 #include "indicators.hpp"
 #include "strategies/sma_crossover.hpp"
@@ -409,6 +411,103 @@ void testCagr() {
     }
 }
 
+// ------------------ 10. Frontiere C ABI : codes d'erreur et valeurs non finies
+//
+// Ces tests appellent run_backtest exactement comme le fera Java/FFM, et
+// verifient DEUX choses a chaque fois :
+//   - le code de retour attendu ;
+//   - qu'AUCUNE metrique non finie (NaN, inf) ne sort dans out_metrics.
+// Rappel : NaN n'est egal a rien, pas meme a lui-meme. `if (!valeur)` ne le
+// detecte pas (!NaN == false) et signale a tort 0.0 (!0.0 == true).
+// std::isfinite est le seul test correct.
+
+struct AbiScenario {
+    int n;
+    double capital;
+    int strategyId;
+    int nParams;
+    double fast;
+    double slow;
+    bool desordre; // bougies a rebours -> yearsPassed negatif
+};
+
+int runAbi(const AbiScenario& s, double* outMetrics) {
+    const int taille = s.n > 0 ? s.n : 1;
+    std::vector<double> plat(6 * static_cast<std::size_t>(taille), 0.0);
+    for (int k = 0; k < s.n; ++k) {
+        const double prix = 100.0 + k;
+        const double t = s.desordre ? 1577836800.0 - k * 86400.0
+                                    : 1577836800.0 + k * 86400.0;
+        const std::size_t b = 6 * static_cast<std::size_t>(k);
+        plat[b] = t;
+        plat[b + 1] = prix; plat[b + 2] = prix; plat[b + 3] = prix; plat[b + 4] = prix;
+        plat[b + 5] = 1000.0;
+    }
+    double params[2] = {s.fast, s.slow};
+    std::vector<double> equity(static_cast<std::size_t>(taille), 0.0);
+    std::vector<double> trades(6 * 100, 0.0);
+    int nTrades = 0;
+    for (int k = 0; k < 8; ++k) outMetrics[k] = 0.0;
+    return run_backtest(plat.data(), s.n, s.strategyId, params, s.nParams,
+                        equity.data(), trades.data(), 100, &nTrades, outMetrics,
+                        s.capital, 10.0);
+}
+
+void testCAbi() {
+    std::printf("\n== 10. Frontiere C ABI : codes d'erreur et NaN ==\n");
+
+    double m[8];
+    char msg[200];
+
+    // --- scenarios VALIDES : ST_OK, et aucune metrique non finie ---
+    const struct { const char* nom; AbiScenario s; } valides[] = {
+        {"cas nominal (50 bougies)",        {50, 10000.0, 0, 2, 10, 30, false}},
+        {"3 bougies",                       { 3, 10000.0, 0, 2,  1,  2, false}},
+        {"2 bougies (variance indefinie)",  { 2, 10000.0, 0, 2,  1,  2, false}},
+        {"1 bougie",                        { 1, 10000.0, 0, 2,  1,  2, false}},
+        {"aucun trade (fast == slow)",      {50, 10000.0, 0, 2, 10, 10, false}},
+    };
+    for (const auto& v : valides) {
+        const int rc = runAbi(v.s, m);
+        std::snprintf(msg, sizeof msg, "%s -> ST_OK", v.nom);
+        ok(rc == ST_OK, msg);
+
+        bool toutesFinies = true;
+        int coupable = -1;
+        for (int k = 0; k < 8; ++k) {
+            if (!std::isfinite(m[k])) { toutesFinies = false; coupable = k; }
+        }
+        // rc == ST_OK est exige ici AUSSI : sinon out_metrics reste a zero
+        // (runAbi l'initialise) et le test passerait a vide.
+        std::snprintf(msg, sizeof msg, "%s -> aucune metrique NaN/inf", v.nom);
+        ok(rc == ST_OK && toutesFinies, msg);
+        if (!toutesFinies) {
+            std::printf("         out_metrics[%d] = %g\n", coupable, m[coupable]);
+        }
+    }
+
+    // --- scenarios INVALIDES : le bon code, et surtout aucun crash ---
+    const struct { const char* nom; AbiScenario s; int attendu; } invalides[] = {
+        {"n = 0",                    { 0, 10000.0, 0, 2, 10, 30, false}, ST_ERR_USER_VALUE_INCORRECT},
+        {"capital = 0",              {50,     0.0, 0, 2, 10, 30, false}, ST_ERR_USER_VALUE_INCORRECT},
+        {"capital negatif",          {50,  -100.0, 0, 2, 10, 30, false}, ST_ERR_USER_VALUE_INCORRECT},
+        {"bougies non triees",       {50, 10000.0, 0, 2, 10, 30,  true}, ST_ERR_USER_VALUE_INCORRECT},
+        {"fast = 0 (leve une excep)",{50, 10000.0, 0, 2,  0, 30, false}, ST_ERR_USER_VALUE_INCORRECT},
+        {"n_params insuffisant",     {50, 10000.0, 0, 0, 10, 30, false}, ST_ERR_USER_VALUE_INCORRECT},
+        {"strategy_id inconnu",      {50, 10000.0, 9, 2, 10, 30, false}, ST_ERR_UNKNOWN_STRAT},
+    };
+    for (const auto& v : invalides) {
+        const int rc = runAbi(v.s, m);
+        std::snprintf(msg, sizeof msg, "%s -> code %d", v.nom, v.attendu);
+        ok(rc == v.attendu, msg);
+        if (rc != v.attendu) std::printf("         obtenu : %d\n", rc);
+    }
+
+    // Le simple fait d'arriver ici prouve qu'aucune exception n'a traverse
+    // extern "C" : un throw non rattrape appellerait std::terminate (SIGABRT).
+    ok(true, "aucune exception n'a franchi la frontiere extern \"C\"");
+}
+
 } // namespace
 
 int main() {
@@ -423,6 +522,7 @@ int main() {
     testStrategyReuse();
     testShortSide();
     testCagr();
+    testCAbi();
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;
