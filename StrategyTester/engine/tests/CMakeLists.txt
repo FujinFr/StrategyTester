@@ -61,3 +61,20 @@ add_executable(test_asserts
 
 # api.cpp -> il faut aussi include/ pour engine_api.h (les codes ST_*)
 target_include_directories(test_asserts PRIVATE ${ENGINE_SRC}/src ${ENGINE_SRC}/include)
+
+# Suite d'ASSERTIONS des noeuds d'AST (Voie B). Ne depend que de rules/ :
+# ni backtest, ni metrics, ni api.
+#
+# EXCLUDE_FROM_ALL : tant que bool_nodes.cpp est vide, ce binaire ne peut pas
+# s'editer (symboles absents). Sans cette exclusion, `cmake --build` echouerait
+# et rendrait `make test-engine` — donc le CI — rouge pour une raison qui n'a
+# rien a voir avec les 49 assertions existantes.
+# On le construit explicitement :   make test-rules
+# Une fois vert, deplacer la cible dans le flot normal (retirer EXCLUDE_FROM_ALL
+# et ajouter ./test_rules a la recette test-engine du Makefile).
+add_executable(test_rules EXCLUDE_FROM_ALL
+  test_rules.cpp
+  ${ENGINE_SRC}/src/rules/value_nodes.cpp
+  ${ENGINE_SRC}/src/rules/bool_nodes.cpp)
+
+target_include_directories(test_rules PRIVATE ${ENGINE_SRC}/src)

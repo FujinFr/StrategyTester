@@ -2,6 +2,8 @@
 
 #include "types.hpp"
 
+#include <vector>
+
 namespace st {
 
 class ValueNode {

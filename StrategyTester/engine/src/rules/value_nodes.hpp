@@ -1,7 +1,9 @@
 #pragma once
 
-#include <memory>
 #include "rules/node.hpp"
+
+#include <memory>
+#include <utility>
 
 namespace st {
 
@@ -11,7 +13,8 @@ private:
     double value_;
 
 public:
-    ConstNode(double value) : value_(value) {}
+    // empecher les conversions implicites
+    explicit ConstNode(double value) : value_(value) {}
     double eval(const std::vector<Candle> &, int) const override;
 };
 
@@ -22,7 +25,8 @@ private:
     Field OHLVC_field_;
 
 public:
-    FieldNode(Field field) : OHLVC_field_(field) {};
+        // empecher les conversions implicites
+    explicit FieldNode(Field field) : OHLVC_field_(field) {}
     double eval(const std::vector<Candle> &candles, int i) const override;
 };
 
