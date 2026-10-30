@@ -2,10 +2,13 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import './index.css'
-import App from './App.tsx'
-import HomePage from './pages/HomePage.tsx'
-import BacktesterPage from './pages/BacktesterPage.tsx'
-import ResultsPage from './pages/ResultsPage.tsx'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import './shared/styles/tokens.css'
+import App from './app/App.tsx'
+import HomePage from './app/HomePage.tsx'
+import BacktesterPage from './features/backtest/pages/BacktesterPage.tsx'
+import ResultsPage from './features/backtest/pages/ResultsPage.tsx'
+import { memecoinRoutes } from './features/memecoin/routes.tsx'
 
 // construit l'arbre pour rediriger
 /*
@@ -17,6 +20,9 @@ import ResultsPage from './pages/ResultsPage.tsx'
 - - */
 
 // createBrowserRouter([...]) : je decris tes routes comme un tableau d'objets au lieu de JSX.
+// cache + refetch des appels API (TanStack Query) : https://tanstack.com/query/latest/docs/framework/react/overview
+const queryClient = new QueryClient()
+
 const router = createBrowserRouter([
   {
     // au chemin "/" ==> App (de App.tsx)
@@ -29,6 +35,8 @@ const router = createBrowserRouter([
       // les autres pages disponibles (quiremplaceront l'outlet dans App (element: ))
       { path: 'backtest', element: <BacktesterPage /> },
       { path: 'results', element: <ResultsPage /> },
+      // module memecoin : toutes ses pages sous /memecoin (voir features/memecoin/routes.tsx)
+      { path: 'memecoin', children: memecoinRoutes },
     ],
   },
 ])
@@ -36,6 +44,8 @@ const router = createBrowserRouter([
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {/* <RouterProvider router={router}/> remplace l'ancien <App/> à la racine : c'est le routeur qui décide désormais quel composant monter selon l'URL.*/}
-    <RouterProvider router={router} />
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   </StrictMode>,
 )

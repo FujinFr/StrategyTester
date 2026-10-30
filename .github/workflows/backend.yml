@@ -1,12 +1,13 @@
 # Le checkpoint du projet.
 #
-# `./gradlew test` declenche la tache buildEngine (CMake compile la lib C++ en
-# .so sous Linux) PUIS EngineBridgeTest, qui compare les metriques renvoyees par
-# Java a celles calculees par le C++. Vert ici = compilation C++ sous Linux,
-# frontiere FFM, et portabilite du chemin de lib, prouvees d'un coup.
+# `make test-backend` compile la lib C++ en .so sous Linux (CMake) PUIS lance les tests
+# Jest du backend NestJS : test/engine/engine.service.spec.ts compare les metriques renvoyees a
+# travers koffi a celles calculees par le C++ (memes chiffres que l'ancien
+# EngineBridgeTest Java), et test/backtest/backtest.e2e-spec.ts verifie le contrat HTTP.
+# Vert ici = compilation C++ sous Linux, frontiere koffi, et contrat REST prouves d'un coup.
 #
 # Note : le filtre `paths` inclut engine/** — une modification du moteur doit
-# relancer ce job, puisque Gradle recompile la lib avant de tester.
+# relancer ce job, puisque la lib est recompilee avant de tester.
 
 name: backend
 
@@ -17,11 +18,13 @@ on:
     paths:
       - "StrategyTester/backend/**"
       - "StrategyTester/engine/**"
+      - "StrategyTester/Makefile"
       - ".github/workflows/backend.yml"
   pull_request:
     paths:
       - "StrategyTester/backend/**"
       - "StrategyTester/engine/**"
+      - "StrategyTester/Makefile"
       - ".github/workflows/backend.yml"
 
 permissions:
@@ -36,33 +39,27 @@ jobs:
         working-directory: StrategyTester/backend
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
 
-      # gradle-wrapper.jar est un binaire opaque commite dans le depot. Cette
-      # action verifie qu'il correspond bien a une distribution Gradle officielle.
-      # C'est le pendant exact de `npm audit signatures` cote front.
-      - uses: gradle/actions/wrapper-validation@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6
-
-      # Java 25 : impose par le toolchain declare dans build.gradle.
-      # cmake/g++, necessaires a la tache buildEngine, sont deja sur le runner.
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          distribution: temurin
-          java-version: "25"
-          cache: gradle
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: StrategyTester/backend/package-lock.json
 
-      # buildEngine (CMake -> libstrategytester.so) puis EngineBridgeTest.
-      - name: Tests Java + frontiere FFM
-        run: ./gradlew test
+      # `npm ci` rejoue le lock a l'identique ; aucun script d'installation (koffi livre
+      # son binaire natif via une dependance optionnelle par plateforme).
+      - name: Install (lock verrouille, scripts desactives)
+        run: npm ci --ignore-scripts
+      - name: Verifier les signatures npm
+        run: npm audit signatures
 
-      # Les rapports JUnit servent a diagnostiquer un echec sans relancer le job.
-      - name: Rapports de test
-        if: always() # meme (surtout) si l'etape precedente a echoue
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: rapports-junit
-          path: StrategyTester/backend/build/reports/tests/test
-          retention-days: 7
-          if-no-files-found: ignore
+      - name: Typecheck
+        run: npm run typecheck
+
+      # cmake/make/g++ sont deja sur le runner.
+      - name: Lib C++ + tests (koffi + HTTP)
+        working-directory: StrategyTester
+        run: make test-backend

@@ -1,0 +1,19 @@
+import { Controller, Get, Query } from '@nestjs/common';
+import { ApiOkResponse, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
+import { CandleDto } from './dto/candle.dto';
+import { QueryCandlesDto } from './dto/query-candles.dto';
+import type { ICandle } from './interfaces/candle.interface';
+import { MarketDataService } from './market-data.service';
+
+@ApiTags('Market data')
+@Controller('market-data')
+export class MarketDataController {
+  constructor(private readonly marketDataService: MarketDataService) {}
+
+  @ApiOkResponse({ type: [CandleDto] })
+  @ApiServiceUnavailableResponse({ description: 'No market data source configured yet' })
+  @Get('candles')
+  findCandles(@Query() query: QueryCandlesDto): Promise<ICandle[]> {
+    return this.marketDataService.findCandles(query);
+  }
+}

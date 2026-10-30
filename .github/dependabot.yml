@@ -45,15 +45,50 @@ updates:
           - "react-dom"
           - "react-router-dom"
 
-  # ---------- Backend Spring (gradle) ----------
-  # gradle ne supporte que `default-days` (pas la granularité semver).
-  - package-ecosystem: "gradle"
+  # ---------- Backend Node (npm) ----------
+  - package-ecosystem: "npm"
     directory: "/StrategyTester/backend"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+      semver-major-days: 30
+    ignore:
+      # NestJS 12 est livre en ESM seul : le backend (CommonJS + Jest, comme GetWelcom)
+      # reste en 11 tant que la migration ESM n'est pas decidee.
+      - dependency-name: "@nestjs/*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      nestjs:
+        patterns: ["@nestjs/*"]
+      outils-dev:
+        patterns: ["typescript", "@types/*", "jest", "ts-jest", "supertest"]
+
+  # ---------- Memecoin : API TS (npm) ----------
+  - package-ecosystem: "npm"
+    directory: "/StrategyTester/memecoin/api"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    groups:
+      fastify:
+        patterns: ["fastify*", "@fastify/*"]
+      outils-dev:
+        patterns: ["typescript", "@types/*", "vitest", "tsx", "pino-pretty", "kysely-codegen", "testcontainers", "@testcontainers/*"]
+
+  # ---------- Memecoin : workspace Rust (cargo) ----------
+  - package-ecosystem: "cargo"
+    directory: "/StrategyTester/memecoin"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
 
   # ---------- Les actions elles-mêmes ----------
   # Indispensable puisque le CI les épingle par SHA : sans ça, les SHA gèlent

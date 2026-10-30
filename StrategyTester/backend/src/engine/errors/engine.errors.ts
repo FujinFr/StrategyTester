@@ -1,0 +1,69 @@
+// ≈ EngineException + its 4 subclasses: the code travels with the error,
+// the subclass says which family it is.
+import { EngineCode } from '../interfaces/engine.interface';
+
+export abstract class EngineError extends Error {
+  readonly code: number;
+
+  protected constructor(code: number, message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = new.target.name;
+    this.code = code;
+  }
+
+  /** Translates a non-zero native return code into a typed error. */
+  static forCode(code: number): EngineError {
+    switch (code) {
+      case EngineCode.USER_VALUE_INCORRECT:
+        return new InvalidUserValueError(
+          'valeur fournie au moteur invalide (bougies, capital, periodes ou nombre de parametres)');
+      case EngineCode.UNKNOWN_STRAT:
+        return new UnknownStrategyError('strategy_id inconnu du moteur');
+      case EngineCode.PARAM_NOT_VALID:
+        return new EngineComputationError('le moteur a produit une metrique non finie (NaN ou infini)');
+      case EngineCode.INTERNAL_ERROR:
+        return new EngineInternalError('erreur interne du moteur natif');
+      default:
+        return new EngineInternalError(`code de retour inconnu du moteur : ${code}`);
+    }
+  }
+}
+
+/**
+ * The flat candle buffer is not a multiple of 6: refused before the native call
+ * (≈ the IllegalArgumentException of the Java bridge → 400, engineCode -1).
+ */
+export class InvalidCandleLayoutError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidCandleLayoutError';
+  }
+}
+
+/** rc = 1: the caller gave an impossible value — HTTP 400. */
+export class InvalidUserValueError extends EngineError {
+  constructor(message: string) {
+    super(EngineCode.USER_VALUE_INCORRECT, message);
+  }
+}
+
+/** rc = 2: strategy_id is not in the engine's switch. */
+export class UnknownStrategyError extends EngineError {
+  constructor(message: string) {
+    super(EngineCode.UNKNOWN_STRAT, message);
+  }
+}
+
+/** rc = 3: valid input, but a computation produced NaN or infinity. */
+export class EngineComputationError extends EngineError {
+  constructor(message: string) {
+    super(EngineCode.PARAM_NOT_VALID, message);
+  }
+}
+
+/** rc = 4, or the native call itself failed. */
+export class EngineInternalError extends EngineError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(EngineCode.INTERNAL_ERROR, message, options);
+  }
+}

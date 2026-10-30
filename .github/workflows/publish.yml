@@ -11,7 +11,7 @@
 # n'est touche. La publication est l'etape qui rend le deploiement possible.
 #
 # Le job `publish` est garde par un job `tests` : rien ne part sur GHCR tant que
-# les assertions du moteur et EngineBridgeTest ne sont pas verts. Ces tests
+# les assertions du moteur et les tests du backend (pont koffi) ne sont pas verts. Ces tests
 # tournent donc 2 fois (ici et dans engine.yml/backend.yml) — ~2 min de plus par
 # push sur main, en echange de quoi une image publiee est une image TESTEE.
 # Actions ne sait pas chainer simplement des workflows separes, d'ou cette
@@ -40,7 +40,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────────────────
   # GARDE : aucune image n'est publiee si ces tests echouent.
   # Ordre choisi pour echouer VITE : make test-engine (~30 s, aucun outil a
-  # installer) avant ./gradlew test (~1-2 min avec le cache).
+  # installer) avant les tests du backend Node.
   # ─────────────────────────────────────────────────────────────────────────
   tests:
     runs-on: ubuntu-latest
@@ -57,17 +57,21 @@ jobs:
         working-directory: StrategyTester
         run: make test-engine
 
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          distribution: temurin
-          java-version: "25"
-          cache: gradle
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: StrategyTester/backend/package-lock.json
 
-      # buildEngine (CMake -> .so) puis EngineBridgeTest : les chiffres Java
-      # doivent egaler les chiffres C++.
-      - name: Tests Java + frontiere FFM
+      - name: Install backend (lock verrouille, scripts desactives)
         working-directory: StrategyTester/backend
-        run: ./gradlew test
+        run: npm ci --ignore-scripts
+
+      # lib C++ (.so) puis Vitest : les chiffres passes par koffi doivent egaler
+      # les chiffres C++.
+      - name: Tests backend + frontiere koffi
+        working-directory: StrategyTester
+        run: make test-backend
 
   publish:
     needs: tests # ← le verrou : pas de tests verts, pas de publication
@@ -122,7 +126,7 @@ jobs:
       # multiplierait le temps de build par 10 a 20.
       #
       # cache type=gha : sans lui, chaque push recompile le C++ et retelecharge
-      # toutes les dependances Gradle (~5 min au lieu de ~1).
+      # toutes les dependances npm (~5 min au lieu de ~1).
       - name: Build et push ${{ matrix.name }}
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
         with:

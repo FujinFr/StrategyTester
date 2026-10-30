@@ -1,0 +1,63 @@
+// ≈ ApiExceptionHandler.java: every error leaves as RFC 9457 problem details with `engineCode`.
+//   engine code 1                 → 400
+//   engine codes 2, 3, 4, unknown → 500
+//   validation / bad argument     → 400, engineCode -1
+//   no market data source         → 503, engineCode -1
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import type { HttpArgumentsHost } from '@nestjs/common/interfaces';
+import { STATUS_CODES } from 'node:http';
+import type { Request, Response } from 'express';
+import { EngineCode } from '../../engine/interfaces/engine.interface';
+import { EngineError, InvalidCandleLayoutError } from '../../engine/errors/engine.errors';
+import { MarketDataUnavailableError } from '../../market-data/errors/market-data.errors';
+import { IProblemDetails, NOT_FROM_ENGINE } from '../interfaces/problem-details.interface';
+
+@Catch()
+export class ApiExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger(ApiExceptionFilter.name);
+
+  catch(exception: unknown, host: ArgumentsHost): void {
+    const http: HttpArgumentsHost = host.switchToHttp();
+    const request: Request = http.getRequest<Request>();
+    const { status, detail, engineCode } = classify(exception);
+    if (status >= 500) {
+      this.logger.error(detail, exception instanceof Error ? exception.stack : undefined);
+    }
+    const body: IProblemDetails = {
+      type: 'about:blank',
+      title: STATUS_CODES[status] ?? 'Error',
+      status,
+      detail,
+      instance: request.url,
+      engineCode,
+    };
+    http.getResponse<Response>().status(status).type('application/problem+json').json(body);
+  }
+}
+
+function classify(exception: unknown): { status: number; detail: string; engineCode: number } {
+  if (exception instanceof EngineError) {
+    const status = exception.code === EngineCode.USER_VALUE_INCORRECT ? HttpStatus.BAD_REQUEST : HttpStatus.INTERNAL_SERVER_ERROR;
+    return { status, detail: exception.message, engineCode: exception.code };
+  }
+  if (exception instanceof MarketDataUnavailableError) {
+    return { status: HttpStatus.SERVICE_UNAVAILABLE, detail: exception.message, engineCode: NOT_FROM_ENGINE };
+  }
+  if (exception instanceof InvalidCandleLayoutError) {
+    return { status: HttpStatus.BAD_REQUEST, detail: exception.message, engineCode: NOT_FROM_ENGINE };
+  }
+  if (exception instanceof HttpException) {
+    return { status: exception.getStatus(), detail: httpDetail(exception), engineCode: NOT_FROM_ENGINE };
+  }
+  return { status: HttpStatus.INTERNAL_SERVER_ERROR, detail: 'Internal error', engineCode: NOT_FROM_ENGINE };
+}
+
+/** ValidationPipe puts the list of failed constraints in `message`. */
+function httpDetail(exception: HttpException): string {
+  const response: string | object = exception.getResponse();
+  if (typeof response === 'object' && response !== null && 'message' in response) {
+    const message = (response as { message: unknown }).message;
+    return Array.isArray(message) ? message.join(', ') : String(message);
+  }
+  return exception.message;
+}

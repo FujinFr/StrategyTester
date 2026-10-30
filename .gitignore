@@ -113,3 +113,63 @@ replay_pid*
 
 #Perso
 .DS_Store
+
+# idees
+roadMapEtIdees/*
+
+# ============================================================
+# Repo-wide safety net (applies to every sub-project)
+# ============================================================
+
+# --- secrets: never pushed (`*.env*` above already covers .env files)
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+id_rsa*
+id_ed25519*
+*-keypair.json
+*.secret
+secrets/
+
+# --- editors / OS (shared extension recommendations stay allowed)
+.idea/
+**/.vscode/*
+!**/.vscode/extensions.json
+*.iml
+*.swp
+*~
+Thumbs.db
+Desktop.ini
+
+# --- Node / TS (frontend, memecoin/api, backend TS)
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.tsbuildinfo
+.vite/
+storybook-static/
+*storybook.log
+npm-debug.log*
+pnpm-debug.log*
+.npm/
+.eslintcache
+
+# --- Rust (memecoin/) — Cargo.lock IS committed (binary crate)
+target/
+**/*.rs.bk
+
+# --- local overrides and data dumps
+docker-compose.override.yml
+*.sqlite
+*.db
+*.dump
+pgdata/
+tmp/

@@ -1,0 +1,26 @@
+// ≈ BacktestController.java: POST /api/backtest.
+import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import {
+  ApiBadRequestResponse, ApiInternalServerErrorResponse, ApiOkResponse, ApiServiceUnavailableResponse, ApiTags,
+} from '@nestjs/swagger';
+import type { IBacktestResult } from '../engine/interfaces/engine.interface';
+import { BacktestService } from './backtest.service';
+import { BacktestResponseDto } from './dto/backtest-response.dto';
+import { CreateBacktestDto } from './dto/create-backtest.dto';
+
+@ApiTags('Backtest')
+@Controller('backtest')
+export class BacktestController {
+  constructor(private readonly backtestService: BacktestService) {}
+
+  @ApiOkResponse({ type: BacktestResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid body (engineCode -1) or impossible value (engineCode 1)' })
+  @ApiInternalServerErrorResponse({ description: 'Engine error (engineCode 2, 3, 4)' })
+  @ApiServiceUnavailableResponse({ description: 'No market data source configured yet' })
+  @HttpCode(HttpStatus.OK)
+  @Post()
+  run(@Body() body: CreateBacktestDto): Promise<IBacktestResult> {
+    const { beginTime, endTime, ...run } = body;
+    return this.backtestService.run({ ...run, window: { begin: beginTime, end: endTime } });
+  }
+}

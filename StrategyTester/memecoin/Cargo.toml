@@ -1,0 +1,40 @@
+# Virtual workspace: no code here, only the two member crates and the versions they share.
+# A dependency is declared ONCE below, then each crate opts in with `x.workspace = true`.
+# Book: https://doc.rust-lang.org/cargo/reference/workspaces.html
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/worker"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.97"
+license = "MIT"
+
+[workspace.dependencies]
+# --- pure core (no network, no I/O) ---
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+ts-rs = "12"
+rand = "0.10"
+statrs = "0.19"
+strsim = "0.11"
+unicode-security = "0.1"
+
+# --- worker (I/O) ---
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time", "sync"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "chrono"] }
+chrono = { version = "0.4", features = ["serde"] }
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+backon = "1.6"
+governor = "0.10"
+config = "0.15"
+helius = { version = "3.1", default-features = false, features = ["rustls"] }
+pump-rust-client = "0.5"
+
+memecoin-core = { path = "crates/core" }

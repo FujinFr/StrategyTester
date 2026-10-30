@@ -1,8 +1,0 @@
-# ÉCHAFAUDAGE — config Spring.
-server:
-  port: 8080
-
-# Chemin de la dylib C++ (relatif au working dir = backend/).
-# Surchargé par -Dengine.lib-path (posé par Gradle dans bootRun/test).
-engine:
-  lib-path: ../engine/build/libstrategytester.dylib

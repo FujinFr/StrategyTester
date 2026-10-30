@@ -1,0 +1,28 @@
+# Binary: ingestion (PumpPortal, Helius), pipeline, paper trading, retention jobs.
+# Adapters hold NO business rule: every decision is delegated to memecoin-core.
+[package]
+name = "memecoin-worker"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+memecoin-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+reqwest.workspace = true
+sqlx.workspace = true
+chrono.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+backon.workspace = true
+governor.workspace = true
+config.workspace = true
+helius.workspace = true
+pump-rust-client.workspace = true

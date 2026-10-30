@@ -21,23 +21,11 @@
 **/*.swp
 **/.cache
 
-# pour Java
-**/target/
-**/out/
-**/*.jar
-**/*.war
-**/*.class
-**/.mvn/
-**/.idea/
-**/*.log
-# le Gradle genere (pas le fichier pour compiler)
-**/.gradle
-**/bin/
-
-# build (la lib, les CMAKE...)
+# build (la lib, les CMAKE, le JS compile, Rust...)
 **/dist/
 **/build/
+**/target/
+**/storybook-static/
 
 # a garder
-!backend/gradle/wrapper/gradle-wrapper.jar
 !frontend/.npmrc

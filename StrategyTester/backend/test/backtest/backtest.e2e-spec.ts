@@ -1,0 +1,66 @@
+// HTTP contract of POST /api/backtest, through the real Nest pipeline (validation + filter).
+// The market data repository is replaced by fixed candles: there is no real source yet.
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { AppModule } from '../../src/app.module';
+import { configureApp } from '../../src/app.setup';
+import type { ICandle } from '../../src/market-data/interfaces/candle.interface';
+import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
+import { libPath } from '../utils/lib-path';
+
+const env = { PORT: 0, ENGINE_LIB_PATH: libPath(), CORS_ORIGIN: '' };
+const body = { strategyId: 0, params: [10, 30], initialCapital: 10000, feeBps: 10, beginTime: 0, endTime: 2e9 };
+
+const fixedCandles: ICandle[] = Array.from({ length: 400 }, (_, k) => {
+  const p = 100 + k + 5 * Math.sin(k / 10);
+  return { time: 1577836800 + k * 86400, open: p, high: p, low: p, close: p, volume: 1000 };
+});
+
+async function createApp(candles?: ICandle[]): Promise<INestApplication> {
+  let builder = Test.createTestingModule({ imports: [AppModule.forRoot(env)] });
+  if (candles) {
+    builder = builder.overrideProvider(MarketDataRepository).useValue({ findCandles: async () => candles });
+  }
+  const app = (await builder.compile()).createNestApplication({ logger: false });
+  configureApp(app);
+  return app.init();
+}
+
+describe('POST /api/backtest', () => {
+  let app: INestApplication;
+  beforeAll(async () => { app = await createApp(fixedCandles); });
+  afterAll(async () => { await app.close(); });
+
+  it('answers 200 with metrics, equity and trades', async () => {
+    const res = await request(app.getHttpServer()).post('/api/backtest').send(body);
+    expect(res.status).toBe(200);
+    expect(res.body.equity).toHaveLength(400);
+    expect(res.body.metrics.numTrades).toBe(res.body.trades.length);
+  });
+
+  it('answers 400 with engineCode -1 on an invalid body', async () => {
+    const res = await request(app.getHttpServer()).post('/api/backtest').send({ strategyId: 'x' });
+    expect(res.status).toBe(400);
+    expect(res.body.engineCode).toBe(-1);
+  });
+
+  it('answers 400 with engineCode 1 on an impossible user value', async () => {
+    const res = await request(app.getHttpServer()).post('/api/backtest').send({ ...body, params: [0, 30] });
+    expect(res.status).toBe(400);
+    expect(res.body.engineCode).toBe(1);
+  });
+
+  it('answers 500 with engineCode 2 on an unknown strategy', async () => {
+    const res = await request(app.getHttpServer()).post('/api/backtest').send({ ...body, strategyId: 9 });
+    expect(res.status).toBe(500);
+    expect(res.body.engineCode).toBe(2);
+  });
+
+  it('answers 503 while no crypto data source exists', async () => {
+    const real = await createApp();
+    const res = await request(real.getHttpServer()).post('/api/backtest').send(body);
+    expect(res.status).toBe(503);
+    await real.close();
+  });
+});

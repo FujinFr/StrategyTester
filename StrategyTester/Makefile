@@ -1,11 +1,15 @@
 #   make run-engine     => compile + lance le CLI du moteur C++ seul
 #   make test-engine    => compile + lance les 3 harnais de test C++
 #   make test-rules     => assertions des noeuds d'AST (Voie B), cible isolee
-#   make run-backend    => API Java :8080 (Gradle recompile la dylib avant)
+#   make run-backend    => API Node :8080 (recompile la lib C++ avant)
+#   make test-backend   => tests du backend (pont koffi + HTTP)
 #   make run-frontend   => front Vite :5173
 
 ENGINE_BUILD := engine/build
 TESTS_BUILD  := engine/tests/build
+# .dylib sur macOS, .so sur Linux
+LIB_EXT      := $(if $(filter Darwin,$(shell uname -s)),dylib,so)
+ENGINE_LIB   := $(abspath $(ENGINE_BUILD))/libstrategytester.$(LIB_EXT)
 
 build-engine:
 	cmake -S engine -B $(ENGINE_BUILD) -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
@@ -30,15 +34,17 @@ test-rules:
 	cmake --build $(TESTS_BUILD) --target test_rules
 	./$(TESTS_BUILD)/test_rules
 
-# La dylib est recompilée par Gradle (tâche buildEngine) avant bootRun.
-run-backend:
-	cd backend && ./gradlew bootRun
+run-backend: build-engine
+	cd backend && ENGINE_LIB_PATH=$(ENGINE_LIB) npm run dev
+
+test-backend: build-engine
+	cd backend && ENGINE_LIB_PATH=$(ENGINE_LIB) npm test
 
 run-frontend:
 	cd frontend && npm run dev
 
 clean:
 	rm -rf $(ENGINE_BUILD) $(TESTS_BUILD)
-	cd backend && ./gradlew -q clean
+	rm -rf backend/dist
 
-.PHONY: build-engine run-engine test-engine test-rules run-backend run-frontend clean
+.PHONY: build-engine run-engine test-engine test-rules run-backend test-backend run-frontend clean

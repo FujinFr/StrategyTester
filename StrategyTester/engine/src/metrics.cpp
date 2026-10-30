@@ -78,7 +78,9 @@ void st::makeMetrics(st::Metrics &metrics, const std::vector<double> &equity, co
     }
     else {
         double deltaAverageReturnByYear = std::sqrt(variance);
-        metrics.sharpe = (average - (0.03 / 252)) / deltaAverageReturnByYear * std::sqrt(252);
+        // crypto: marche ouvert 24/7 => 365 periodes (bougies daily) par an, pas 252
+        constexpr double periodsPerYear = 365.0;
+        metrics.sharpe = (average - (0.03 / periodsPerYear)) / deltaAverageReturnByYear * std::sqrt(periodsPerYear);
     }
 
     // total return percent = pourcent brut gagne

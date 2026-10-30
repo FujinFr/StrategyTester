@@ -1,0 +1,65 @@
+# Module memecoin : le workspace Rust compile et ses tests passent, l'API TS type-check
+# et ses tests passent. Aucune image publiee tant que le module n'a pas de code reel.
+
+name: memecoin
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "StrategyTester/memecoin/**"
+      - ".github/workflows/memecoin.yml"
+  pull_request:
+    paths:
+      - "StrategyTester/memecoin/**"
+      - ".github/workflows/memecoin.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: StrategyTester/memecoin
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      # rustup est preinstalle sur le runner ; rust-version du workspace = 1.97.
+      - name: Toolchain stable
+        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      # --locked : echoue si Cargo.lock ne correspond plus a Cargo.toml (pendant de `npm ci`)
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --locked
+
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: StrategyTester/memecoin/api
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: StrategyTester/memecoin/api/package-lock.json
+      - name: Install (lock verrouille, scripts desactives)
+        run: npm ci --ignore-scripts
+      - name: Verifier les signatures npm
+        run: npm audit signatures
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
