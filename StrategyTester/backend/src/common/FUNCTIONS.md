@@ -1,0 +1,14 @@
+# backend/src/common — function map
+
+> Read this BEFORE writing a function: if it already exists (here or in another part's
+> FUNCTIONS.md), reuse it. Update this file in the same change as the code (add, rename, delete).
+> Format: caller first, the functions it calls indented below, one short line each.
+> ✅ written · ⬜ planned (stub or not created yet) · `→ path` = defined in another file.
+
+## filters/api-exception.filter.ts
+- `ApiExceptionFilter.catch(exception, host)` — turns any error into RFC 9457 problem details + engineCode ✅
+  - `classify(exception)` — status/detail/engineCode: engine 1 → 400, 2-4 → 500, layout/validation → 400 (-1), no data → 503 ✅
+    - `httpDetail(exception)` — joins ValidationPipe messages into one string ✅
+
+## interfaces/problem-details.interface.ts
+- `IProblemDetails`, `NOT_FROM_ENGINE` (= -1) — types/constants only

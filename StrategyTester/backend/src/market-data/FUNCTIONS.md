@@ -1,0 +1,27 @@
+# backend/src/market-data — function map
+
+> Read this BEFORE writing a function: if it already exists (here or in another part's
+> FUNCTIONS.md), reuse it. Update this file in the same change as the code (add, rename, delete).
+> Format: caller first, the functions it calls indented below, one short line each.
+> ✅ written · ⬜ planned (stub or not created yet) · `→ path` = defined in another file.
+
+## market-data.controller.ts
+- `GET /api/market-data/candles` · `MarketDataController.findCandles(query)` — candles of [begin, end] ✅
+  - `MarketDataService.findCandles(window)` ✅
+
+## market-data.service.ts
+- `MarketDataService.findCandles(window)` — domain candles of the window ✅
+  - `MarketDataRepository.findCandles(window)` ✅ → repositories/
+- `MarketDataService.findFlatCandles(window)` — same, in the flat C ABI layout (used by backtest/) ✅
+  - `MarketDataRepository.findCandles(window)` ✅ → repositories/
+  - `toFlatCandles(candles)` ✅ → utils/candles.utils.ts
+
+## repositories/market-data.repository.ts
+- `MarketDataRepository.findCandles(window)` — the data source; throws MarketDataUnavailableError (503) for now ✅
+  - ⬜ Hyperliquid `candleSnapshot` fetch + ms → s conversion + pagination (see TODO.md § 5)
+
+## utils/candles.utils.ts (pure)
+- `toFlatCandles(candles)` — ICandle[] → Float64Array [time, o, h, l, c, v] × n ✅
+
+## errors/ · dto/ · interfaces/
+- `MarketDataUnavailableError` · `QueryCandlesDto`, `CandleDto` · `ICandle`, `ICandleWindow` — no functions
