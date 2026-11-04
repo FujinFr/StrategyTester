@@ -8,7 +8,7 @@
 #include "engine_api.h"
 
 #include "core/backtest.hpp"
-#include "indicators/indicators.hpp"
+#include "indicators/sma/sma.hpp"
 #include "strategies/sma_crossover.hpp"
 #include "strategies/strategy.hpp"
 #include "core/common_types/types.hpp"

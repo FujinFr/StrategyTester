@@ -21,14 +21,14 @@
 ## src/core/metrics.cpp
 - `makeMetrics(metrics, equity, candles, trades)` — total return, CAGR (365.25 d), max DD, win rate, profit factor, Sharpe (365 periods/yr) ✅
 
-## src/indicators/indicators.cpp
+## src/indicators/sma/sma.cpp — one folder per indicator (pure function on a series)
 - `sma(series, i, period)` — simple moving average ending at i (generic: works on any series) ✅
 
 ## src/strategies/
 - `Strategy::next(candles, i)` — pure virtual: the only contract the backtest sees ✅ (strategy.hpp)
 - `SmaCrossover::next(candles, i)` — Long/Short/Flat on the fast/slow SMA cross, Flat during warm-up ✅ (sma_crossover.cpp)
   - `getAllClosePricesOfCandles(candles, i)` — copies the closes up to i (O(n) per bar, known debt) ✅
-  - `sma(...)` ✅ → indicators.cpp
+  - `sma(...)` ✅ → indicators/sma/sma.cpp
 
 ## src/rules/ — Voie B AST nodes
 - `ValueNode::eval(candles, i)` / `BoolNode::eval(candles, i)` — node value at bar i, const ✅ (node.hpp)

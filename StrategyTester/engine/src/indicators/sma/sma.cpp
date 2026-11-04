@@ -1,4 +1,4 @@
-#include "indicators/indicators.hpp"
+#include "indicators/sma/sma.hpp"
 #include <numeric>
 
 double st::sma(const std::vector<double> &close, int i, int period)

@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_library(strategytester SHARED
-  src/bridge/api.cpp src/core/backtest.cpp src/core/metrics.cpp src/indicators/indicators.cpp
+  src/bridge/api.cpp src/core/backtest.cpp src/core/metrics.cpp src/indicators/sma/sma.cpp
   src/strategies/sma_crossover.cpp
   # Voie B — interpreteur d'AST
   src/rules/values/value_nodes.cpp

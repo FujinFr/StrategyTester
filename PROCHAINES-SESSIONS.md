@@ -73,8 +73,8 @@ Décisions (détail dans `CLAUDE.md` § Tranchées), verrouillées par `make tes
 ```
 
 **`SmaNode` (ValueNode)** : enveloppe `st::sma`, **pas encore TA-Lib**.
-- Fichiers : `engine/src/rules/indicators/sma_node.{hpp,cpp}` (dossier à créer ; ajouter le `.cpp` aux
-  deux `CMakeLists.txt`). Include de l'oracle : `"indicators/indicators.hpp"`.
+- Fichiers : `engine/src/rules/indicators/sma/sma_node.{hpp,cpp}` (dossier à créer ; ajouter le `.cpp` aux
+  deux `CMakeLists.txt`). Include de l'oracle : `"indicators/sma/sma.hpp"`.
 - `prepare` : prépare `source` d'abord, précalcule la série une fois, lookback = **source + période - 1** (enfant en **série** → somme).
 - `eval` : indexe seulement.
 - Garde-fou dans la lignée de S2 : `source` nul / `période < 1` → `invalid_argument`.
@@ -105,6 +105,8 @@ change une période d'un côté seulement.
 
 Toujours **écrits à la main**, sans TA-Lib. Même moule que `SmaNode` : `prepare` précalcule
 la série entière, `eval` indexe.
+Fichiers, même moule que `sma/` : `src/indicators/<nom>/<nom>.{hpp,cpp}` (fonction pure) et
+`src/rules/indicators/<nom>/<nom>_node.{hpp,cpp}` (le nœud).
 
 ```
  nœud      lit                 source ?   lookback                     piège
