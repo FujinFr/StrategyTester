@@ -3,6 +3,7 @@
 #include "rules/node.hpp"
 
 #include <memory>
+#include <stdexcept>
 #include <utility>
 
 namespace st {
@@ -39,7 +40,11 @@ private:
 
 public:
     ArithNode(std::unique_ptr<ValueNode> left, std::unique_ptr<ValueNode> right, Op operation)
-        : left_(std::move(left)), right_(std::move(right)), operation_on_value_node_(operation) {};
+        : left_(std::move(left)), right_(std::move(right)), operation_on_value_node_(operation) {
+        if (!left_ || !right_) {
+            throw std::invalid_argument("ArithNode: left and right must not be null");
+        }
+    }
 
     double eval(const std::vector<Candle> &candles, int i) const override;
     [[nodiscard("Cannot ignore the returned value")]] int prepare(const std::vector<Candle> &candles) override;

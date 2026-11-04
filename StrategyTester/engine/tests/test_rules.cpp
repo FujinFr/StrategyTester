@@ -20,6 +20,7 @@
 
 #include "rules/bool_nodes.hpp"
 #include "rules/node.hpp"
+#include "rules/rule_strategy.hpp"
 #include "rules/value_nodes.hpp"
 #include "types.hpp"
 
@@ -592,6 +593,81 @@ void testCompositeTree() {
     eq(racine.prepare(candles), 1, "lookback de l'arbre = 1 (impose par rising)");
 }
 
+// ---------------------------------------------------------------------------
+// 15. RuleStrategy : l'AST vu comme une Strategy
+// ---------------------------------------------------------------------------
+void testRuleStrategySignals() {
+    std::printf("\n== 15. RuleStrategy : table de verite long/short ==\n");
+    const auto candles = makeCandles();
+
+    //             i :   0  1  2  3
+    //         long  :   1  0  1  0
+    //         short :   0  1  1  0
+    const st::RuleStrategy strat(stubB({1, 0, 1, 0, 0, 0, 0, 0}),
+                                 stubB({0, 1, 1, 0, 0, 0, 0, 0}), candles);
+
+    ok(strat.next(candles, 0) == st::Signal::Long, "long seul  -> Long");
+    ok(strat.next(candles, 1) == st::Signal::Short, "short seul -> Short");
+    ok(strat.next(candles, 2) == st::Signal::Flat, "long ET short -> Flat (schema/README.md:141)");
+    ok(strat.next(candles, 3) == st::Signal::Flat, "ni l'un ni l'autre -> Flat");
+}
+
+void testRuleStrategyNullShort() {
+    std::printf("\n== 16. RuleStrategy : shortRule nul ==\n");
+    const auto candles = makeCandles();
+    int longCalls = 0;
+
+    // Construire sans shortRule ne doit ni planter (prepare sur nul) ni
+    // produire un Short.
+    const st::RuleStrategy strat(stubB({1, 0, 1, 0, 1, 0, 1, 0}, 0, &longCalls), nullptr,
+                                 candles);
+
+    eq(longCalls, 1, "prepare appele une fois sur longRule");
+    bool anyShort = false;
+    for (int i = 0; i < 8; ++i) anyShort = anyShort || strat.next(candles, i) == st::Signal::Short;
+    ok(!anyShort, "short absent -> jamais de Short");
+    ok(strat.next(candles, 0) == st::Signal::Long, "long vrai -> Long");
+    ok(strat.next(candles, 1) == st::Signal::Flat, "long faux -> Flat");
+}
+
+void testRuleStrategyWarmup() {
+    std::printf("\n== 17. RuleStrategy : chauffe = max des deux lookbacks ==\n");
+    const auto candles = makeCandles();
+
+    // long toujours vrai (lookback 2), short toujours faux (lookback 5) :
+    // la chauffe est imposee par le plus long des deux, meme si c'est short.
+    const st::RuleStrategy strat(stubB({1, 1, 1, 1, 1, 1, 1, 1}, 2),
+                                 stubB({0, 0, 0, 0, 0, 0, 0, 0}, 5), candles);
+
+    ok(strat.next(candles, 0) == st::Signal::Flat, "i=0 < 5 -> Flat");
+    ok(strat.next(candles, 2) == st::Signal::Flat, "i=2 : long pret, mais short non -> Flat");
+    ok(strat.next(candles, 4) == st::Signal::Flat, "i=4 = lookback-1 -> Flat");
+    ok(strat.next(candles, 5) == st::Signal::Long, "i=5 = lookback -> premier Long");
+
+    // Lookback 0 : la toute premiere barre est deja evaluee.
+    const st::RuleStrategy noWarmup(stubB({1, 1, 1, 1, 1, 1, 1, 1}, 0), nullptr, candles);
+    ok(noWarmup.next(candles, 0) == st::Signal::Long, "lookback 0 -> Long des i=0");
+}
+
+void testRuleStrategyPrepareOnce() {
+    std::printf("\n== 18. RuleStrategy : prepare dans le ctor, jamais dans next ==\n");
+    const auto candles = makeCandles();
+    int longCalls = 0;
+    int shortCalls = 0;
+
+    const st::RuleStrategy strat(stubB({1, 0, 1, 0, 1, 0, 1, 0}, 1, &longCalls),
+                                 stubB({0, 1, 0, 1, 0, 1, 0, 1}, 1, &shortCalls), candles);
+    eq(longCalls, 1, "ctor : prepare une fois sur longRule");
+    eq(shortCalls, 1, "ctor : prepare une fois sur shortRule");
+
+    // Deux passes completes : memes signaux (next est const, l'arbre ne
+    // bouge pas) et aucun prepare supplementaire.
+    bool sameTwice = true;
+    for (int i = 0; i < 8; ++i) sameTwice = sameTwice && strat.next(candles, i) == strat.next(candles, i);
+    ok(sameTwice, "deux appels a next(i) -> meme signal");
+    eq(longCalls + shortCalls, 2, "next n'appelle jamais prepare");
+}
+
 } // namespace
 
 int main() {
@@ -611,6 +687,10 @@ int main() {
     testAndOrNode();
     testNotNode();
     testCompositeTree();
+    testRuleStrategySignals();
+    testRuleStrategyNullShort();
+    testRuleStrategyWarmup();
+    testRuleStrategyPrepareOnce();
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;

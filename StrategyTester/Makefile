@@ -34,6 +34,12 @@ test-rules:
 	cmake --build $(TESTS_BUILD) --target test_rules
 	./$(TESTS_BUILD)/test_rules
 
+# Garde-fous Voie B (session 2) : rouges tant que les gardes ne sont pas codées.
+test-guards:
+	cmake -S engine/tests -B $(TESTS_BUILD)
+	cmake --build $(TESTS_BUILD) --target test_guards
+	./$(TESTS_BUILD)/test_guards
+
 run-backend: build-engine
 	cd backend && ENGINE_LIB_PATH=$(ENGINE_LIB) npm run dev
 
@@ -47,4 +53,4 @@ clean:
 	rm -rf $(ENGINE_BUILD) $(TESTS_BUILD)
 	rm -rf backend/dist
 
-.PHONY: build-engine run-engine test-engine test-rules run-backend test-backend run-frontend clean
+.PHONY: build-engine run-engine test-engine test-rules test-guards run-backend test-backend run-frontend clean
