@@ -44,7 +44,10 @@
   - `TrendNode::eval/prepare` — rising/falling over N bars (lookback in series: sum)
   - `AndOrNode::eval/prepare` — n-ary and/or (short-circuit in eval only)
   - `NotNode::eval/prepare` — negation
-- rule_strategy.cpp ⬜ — `RuleStrategy` (a `Strategy` evaluating a long and an optional short rule)
+  - every node ctor with children throws `std::invalid_argument` on a null child; `AndOrNode` also on < 2 operands ✅
+- rule_strategy.cpp ✅
+  - `RuleStrategy(long, short, candles)` — prepares both rules once, lookback = max; throws on null long rule or lookback ≥ candles.size()
+  - `RuleStrategy::next(candles, i)` — warm-up → Flat · long&short → Flat · long → Long · short → Short; throws `logic_error` on other candles
 
 ## src/main.cpp
 - `main(argc, argv)` — demo CLI through the C ABI ✅
