@@ -1,5 +1,5 @@
 #include "./sma_crossover.hpp" // def du .h
-#include "../indicators.hpp" // pour la fonction sma()
+#include "indicators/indicators.hpp" // pour la fonction sma()
 
 #include <vector>
 

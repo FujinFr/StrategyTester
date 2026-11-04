@@ -1,13 +1,13 @@
 // le header
-#include "./backtest.hpp"
+#include "core/backtest.hpp"
 // pour makeMetrics()
-#include "./metrics.hpp"
+#include "core/metrics.hpp"
 
 #include <cstddef>
 #include <cstdlib>
 #include <ctime>
 #include "strategies/strategy.hpp"
-#include "types.hpp"
+#include "core/types.hpp"
 #include <cmath>
 #include <optional>
 #include <vector>

@@ -1,7 +1,7 @@
 #pragma once
 
 // poru les types de la def
-#include "./types.hpp"
+#include "core/types.hpp"
 // pour les vecteurs de types de la def
 #include <vector>
 

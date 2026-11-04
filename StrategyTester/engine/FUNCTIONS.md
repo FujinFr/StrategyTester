@@ -13,15 +13,15 @@
   - `std::make_unique<st::SmaCrossover>(fast, slow)` — strategy chosen by `switch (strategy_id)` ✅ → strategies/
   - `st::Backtest::run(candles, strat, capital, fee)` — the bar-by-bar loop ✅ → backtest.cpp
 
-## src/backtest.cpp
+## src/core/backtest.cpp
 - `Backtest::run(candles, strat, initialCapital, feeBps)` — replays the signals, opens/closes Long/Short, fees on entry AND exit ✅
   - `Strategy::next(candles, i)` — signal decided on data up to i ✅ → strategies/
   - `makeMetrics(metrics, equity, candles, trades)` — fills the 7 metrics ✅ → metrics.cpp
 
-## src/metrics.cpp
+## src/core/metrics.cpp
 - `makeMetrics(metrics, equity, candles, trades)` — total return, CAGR (365.25 d), max DD, win rate, profit factor, Sharpe (365 periods/yr) ✅
 
-## src/indicators.cpp
+## src/indicators/indicators.cpp
 - `sma(series, i, period)` — simple moving average ending at i (generic: works on any series) ✅
 
 ## src/strategies/
@@ -33,15 +33,16 @@
 ## src/rules/ — Voie B AST nodes
 - `ValueNode::eval(candles, i)` / `BoolNode::eval(candles, i)` — node value at bar i, const ✅ (node.hpp)
 - `ValueNode::prepare(candles)` / `BoolNode::prepare(candles)` — fills caches, returns the lookback ✅ (node.hpp)
-- value_nodes.cpp ✅
+- values/value_nodes.cpp ✅
   - `ConstNode::eval` — the constant
   - `FieldNode::eval` — open/high/low/close/volume of bar i
   - `ArithNode::eval` — left op right; invalid division → NaN · `ArithNode::prepare` — max of both sides
-- bool_nodes.cpp ✅
+- conditions/condition_nodes.cpp ✅
   - `CompareNode::eval/prepare` — left vs right (Gt, Gte, Lt, Lte, Eq, Neq)
   - `CrossNode::eval/prepare` — crossed above/below ON bar i (lookback +1)
   - `BetweenNode::eval/prepare` — low ≤ value ≤ high (inclusive or not)
   - `TrendNode::eval/prepare` — rising/falling over N bars (lookback in series: sum)
+- logic/logic_nodes.cpp ✅
   - `AndOrNode::eval/prepare` — n-ary and/or (short-circuit in eval only)
   - `NotNode::eval/prepare` — negation
   - every node ctor with children throws `std::invalid_argument` on a null child; `AndOrNode` also on < 2 operands ✅

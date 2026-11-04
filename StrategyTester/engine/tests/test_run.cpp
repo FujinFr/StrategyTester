@@ -2,9 +2,9 @@
 // Génère des bougies synthétiques, lance run() avec un SmaCrossover, et affiche
 // le rapport (métriques + trades + bornes de l'equity).
 
-#include "../src/backtest.hpp"
+#include "../src/core/backtest.hpp"
 #include "../src/strategies/sma_crossover.hpp"
-#include "../src/types.hpp"
+#include "../src/core/types.hpp"
 
 #include <cmath>
 #include <cstdio>

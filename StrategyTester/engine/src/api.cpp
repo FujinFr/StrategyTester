@@ -10,10 +10,10 @@
 #include <iostream>
 #include <memory>
 #include <vector>
-#include "backtest.hpp"
+#include "core/backtest.hpp"
 #include "strategies/sma_crossover.hpp"
 #include "strategies/strategy.hpp"
-#include "types.hpp"
+#include "core/types.hpp"
 
 // appelle le backtest (0 si succes, sinn 1)
 extern "C" int run_backtest(const double *candles, int n, int strategy_id,

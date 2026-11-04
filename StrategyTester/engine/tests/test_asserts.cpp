@@ -7,11 +7,11 @@
 
 #include "engine_api.h"
 
-#include "backtest.hpp"
-#include "indicators.hpp"
+#include "core/backtest.hpp"
+#include "indicators/indicators.hpp"
 #include "strategies/sma_crossover.hpp"
 #include "strategies/strategy.hpp"
-#include "types.hpp"
+#include "core/types.hpp"
 
 #include <cmath>
 #include <cstdio>

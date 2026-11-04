@@ -18,11 +18,12 @@
 //
 // Build :  make test-guards
 
-#include "rules/bool_nodes.hpp"
+#include "rules/conditions/condition_nodes.hpp"
+#include "rules/logic/logic_nodes.hpp"
 #include "rules/node.hpp"
 #include "rules/rule_strategy.hpp"
-#include "rules/value_nodes.hpp"
-#include "types.hpp"
+#include "rules/values/value_nodes.hpp"
+#include "core/types.hpp"
 
 #include <cstdio>
 #include <memory>

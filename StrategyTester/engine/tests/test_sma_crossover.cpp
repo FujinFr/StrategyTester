@@ -6,7 +6,7 @@
 // du cœur et on appelle l'API publique telle qu'elle existe.
 
 #include "../src/strategies/sma_crossover.hpp"
-#include "../src/types.hpp"
+#include "../src/core/types.hpp"
 
 #include <cstdio>
 #include <iostream>
