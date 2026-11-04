@@ -8,7 +8,7 @@
 ## include/engine_api.h — the C ABI, called by backend/ through koffi
 - `run_backtest(candles, n, strategy_id, params, …)` — one full backtest from flat buffers; returns a code 0–4 ✅ → src/api.cpp
 
-## src/api.cpp
+## src/bridge/api.cpp — the only file the backend talks to (through include/engine_api.h)
 - `run_backtest(...)` — validates inputs, builds the strategy, runs, writes the flat outputs ✅
   - `std::make_unique<st::SmaCrossover>(fast, slow)` — strategy chosen by `switch (strategy_id)` ✅ → strategies/
   - `st::Backtest::run(candles, strat, capital, fee)` — the bar-by-bar loop ✅ → backtest.cpp

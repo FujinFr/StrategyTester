@@ -2,7 +2,7 @@
 
 #include <memory>
 #include <vector>
-#include "core/types.hpp"
+#include "core/common_types/types.hpp"
 #include "strategies/strategy.hpp"
 
 namespace st {

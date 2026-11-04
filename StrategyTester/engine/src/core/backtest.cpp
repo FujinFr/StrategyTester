@@ -7,7 +7,7 @@
 #include <cstdlib>
 #include <ctime>
 #include "strategies/strategy.hpp"
-#include "core/types.hpp"
+#include "core/common_types/types.hpp"
 #include <cmath>
 #include <optional>
 #include <vector>

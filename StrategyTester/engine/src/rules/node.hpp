@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/types.hpp"
+#include "core/common_types/types.hpp"
 
 #include <vector>
 

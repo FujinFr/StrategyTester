@@ -4,7 +4,7 @@
 
 #include "../src/core/backtest.hpp"
 #include "../src/strategies/sma_crossover.hpp"
-#include "../src/core/types.hpp"
+#include "../src/core/common_types/types.hpp"
 
 #include <cmath>
 #include <cstdio>

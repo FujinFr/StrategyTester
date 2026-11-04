@@ -23,7 +23,7 @@
 #include "rules/node.hpp"
 #include "rules/rule_strategy.hpp"
 #include "rules/values/value_nodes.hpp"
-#include "core/types.hpp"
+#include "core/common_types/types.hpp"
 
 #include <cmath>
 #include <cstdio>

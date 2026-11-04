@@ -24,7 +24,7 @@ target_include_directories(test_run PRIVATE ${ENGINE_SRC}/src)
 # tests for the engine API
 add_executable(test_api
   test_api.cpp
-  ${ENGINE_SRC}/src/api.cpp
+  ${ENGINE_SRC}/src/bridge/api.cpp
   ${ENGINE_SRC}/src/core/backtest.cpp
   ${ENGINE_SRC}/src/core/metrics.cpp
   ${ENGINE_SRC}/src/indicators/indicators.cpp
@@ -33,7 +33,7 @@ target_include_directories(test_api PRIVATE ${ENGINE_SRC}/src ${ENGINE_SRC}/incl
 
 add_executable(test_asserts
   test_asserts.cpp
-  ${ENGINE_SRC}/src/api.cpp
+  ${ENGINE_SRC}/src/bridge/api.cpp
   ${ENGINE_SRC}/src/core/backtest.cpp
   ${ENGINE_SRC}/src/core/metrics.cpp
   ${ENGINE_SRC}/src/indicators/indicators.cpp

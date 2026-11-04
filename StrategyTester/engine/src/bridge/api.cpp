@@ -1,5 +1,5 @@
 // def le prototype de la fct
-#include "../include/engine_api.h"
+#include "engine_api.h"
 
 #include <stdexcept>
 #include <algorithm>
@@ -13,7 +13,7 @@
 #include "core/backtest.hpp"
 #include "strategies/sma_crossover.hpp"
 #include "strategies/strategy.hpp"
-#include "core/types.hpp"
+#include "core/common_types/types.hpp"
 
 // appelle le backtest (0 si succes, sinn 1)
 extern "C" int run_backtest(const double *candles, int n, int strategy_id,

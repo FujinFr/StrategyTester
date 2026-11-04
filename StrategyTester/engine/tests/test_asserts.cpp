@@ -11,7 +11,7 @@
 #include "indicators/indicators.hpp"
 #include "strategies/sma_crossover.hpp"
 #include "strategies/strategy.hpp"
-#include "core/types.hpp"
+#include "core/common_types/types.hpp"
 
 #include <cmath>
 #include <cstdio>
