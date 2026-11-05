@@ -3,7 +3,7 @@
 // le rapport (métriques + trades + bornes de l'equity).
 
 #include "../src/core/backtest.hpp"
-#include "../src/strategies/sma_crossover.hpp"
+#include "../src/strategies/sma_crossover/sma_crossover.hpp"
 #include "../src/core/common_types/types.hpp"
 
 #include <cmath>

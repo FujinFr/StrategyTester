@@ -1,4 +1,4 @@
-#include "rules/logic/logic_nodes.hpp"
+#include "rules/logic/and_or/and_or_node.hpp"
 
 #include <algorithm>
 
@@ -31,14 +31,4 @@ int st::AndOrNode::prepare(const std::vector<Candle> &candles) {
         lookback = std::max(lookback, operand->prepare(candles));
     }
     return lookback;
-}
-
-// inverse le boolNode qu'on lui a donne
-bool st::NotNode::eval(const std::vector<Candle> &candles, int i) const {
-    return !this->operand_->eval(candles, i);
-}
-
-// chauffe inchangee : la negation n'ajoute aucune barre, elle transmet
-int st::NotNode::prepare(const std::vector<Candle> &candles) {
-    return this->operand_->prepare(candles);
 }

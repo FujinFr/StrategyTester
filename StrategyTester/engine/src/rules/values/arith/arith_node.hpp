@@ -8,29 +8,6 @@
 
 namespace st {
 
-// une valeur (un double)
-class ConstNode : public ValueNode {
-private:
-    double value_;
-
-public:
-    // empecher les conversions implicites
-    explicit ConstNode(double value) : value_(value) {}
-    double eval(const std::vector<Candle> &, int) const override;
-};
-
-// l'etat du OHLC (Open, Highest...)
-enum class Field { Open, High, Low, Close, Volume };
-class FieldNode : public ValueNode {
-private:
-    Field OHLVC_field_;
-
-public:
-        // empecher les conversions implicites
-    explicit FieldNode(Field field) : OHLVC_field_(field) {}
-    double eval(const std::vector<Candle> &candles, int i) const override;
-};
-
 // operation sur 2 autres ValueNode (ex: mul, add....)
 enum class Op { Add, Sub, Mul, Div };
 class ArithNode : public ValueNode {

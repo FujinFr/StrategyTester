@@ -1,26 +1,8 @@
-#include "rules/values/value_nodes.hpp"
+#include "rules/values/arith/arith_node.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
-
-double st::ConstNode::eval(const std::vector<st::Candle> &, int) const {
-    return this->value_;
-}
-
-double st::FieldNode::eval(const std::vector<Candle> &candles, int i) const {
-    switch (this->OHLVC_field_) {
-        case st::Field::Open:
-            return candles[i].openPrice;
-        case st::Field::High:
-            return candles[i].highest;
-        case st::Field::Low:
-            return candles[i].lowest;
-        case st::Field::Close:
-            return candles[i].closePrice;
-        case st::Field::Volume:
-            return candles[i].volume;
-    }
-}
 
 double st::ArithNode::eval(const std::vector<Candle> &candles, int i) const {
     // eval les 2 enfants sur les memes bougies
@@ -52,5 +34,3 @@ double st::ArithNode::eval(const std::vector<Candle> &candles, int i) const {
 [[nodiscard("Cannot ignore the returned value")]] int st::ArithNode::prepare(const std::vector<Candle> &candles) {
     return std::max(this->left_->prepare(candles), this->right_->prepare(candles));
 }
-
-

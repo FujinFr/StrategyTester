@@ -18,11 +18,17 @@
 // Build :  cmake --build engine/tests/build --target test_rules
 //          ./engine/tests/build/test_rules
 
-#include "rules/conditions/condition_nodes.hpp"
-#include "rules/logic/logic_nodes.hpp"
+#include "rules/conditions/between/between_node.hpp"
+#include "rules/conditions/compare/compare_node.hpp"
+#include "rules/conditions/cross/cross_node.hpp"
+#include "rules/conditions/trend/trend_node.hpp"
+#include "rules/logic/and_or/and_or_node.hpp"
+#include "rules/logic/not/not_node.hpp"
 #include "rules/node.hpp"
 #include "rules/rule_strategy.hpp"
-#include "rules/values/value_nodes.hpp"
+#include "rules/values/arith/arith_node.hpp"
+#include "rules/values/const/const_node.hpp"
+#include "rules/values/field/field_node.hpp"
 #include "core/common_types/types.hpp"
 
 #include <cmath>

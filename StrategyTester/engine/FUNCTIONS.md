@@ -26,24 +26,33 @@
 
 ## src/strategies/
 - `Strategy::next(candles, i)` — pure virtual: the only contract the backtest sees ✅ (strategy.hpp)
-- `SmaCrossover::next(candles, i)` — Long/Short/Flat on the fast/slow SMA cross, Flat during warm-up ✅ (sma_crossover.cpp)
+- `SmaCrossover::next(candles, i)` — Long/Short/Flat on the fast/slow SMA cross, Flat during warm-up ✅ (sma_crossover/sma_crossover.cpp)
   - `getAllClosePricesOfCandles(candles, i)` — copies the closes up to i (O(n) per bar, known debt) ✅
   - `sma(...)` ✅ → indicators/sma/sma.cpp
 
 ## src/rules/ — Voie B AST nodes
 - `ValueNode::eval(candles, i)` / `BoolNode::eval(candles, i)` — node value at bar i, const ✅ (node.hpp)
 - `ValueNode::prepare(candles)` / `BoolNode::prepare(candles)` — fills caches, returns the lookback ✅ (node.hpp)
-- values/value_nodes.cpp ✅
+- values/const/const_node.cpp ✅
   - `ConstNode::eval` — the constant
+- values/field/field_node.cpp ✅
   - `FieldNode::eval` — open/high/low/close/volume of bar i
+- values/arith/arith_node.cpp ✅
   - `ArithNode::eval` — left op right; invalid division → NaN · `ArithNode::prepare` — max of both sides
-- conditions/condition_nodes.cpp ✅
+- conditions/compare/compare_node.cpp ✅
   - `CompareNode::eval/prepare` — left vs right (Gt, Gte, Lt, Lte, Eq, Neq)
+- conditions/cross/cross_node.cpp ✅
   - `CrossNode::eval/prepare` — crossed above/below ON bar i (lookback +1)
+- conditions/between/between_node.cpp ✅
   - `BetweenNode::eval/prepare` — low ≤ value ≤ high (inclusive or not)
+- conditions/trend/trend_node.cpp ✅
   - `TrendNode::eval/prepare` — rising/falling over N bars (lookback in series: sum)
-- logic/logic_nodes.cpp ✅
+- indicators/sma/sma_node.cpp ✅
+  - `SmaNode::prepare` — prepares the source, caches st::sma over its series; lookback = source + period - 1
+  - `SmaNode::eval` — reads the cache at bar i
+- logic/and_or/and_or_node.cpp ✅
   - `AndOrNode::eval/prepare` — n-ary and/or (short-circuit in eval only)
+- logic/not/not_node.cpp ✅
   - `NotNode::eval/prepare` — negation
   - every node ctor with children throws `std::invalid_argument` on a null child; `AndOrNode` also on < 2 operands ✅
 - rule_strategy.cpp ✅

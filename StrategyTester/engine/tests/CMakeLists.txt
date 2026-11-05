@@ -9,7 +9,7 @@ set(ENGINE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 add_executable(test_sma_crossover
   test_sma_crossover.cpp
   ${ENGINE_SRC}/src/indicators/sma/sma.cpp
-  ${ENGINE_SRC}/src/strategies/sma_crossover.cpp)
+  ${ENGINE_SRC}/src/strategies/sma_crossover/sma_crossover.cpp)
 target_include_directories(test_sma_crossover PRIVATE ${ENGINE_SRC}/src)
 
 # tests for the engine API)
@@ -18,7 +18,7 @@ add_executable(test_run
   ${ENGINE_SRC}/src/core/backtest.cpp
   ${ENGINE_SRC}/src/core/metrics.cpp
   ${ENGINE_SRC}/src/indicators/sma/sma.cpp
-  ${ENGINE_SRC}/src/strategies/sma_crossover.cpp)
+  ${ENGINE_SRC}/src/strategies/sma_crossover/sma_crossover.cpp)
 target_include_directories(test_run PRIVATE ${ENGINE_SRC}/src)
 
 # tests for the engine API
@@ -28,7 +28,7 @@ add_executable(test_api
   ${ENGINE_SRC}/src/core/backtest.cpp
   ${ENGINE_SRC}/src/core/metrics.cpp
   ${ENGINE_SRC}/src/indicators/sma/sma.cpp
-  ${ENGINE_SRC}/src/strategies/sma_crossover.cpp)
+  ${ENGINE_SRC}/src/strategies/sma_crossover/sma_crossover.cpp)
 target_include_directories(test_api PRIVATE ${ENGINE_SRC}/src ${ENGINE_SRC}/include)
 
 add_executable(test_asserts
@@ -37,15 +37,21 @@ add_executable(test_asserts
   ${ENGINE_SRC}/src/core/backtest.cpp
   ${ENGINE_SRC}/src/core/metrics.cpp
   ${ENGINE_SRC}/src/indicators/sma/sma.cpp
-  ${ENGINE_SRC}/src/strategies/sma_crossover.cpp)
+  ${ENGINE_SRC}/src/strategies/sma_crossover/sma_crossover.cpp)
 
 target_include_directories(test_asserts PRIVATE ${ENGINE_SRC}/src ${ENGINE_SRC}/include)
 
 add_executable(test_rules EXCLUDE_FROM_ALL
   test_rules.cpp
-  ${ENGINE_SRC}/src/rules/values/value_nodes.cpp
-  ${ENGINE_SRC}/src/rules/conditions/condition_nodes.cpp
-  ${ENGINE_SRC}/src/rules/logic/logic_nodes.cpp
+  ${ENGINE_SRC}/src/rules/values/const/const_node.cpp
+  ${ENGINE_SRC}/src/rules/values/field/field_node.cpp
+  ${ENGINE_SRC}/src/rules/values/arith/arith_node.cpp
+  ${ENGINE_SRC}/src/rules/conditions/compare/compare_node.cpp
+  ${ENGINE_SRC}/src/rules/conditions/cross/cross_node.cpp
+  ${ENGINE_SRC}/src/rules/conditions/between/between_node.cpp
+  ${ENGINE_SRC}/src/rules/conditions/trend/trend_node.cpp
+  ${ENGINE_SRC}/src/rules/logic/and_or/and_or_node.cpp
+  ${ENGINE_SRC}/src/rules/logic/not/not_node.cpp
   ${ENGINE_SRC}/src/rules/rule_strategy.cpp)
 
 target_include_directories(test_rules PRIVATE ${ENGINE_SRC}/src)
@@ -54,9 +60,15 @@ target_include_directories(test_rules PRIVATE ${ENGINE_SRC}/src)
 # les gardes manquent. Hors de test_rules, car l'absence de garde segfaulte.
 add_executable(test_guards EXCLUDE_FROM_ALL
   test_guards.cpp
-  ${ENGINE_SRC}/src/rules/values/value_nodes.cpp
-  ${ENGINE_SRC}/src/rules/conditions/condition_nodes.cpp
-  ${ENGINE_SRC}/src/rules/logic/logic_nodes.cpp
+  ${ENGINE_SRC}/src/rules/values/const/const_node.cpp
+  ${ENGINE_SRC}/src/rules/values/field/field_node.cpp
+  ${ENGINE_SRC}/src/rules/values/arith/arith_node.cpp
+  ${ENGINE_SRC}/src/rules/conditions/compare/compare_node.cpp
+  ${ENGINE_SRC}/src/rules/conditions/cross/cross_node.cpp
+  ${ENGINE_SRC}/src/rules/conditions/between/between_node.cpp
+  ${ENGINE_SRC}/src/rules/conditions/trend/trend_node.cpp
+  ${ENGINE_SRC}/src/rules/logic/and_or/and_or_node.cpp
+  ${ENGINE_SRC}/src/rules/logic/not/not_node.cpp
   ${ENGINE_SRC}/src/rules/rule_strategy.cpp)
 
 target_include_directories(test_guards PRIVATE ${ENGINE_SRC}/src)

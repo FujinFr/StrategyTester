@@ -5,7 +5,7 @@
 // On ne touche à AUCUN fichier de logique. On inclut seulement les en-têtes
 // du cœur et on appelle l'API publique telle qu'elle existe.
 
-#include "../src/strategies/sma_crossover.hpp"
+#include "../src/strategies/sma_crossover/sma_crossover.hpp"
 #include "../src/core/common_types/types.hpp"
 
 #include <cstdio>

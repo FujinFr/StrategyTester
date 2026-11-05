@@ -1,6 +1,6 @@
 #pragma once
 
-#include "./strategy.hpp"
+#include "strategies/strategy.hpp"
 #include <iostream>
 #include <stdexcept>
 
