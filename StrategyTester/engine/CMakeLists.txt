@@ -10,6 +10,7 @@ add_library(strategytester SHARED
   src/rules/values/value_nodes.cpp
   src/rules/conditions/condition_nodes.cpp
   src/rules/logic/logic_nodes.cpp
+  src/rules/indicators/sma/sma_node.cpp
   src/rules/rule_strategy.cpp)
 
 target_include_directories(strategytester PUBLIC include src)
