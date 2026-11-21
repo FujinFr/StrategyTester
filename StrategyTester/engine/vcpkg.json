@@ -1,0 +1,11 @@
+{
+  "name": "strategytester-engine",
+  "version": "0.1.0",
+  "dependencies": [
+    "talib"
+  ],
+  "builtin-baseline": "b94b6bdc326c0faea9070b4862e0e0d4e4ac5396",
+  "overrides": [
+    { "name": "talib", "version": "0.8.3" }
+  ]
+}

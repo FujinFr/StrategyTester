@@ -3,6 +3,9 @@ project(strategytester CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# TA-Lib comes from vcpkg (engine/vcpkg.json), static, linked into the shared lib.
+find_package(ta-lib CONFIG REQUIRED)
+
 add_library(strategytester SHARED
   src/bridge/api.cpp src/core/backtest.cpp src/core/metrics.cpp src/indicators/sma/sma.cpp
   src/strategies/sma_crossover/sma_crossover.cpp
@@ -16,11 +19,14 @@ add_library(strategytester SHARED
   src/rules/conditions/trend/trend_node.cpp
   src/rules/logic/and_or/and_or_node.cpp
   src/rules/logic/not/not_node.cpp
+  src/rules/indicators/talib/talib_series.cpp
   src/rules/indicators/sma/sma_node.cpp
+  src/rules/indicators/ema/ema_node.cpp
   src/rules/rule_strategy.cpp)
 
 target_include_directories(strategytester PUBLIC include src)
 target_compile_options(strategytester PRIVATE -O3)
+target_link_libraries(strategytester PRIVATE ta-lib::ta-lib)
 
 add_executable(engine_cli src/main.cpp)
 target_link_libraries(engine_cli strategytester)

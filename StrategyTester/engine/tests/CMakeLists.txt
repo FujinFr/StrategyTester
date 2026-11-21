@@ -5,6 +5,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(ENGINE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
+# TA-Lib from vcpkg, same manifest as the engine (engine/vcpkg.json).
+find_package(ta-lib CONFIG REQUIRED)
+
 # tests for the engine itself (not the API)
 add_executable(test_sma_crossover
   test_sma_crossover.cpp
@@ -81,8 +84,22 @@ add_executable(test_equivalence EXCLUDE_FROM_ALL
   ${ENGINE_SRC}/src/indicators/sma/sma.cpp
   ${ENGINE_SRC}/src/strategies/sma_crossover/sma_crossover.cpp
   ${ENGINE_SRC}/src/rules/values/field/field_node.cpp
+  ${ENGINE_SRC}/src/rules/indicators/talib/talib_series.cpp
   ${ENGINE_SRC}/src/rules/indicators/sma/sma_node.cpp
   ${ENGINE_SRC}/src/rules/conditions/compare/compare_node.cpp
   ${ENGINE_SRC}/src/rules/rule_strategy.cpp)
 
 target_include_directories(test_equivalence PRIVATE ${ENGINE_SRC}/src)
+target_link_libraries(test_equivalence PRIVATE ta-lib::ta-lib)
+
+# Voie B step 4: indicator nodes (EMA, then RSI, ATR) against hand-computed values.
+add_executable(test_indicators EXCLUDE_FROM_ALL
+  test_indicators.cpp
+  ${ENGINE_SRC}/src/rules/values/field/field_node.cpp
+  ${ENGINE_SRC}/src/rules/indicators/talib/talib_series.cpp
+  ${ENGINE_SRC}/src/rules/indicators/sma/sma_node.cpp
+  ${ENGINE_SRC}/src/indicators/sma/sma.cpp
+  ${ENGINE_SRC}/src/rules/indicators/ema/ema_node.cpp)
+
+target_include_directories(test_indicators PRIVATE ${ENGINE_SRC}/src)
+target_link_libraries(test_indicators PRIVATE ta-lib::ta-lib)

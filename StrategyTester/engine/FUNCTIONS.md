@@ -21,7 +21,7 @@
 ## src/core/metrics.cpp
 - `makeMetrics(metrics, equity, candles, trades)` — total return, CAGR (365.25 d), max DD, win rate, profit factor, Sharpe (365 periods/yr) ✅
 
-## src/indicators/sma/sma.cpp — one folder per indicator (pure function on a series)
+## src/indicators/sma/sma.cpp — kept for Voie A (SmaCrossover) and as the oracle of TA_SMA; new indicators come from TA-Lib
 - `sma(series, i, period)` — simple moving average ending at i (generic: works on any series) ✅
 
 ## src/strategies/
@@ -48,8 +48,13 @@
 - conditions/trend/trend_node.cpp ✅
   - `TrendNode::eval/prepare` — rising/falling over N bars (lookback in series: sum)
 - indicators/sma/sma_node.cpp ✅
-  - `SmaNode::prepare` — prepares the source, caches st::sma over its series; lookback = source + period - 1
+- indicators/talib/talib_series.cpp ✅
+  - `prepareTalibPeriodNode(source, candles, period, TA_fn, cache)` — prepares the source, runs a single-series TA-Lib function on its defined bars, re-places output at outBegIdx; lookback = source + outBegIdx
+  - `SmaNode::prepare` — prepareTalibPeriodNode with TA_SMA; lookback = source + period - 1
   - `SmaNode::eval` — reads the cache at bar i
+- indicators/ema/ema_node.cpp ✅
+  - `EmaNode::prepare` — prepareTalibPeriodNode with TA_EMA (SMA seed); lookback = source + period - 1
+  - `EmaNode::eval` — reads the cache at bar i
 - logic/and_or/and_or_node.cpp ✅
   - `AndOrNode::eval/prepare` — n-ary and/or (short-circuit in eval only)
 - logic/not/not_node.cpp ✅
