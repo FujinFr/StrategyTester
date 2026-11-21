@@ -1,19 +1,25 @@
-# Backend Node : 3 etapes. Contexte = StrategyTester/ (voir docker-compose.yml).
-#
-#   native ── cmake ──► libstrategytester.so ─┐
-#   build  ── tsc   ──► dist/                 ├──► runtime (node + .so + dist + deps prod)
-#   deps   ── npm ci --omit=dev ──► node_modules ┘
-#
-# Toutes les etapes partent de la MEME base Debian (glibc) : une .so compilee sur
-# une autre libc (musl/alpine) ne se chargerait pas dans l'image finale.
-
 #1 la lib C++
 FROM node:22-bookworm-slim AS native
-RUN apt-get update && apt-get install -y --no-install-recommends cmake g++ make \
+# installs the c++ toolchain and build tools
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    cmake g++ make git curl zip unzip tar pkg-config ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+
+# vcpkg
+ENV VCPKG_ROOT=/opt/vcpkg
+RUN git clone https://github.com/microsoft/vcpkg "$VCPKG_ROOT" \
+    && git -C "$VCPKG_ROOT" checkout b94b6bdc326c0faea9070b4862e0e0d4e4ac5396 \
+    && "$VCPKG_ROOT/bootstrap-vcpkg.sh" --disableMetrics
+COPY engine/vcpkg.json .
+RUN "$VCPKG_ROOT/vcpkg" install --x-install-root=/src/engine/vcpkg_installed
+
+# The library
 WORKDIR /src/engine
 COPY engine/ .
-RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --target strategytester
+RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+    -DVCPKG_INSTALLED_DIR=/src/engine/vcpkg_installed \
+    && cmake --build build --target strategytester
 
 #2 le TypeScript -> JavaScript
 FROM node:22-bookworm-slim AS build

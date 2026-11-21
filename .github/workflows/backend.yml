@@ -60,6 +60,9 @@ jobs:
         run: npm run typecheck
 
       # cmake/make/g++ sont deja sur le runner.
+      - name: Setup vcpkg
+        uses: ./.github/actions/setup-vcpkg
+
       - name: Lib C++ + tests (koffi + HTTP)
         working-directory: StrategyTester
         run: make test-backend

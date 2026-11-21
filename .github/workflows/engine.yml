@@ -42,7 +42,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # Aucune etape d'installation : ubuntu-latest embarque deja
-      # CMake 3.31, GNU Make 4.3 et g++ 13.2.
+      - name: Setup vcpkg
+        uses: ./.github/actions/setup-vcpkg
+
       - name: Harnais C++ (assertions + affichage)
         run: make test-engine

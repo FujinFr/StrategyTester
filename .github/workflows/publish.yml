@@ -1,27 +1,3 @@
-# CD — etape 1 : Continuous DELIVERY.
-#
-# Construit les deux images Docker et les publie sur GHCR (le registre de
-# conteneurs de GitHub). Resultat : n'importe quelle machine peut faire tourner
-# la version exacte de n'importe quel commit avec un simple `docker run`, sans
-# cloner ni compiler.
-#
-#   docker pull ghcr.io/fujinfr/strategytester-backend:latest
-#
-# Ce n'est PAS du Continuous Deployment : rien n'est mis en ligne, aucun serveur
-# n'est touche. La publication est l'etape qui rend le deploiement possible.
-#
-# Le job `publish` est garde par un job `tests` : rien ne part sur GHCR tant que
-# les assertions du moteur et les tests du backend (pont koffi) ne sont pas verts. Ces tests
-# tournent donc 2 fois (ici et dans engine.yml/backend.yml) — ~2 min de plus par
-# push sur main, en echange de quoi une image publiee est une image TESTEE.
-# Actions ne sait pas chainer simplement des workflows separes, d'ou cette
-# duplication assumee.
-#
-# Le lint du front n'est pas dans la garde : le `npm run build` du Dockerfile
-# lance deja `tsc -b`, donc une erreur de TYPE fait echouer la publication. Seul
-# le style (eslint) n'est pas verifie ici — il l'est dans frontend.yml, et il ne
-# devrait pas bloquer une livraison.
-
 name: publish
 
 on:
@@ -37,11 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  # ─────────────────────────────────────────────────────────────────────────
-  # GARDE : aucune image n'est publiee si ces tests echouent.
-  # Ordre choisi pour echouer VITE : make test-engine (~30 s, aucun outil a
-  # installer) avant les tests du backend Node.
-  # ─────────────────────────────────────────────────────────────────────────
+  #  aucune image n'est publiee si ces tests echouent.
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -51,8 +23,9 @@ jobs:
         with:
           persist-credentials: false
 
-      # 49 assertions : SMA, chauffe, anti-look-ahead, frais x2, invariance
-      # d'echelle, shorts, CAGR. cmake/make/g++ sont deja sur le runner.
+      - name: Setup vcpkg
+        uses: ./.github/actions/setup-vcpkg
+
       - name: Assertions du moteur C++
         working-directory: StrategyTester
         run: make test-engine
@@ -66,7 +39,7 @@ jobs:
       - name: Install backend (lock verrouille, scripts desactives)
         working-directory: StrategyTester/backend
         run: npm ci --ignore-scripts
-
+        
       # lib C++ (.so) puis Vitest : les chiffres passes par koffi doivent egaler
       # les chiffres C++.
       - name: Tests backend + frontiere koffi
