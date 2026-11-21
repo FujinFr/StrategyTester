@@ -72,3 +72,17 @@ add_executable(test_guards EXCLUDE_FROM_ALL
   ${ENGINE_SRC}/src/rules/rule_strategy.cpp)
 
 target_include_directories(test_guards PRIVATE ${ENGINE_SRC}/src)
+
+# Voie B step 3: SmaCrossover (Voie A oracle) vs the same rule as an AST.
+add_executable(test_equivalence EXCLUDE_FROM_ALL
+  test_equivalence.cpp
+  ${ENGINE_SRC}/src/core/backtest.cpp
+  ${ENGINE_SRC}/src/core/metrics.cpp
+  ${ENGINE_SRC}/src/indicators/sma/sma.cpp
+  ${ENGINE_SRC}/src/strategies/sma_crossover/sma_crossover.cpp
+  ${ENGINE_SRC}/src/rules/values/field/field_node.cpp
+  ${ENGINE_SRC}/src/rules/indicators/sma/sma_node.cpp
+  ${ENGINE_SRC}/src/rules/conditions/compare/compare_node.cpp
+  ${ENGINE_SRC}/src/rules/rule_strategy.cpp)
+
+target_include_directories(test_equivalence PRIVATE ${ENGINE_SRC}/src)
