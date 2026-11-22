@@ -49,12 +49,12 @@
   - `TrendNode::eval/prepare` — rising/falling over N bars (lookback in series: sum)
 - indicators/sma/sma_node.cpp ✅
 - indicators/talib/talib_series.cpp ✅
-  - `prepareTalibPeriodNode(source, candles, period, TA_fn, cache)` — prepares the source, runs a single-series TA-Lib function on its defined bars, re-places output at outBegIdx; lookback = source + outBegIdx
-  - `SmaNode::prepare` — prepareTalibPeriodNode with TA_SMA; lookback = source + period - 1
-  - `SmaNode::eval` — reads the cache at bar i
-- indicators/ema/ema_node.cpp ✅
-  - `EmaNode::prepare` — prepareTalibPeriodNode with TA_EMA (SMA seed); lookback = source + period - 1
-  - `EmaNode::eval` — reads the cache at bar i
+  - `prepareTalibPeriodNode(source, candles, period, TA_fn, TA_fn_Lookback, cache)` — prepares the source, runs a single-series TA-Lib function on its defined bars, re-places output at outBegIdx; lookback = source + TA_xxx_Lookback(period)
+- indicators/talib/talib_period_node.cpp ✅
+  - `TalibPeriodNode(name, source, period, minPeriod, TA_fn, TA_fn_Lookback)` — base of single-series TA-Lib nodes; throws on null source or period out of [minPeriod, 100000]
+  - `TalibPeriodNode::prepare` → prepareTalibPeriodNode · `TalibPeriodNode::eval` — reads the cache at bar i
+- indicators/{sma,ema,rsi}/*_node.hpp ✅ — header-only subclasses of TalibPeriodNode
+  - `SmaNode` (TA_SMA, period ≥ 1, lookback + period - 1) · `EmaNode` (TA_EMA, SMA seed, ≥ 1) · `RsiNode` (TA_RSI Wilder, ≥ 2, lookback + period)
 - logic/and_or/and_or_node.cpp ✅
   - `AndOrNode::eval/prepare` — n-ary and/or (short-circuit in eval only)
 - logic/not/not_node.cpp ✅

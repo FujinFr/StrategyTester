@@ -14,9 +14,12 @@ namespace st {
                                          int optInTimePeriod, int *outBegIdx,
                                          int *outNBElement, double outReal[]);
 
+    // TA-Lib's companion of each function: warm-up bars it needs for a period.
+    using TalibLookbackFn = int (*)(int optInTimePeriod);
+
     // Prepares `source`, runs `fn` over its defined values and fills `cache`
     // (one slot per candle, NaN during warm-up). Returns the node's lookback:
-    // source lookback + the bars TA-Lib skipped (its outBegIdx).
-    int prepareTalibPeriodNode(ValueNode &source, const std::vector<Candle> &candles,
-                               int period, TalibPeriodFn fn, std::vector<double> &cache);
+    // source lookback + lookbackFn(period) (= TA-Lib's outBegIdx).
+    int prepareTalibPeriodNode(ValueNode &source, const std::vector<Candle> &candles, int period,
+                               TalibPeriodFn fn, TalibLookbackFn lookbackFn, std::vector<double> &cache);
 }

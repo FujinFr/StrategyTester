@@ -20,8 +20,7 @@ add_library(strategytester SHARED
   src/rules/logic/and_or/and_or_node.cpp
   src/rules/logic/not/not_node.cpp
   src/rules/indicators/talib/talib_series.cpp
-  src/rules/indicators/sma/sma_node.cpp
-  src/rules/indicators/ema/ema_node.cpp
+  src/rules/indicators/talib/talib_period_node.cpp
   src/rules/rule_strategy.cpp)
 
 target_include_directories(strategytester PUBLIC include src)

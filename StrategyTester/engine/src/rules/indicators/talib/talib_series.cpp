@@ -20,8 +20,8 @@ namespace st {
 
     } // namespace
 
-    int prepareTalibPeriodNode(ValueNode &source, const std::vector<Candle> &candles,
-                               int period, TalibPeriodFn fn, std::vector<double> &cache)
+    int prepareTalibPeriodNode(ValueNode &source, const std::vector<Candle> &candles, int period,
+                               TalibPeriodFn fn, TalibLookbackFn lookbackFn, std::vector<double> &cache)
     {
         ensureTalibInitialized();
 
@@ -30,12 +30,21 @@ namespace st {
 
         // the source always prepares first (never short-circuited)
         const int sourceLookback = source.prepare(candles);
-        if (sourceLookback >= candlesSize)
+        const int ownLookback = lookbackFn(period);
+        if (ownLookback < 0)
         {
-            return sourceLookback;
+            throw std::invalid_argument("TA-Lib rejected period " + std::to_string(period));
+        }
+        if (sourceLookback + ownLookback >= candlesSize)
+        {
+            // not enough bars: nothing computed, RuleStrategy rejects this lookback
+            return sourceLookback + ownLookback;
         }
 
         // only the source's defined bars go to TA-Lib: its warm-up NaNs would poison the seed
+        // Deliberate: a NaN AFTER the warm-up (e.g. a division by zero upstream) is passed
+        // through; recursive indicators (EMA, RSI) then stay NaN → comparisons false → Flat.
+        // To decide with the parser (S5): throw, or restart after the gap.
         std::vector<double> input;
         input.reserve(candlesSize - sourceLookback);
         for (int i = sourceLookback; i < candlesSize; i++)
@@ -60,8 +69,6 @@ namespace st {
             cache[sourceLookback + outBegIdx + k] = output[k];
         }
 
-        // outBegIdx is the warm-up TA-Lib needed; when it produced nothing, it is 0 → use period - 1
-        const int ownLookback = outNbElement > 0 ? outBegIdx : period - 1;
         return sourceLookback + ownLookback;
     }
 }

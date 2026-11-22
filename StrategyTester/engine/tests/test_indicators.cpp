@@ -7,6 +7,7 @@
 #include "core/common_types/types.hpp"
 #include "indicators/sma/sma.hpp"
 #include "rules/indicators/ema/ema_node.hpp"
+#include "rules/indicators/rsi/rsi_node.hpp"
 #include "rules/indicators/sma/sma_node.hpp"
 #include "rules/values/field/field_node.hpp"
 
@@ -14,6 +15,7 @@
 #include <cstdio>
 #include <ctime>
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -122,6 +124,55 @@ void testEmaScaleInvariance() {
     ok(scaled, "EMA of prices / 2^20 = EMA / 2^20, bit for bit");
 }
 
+void testRsiHandValues() {
+    std::printf("\n[4] RsiNode (TA_RSI, Wilder), hand-computed\n");
+    // closes 1,2,3,2,3,4 · period 2 · changes +1 +1 -1 +1 +1
+    // bar2 seed: avgGain (1+1)/2 = 1, avgLoss 0     → RSI 100 (no loss)
+    // bar3 (-1): gain (1*1+0)/2 = .5, loss (0+1)/2 = .5   → 50
+    // bar4 (+1): gain (.5+1)/2 = .75, loss .5/2 = .25     → 75
+    // bar5 (+1): gain (.75+1)/2 = .875, loss .125         → 87.5
+    const std::vector<st::Candle> candles = candlesFromCloses({1, 2, 3, 2, 3, 4});
+    st::RsiNode rsi(close(), 2);
+    ok(rsi.prepare(candles) == 2, "lookback of RSI(close,2) is 2 (= period: first change needs a bar)");
+    ok(std::isnan(rsi.eval(candles, 1)), "bar 1 is NaN");
+    near(rsi.eval(candles, 2), 100.0, "bar 2 = 100 (only gains)");
+    near(rsi.eval(candles, 3), 50.0, "bar 3 = 50");
+    near(rsi.eval(candles, 4), 75.0, "bar 4 = 75");
+    near(rsi.eval(candles, 5), 87.5, "bar 5 = 87.5");
+
+    st::RsiNode nested(std::make_unique<st::SmaNode>(close(), 2), 2);
+    ok(nested.prepare(candles) == 1 + 2, "RSI(SMA(close,2),2) lookback is a SUM: 3");
+    ok(std::isnan(nested.eval(candles, 2)) && !std::isnan(nested.eval(candles, 3)),
+       "nested RSI defined exactly from bar 3");
+
+    bool threw = false;
+    try { st::RsiNode bad(close(), 1); } catch (const std::invalid_argument &) { threw = true; }
+    ok(threw, "period 1 → invalid_argument (TA_RSI needs >= 2)");
+
+    // too few candles: nothing computed, lookback still exact for RuleStrategy's guard
+    const std::vector<st::Candle> few = candlesFromCloses({1, 2});
+    st::RsiNode shortRsi(close(), 14);
+    ok(shortRsi.prepare(few) == 14, "too few candles: lookback still 14, no crash");
+}
+
+void testRsiScaleInvariance() {
+    std::printf("\n[5] RsiNode, price scale (memecoin prices)\n");
+    std::vector<double> closes, tiny;
+    for (int k = 0; k < 200; ++k) {
+        const double c = 100.0 * (1.0 + 0.05 * std::sin(k / 7.0));
+        closes.push_back(c);
+        tiny.push_back(c * std::ldexp(1.0, -40)); // ~1e-10: exact power-of-two scaling
+    }
+    const std::vector<st::Candle> a = candlesFromCloses(closes);
+    const std::vector<st::Candle> b = candlesFromCloses(tiny);
+    st::RsiNode ra(close(), 14), rb(close(), 14);
+    ok(ra.prepare(a) == rb.prepare(b), "same lookback whatever the scale");
+    double worst = 0.0;
+    for (int i = 14; i < 200; ++i) worst = std::fmax(worst, std::fabs(ra.eval(a, i) - rb.eval(b, i)));
+    std::printf("  worst |RSI(normal) - RSI(prices * 2^-40)| = %g\n", worst);
+    ok(worst < 1e-9, "RSI of prices * 2^-40 = RSI of prices");
+}
+
 } // namespace
 
 int main() {
@@ -129,6 +180,8 @@ int main() {
     testSmaVsOracle();
     testEmaNode();
     testEmaScaleInvariance();
+    testRsiHandValues();
+    testRsiScaleInvariance();
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;

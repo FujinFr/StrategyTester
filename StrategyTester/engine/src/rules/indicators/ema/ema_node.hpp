@@ -1,41 +1,20 @@
 #pragma once
 
-#include <memory>
-#include <stdexcept>
-#include <utility>
-#include <vector>
+#include "rules/indicators/talib/talib_period_node.hpp"
 
-#include "rules/node.hpp"
+#include <memory>
+#include <utility>
 
 namespace st
 {
 
-    class EmaNode : public ValueNode
+    // Exponential moving average (TA_EMA, seeded by an SMA). Lookback = source + period - 1.
+    class EmaNode : public TalibPeriodNode
     {
-    private:
-        std::unique_ptr<ValueNode> source_;
-        std::vector<double> cache_;
-        int period_;
-
     public:
         EmaNode(std::unique_ptr<ValueNode> source, int period)
-            : source_(std::move(source))
-            , period_(period)
+            : TalibPeriodNode("EmaNode", std::move(source), period, 1, TA_EMA, TA_EMA_Lookback)
         {
-            if (source_ == nullptr)
-            {
-                throw std::invalid_argument("EmaNode: source cannot be null");
-            }
-
-            if (period_ <= 0)
-            {
-                throw std::invalid_argument("EmaNode: period must be greater than 0");
-            }
         }
-
-        double eval(const std::vector<Candle> &candles, int i) const override;
-
-        [[nodiscard("Cannot ignore the returned value")]]
-        int prepare(const std::vector<Candle> &candles) override;
     };
 } // namespace st
