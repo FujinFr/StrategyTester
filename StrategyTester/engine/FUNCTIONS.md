@@ -21,8 +21,22 @@
 ## src/core/metrics.cpp
 - `makeMetrics(metrics, equity, candles, trades)` — total return, CAGR (365.25 d), max DD, win rate, profit factor, Sharpe (365 periods/yr) ✅
 
-## src/indicators/sma/sma.cpp — kept for Voie A (SmaCrossover) and as the oracle of TA_SMA; new indicators come from TA-Lib
-- `sma(series, i, period)` — simple moving average ending at i (generic: works on any series) ✅
+## src/indicators/ — one folder per indicator: Voie B ValueNodes via TA-Lib (+ sma.cpp, kept for Voie A and as the oracle of TA_SMA)
+- sma/sma.cpp ✅
+  - `sma(series, i, period)` — simple moving average ending at i (generic: works on any series) ✅
+- talib/talib_series.cpp ✅
+  - `prepareTalibPeriodNode(source, candles, period, TA_fn, TA_fn_Lookback, cache)` — prepares the source, runs a single-series TA-Lib function on its defined bars, re-places output at outBegIdx; lookback = source + TA_xxx_Lookback(period)
+  - `validateTalibPeriod(name, period, minPeriod)` — throws if period ∉ [minPeriod, kTalibMaxPeriod = 100000]; shared by both bases
+  - `prepareTalibHlcNode(candles, period, TA_fn, TA_fn_Lookback, cache)` — runs a high/low/close TA-Lib function on the candles (leaf, no source), re-places output at outBegIdx; lookback = TA_xxx_Lookback(period)
+- talib/talib_period_node.cpp ✅
+  - `TalibPeriodNode(name, source, period, minPeriod, TA_fn, TA_fn_Lookback)` — base of single-series TA-Lib nodes; throws on null source, period checked by validateTalibPeriod
+  - `TalibPeriodNode::prepare` → prepareTalibPeriodNode · `TalibPeriodNode::eval` — reads the cache at bar i
+- talib/talib_hlc_node.cpp ✅
+  - `TalibHlcNode(name, period, minPeriod, TA_fn, TA_fn_Lookback)` — base of high/low/close TA-Lib leaves (ATR, NATR, ADX, ADXR, CCI, WILLR, DX); period checked by validateTalibPeriod
+  - `TalibHlcNode::prepare` → prepareTalibHlcNode · `TalibHlcNode::eval` — reads the cache at bar i
+- atr/atr_node.hpp ✅ — `AtrNode(period)` (TA_ATR Wilder, ≥ 1, lookback = period; in price units)
+- {sma,ema,rsi}/*_node.hpp ✅ — header-only subclasses of TalibPeriodNode
+  - `SmaNode` (TA_SMA, period ≥ 1, lookback + period - 1) · `EmaNode` (TA_EMA, SMA seed, ≥ 1) · `RsiNode` (TA_RSI Wilder, ≥ 2, lookback + period)
 
 ## src/strategies/
 - `Strategy::next(candles, i)` — pure virtual: the only contract the backtest sees ✅ (strategy.hpp)
@@ -47,14 +61,6 @@
   - `BetweenNode::eval/prepare` — low ≤ value ≤ high (inclusive or not)
 - conditions/trend/trend_node.cpp ✅
   - `TrendNode::eval/prepare` — rising/falling over N bars (lookback in series: sum)
-- indicators/sma/sma_node.cpp ✅
-- indicators/talib/talib_series.cpp ✅
-  - `prepareTalibPeriodNode(source, candles, period, TA_fn, TA_fn_Lookback, cache)` — prepares the source, runs a single-series TA-Lib function on its defined bars, re-places output at outBegIdx; lookback = source + TA_xxx_Lookback(period)
-- indicators/talib/talib_period_node.cpp ✅
-  - `TalibPeriodNode(name, source, period, minPeriod, TA_fn, TA_fn_Lookback)` — base of single-series TA-Lib nodes; throws on null source or period out of [minPeriod, 100000]
-  - `TalibPeriodNode::prepare` → prepareTalibPeriodNode · `TalibPeriodNode::eval` — reads the cache at bar i
-- indicators/{sma,ema,rsi}/*_node.hpp ✅ — header-only subclasses of TalibPeriodNode
-  - `SmaNode` (TA_SMA, period ≥ 1, lookback + period - 1) · `EmaNode` (TA_EMA, SMA seed, ≥ 1) · `RsiNode` (TA_RSI Wilder, ≥ 2, lookback + period)
 - logic/and_or/and_or_node.cpp ✅
   - `AndOrNode::eval/prepare` — n-ary and/or (short-circuit in eval only)
 - logic/not/not_node.cpp ✅

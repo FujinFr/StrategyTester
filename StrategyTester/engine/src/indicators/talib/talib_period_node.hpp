@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rules/indicators/talib/talib_series.hpp"
+#include "indicators/talib/talib_series.hpp"
 #include "rules/node.hpp"
 
 #include <memory>
@@ -24,8 +24,6 @@ namespace st
         TalibPeriodFn fn_;
         TalibLookbackFn lookbackFn_;
 
-        static constexpr int kTalibMaxPeriod = 100000;
-
     protected:
         TalibPeriodNode(const std::string &name, std::unique_ptr<ValueNode> source, int period,
                         int minPeriod, TalibPeriodFn fn, TalibLookbackFn lookbackFn)
@@ -39,11 +37,7 @@ namespace st
                 throw std::invalid_argument(name + ": source cannot be null");
             }
 
-            if (period_ < minPeriod || period_ > kTalibMaxPeriod)
-            {
-                throw std::invalid_argument(name + ": period must be in [" + std::to_string(minPeriod) + ", "
-                                            + std::to_string(kTalibMaxPeriod) + "], got " + std::to_string(period_));
-            }
+            validateTalibPeriod(name, period_, minPeriod);
         }
 
     public:

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rules/indicators/talib/talib_period_node.hpp"
+#include "indicators/talib/talib_period_node.hpp"
 
 #include <memory>
 #include <utility>

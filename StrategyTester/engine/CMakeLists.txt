@@ -19,8 +19,9 @@ add_library(strategytester SHARED
   src/rules/conditions/trend/trend_node.cpp
   src/rules/logic/and_or/and_or_node.cpp
   src/rules/logic/not/not_node.cpp
-  src/rules/indicators/talib/talib_series.cpp
-  src/rules/indicators/talib/talib_period_node.cpp
+  src/indicators/talib/talib_series.cpp
+  src/indicators/talib/talib_period_node.cpp
+  src/indicators/talib/talib_hlc_node.cpp
   src/rules/rule_strategy.cpp)
 
 target_include_directories(strategytester PUBLIC include src)

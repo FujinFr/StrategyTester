@@ -1,4 +1,4 @@
-// ÉCHAFAUDAGE — Voie B step 4: indicator functions and their nodes.
+// ÉCHAFAUDAGE — Voie B step 4: indicator nodes (SMA, EMA, RSI, ATR via TA-Lib).
 //
 // Each indicator is checked against values computed BY HAND on a few bars,
 // plus its lookback and its invariance to the price scale.
@@ -6,9 +6,10 @@
 
 #include "core/common_types/types.hpp"
 #include "indicators/sma/sma.hpp"
-#include "rules/indicators/ema/ema_node.hpp"
-#include "rules/indicators/rsi/rsi_node.hpp"
-#include "rules/indicators/sma/sma_node.hpp"
+#include "indicators/atr/atr_node.hpp"
+#include "indicators/ema/ema_node.hpp"
+#include "indicators/rsi/rsi_node.hpp"
+#include "indicators/sma/sma_node.hpp"
 #include "rules/values/field/field_node.hpp"
 
 #include <cmath>
@@ -173,6 +174,59 @@ void testRsiScaleInvariance() {
     ok(worst < 1e-9, "RSI of prices * 2^-40 = RSI of prices");
 }
 
+void testAtrHandValues() {
+    std::printf("\n[6] AtrNode (TA_ATR, Wilder), hand-computed\n");
+    // bar  h   l   c    TR = max(h-l, |h-prevC|, |l-prevC|)
+    //  0  10   8   9    -
+    //  1  11   9  10    max(2, 2, 0) = 2
+    //  2  12   9  11    max(3, 2, 1) = 3
+    //  3  11  10  10    max(1, 0, 1) = 1
+    //  4  15  14 14.5   max(1, 5, 4) = 5   ← gap: h-l alone would say 1
+    // period 2: bar2 seed (2+3)/2 = 2.5 · bar3 (2.5+1)/2 = 1.75 · bar4 (1.75+5)/2 = 3.375
+    const double hlc[5][3] = {{10, 8, 9}, {11, 9, 10}, {12, 9, 11}, {11, 10, 10}, {15, 14, 14.5}};
+    std::vector<st::Candle> candles;
+    std::time_t t = 1577836800;
+    for (const auto &b : hlc) {
+        candles.push_back(st::Candle{t, b[2], b[0], b[1], b[2], 1000.0});
+        t += 86400;
+    }
+    st::AtrNode atr(2);
+    ok(atr.prepare(candles) == 2, "lookback of ATR(2) is 2 (first TR needs a previous close)");
+    ok(std::isnan(atr.eval(candles, 1)), "bar 1 is NaN");
+    near(atr.eval(candles, 2), 2.5, "bar 2 = 2.5 (mean of the first 2 TR)");
+    near(atr.eval(candles, 3), 1.75, "bar 3 = 1.75");
+    near(atr.eval(candles, 4), 3.375, "bar 4 = 3.375 (the gap counts)");
+
+    bool threw = false;
+    try { st::AtrNode bad(0); } catch (const std::invalid_argument &) { threw = true; }
+    ok(threw, "period 0 → invalid_argument");
+
+    st::AtrNode longAtr(14);
+    ok(longAtr.prepare(candles) == 14, "too few candles: lookback still 14, no crash");
+
+    // ATR as a SOURCE: SMA(ATR(2),2) → lookback in series 2 + 1, value (2.5+1.75)/2 at bar 3
+    st::SmaNode smoothed(std::make_unique<st::AtrNode>(2), 2);
+    ok(smoothed.prepare(candles) == 3, "SMA(ATR(2),2) lookback is a SUM: 3");
+    near(smoothed.eval(candles, 3), 2.125, "SMA(ATR) at bar 3 = 2.125");
+}
+
+void testAtrScale() {
+    std::printf("\n[7] AtrNode, price scale: ATR is in price units, it scales WITH the price\n");
+    std::vector<st::Candle> a, b;
+    const double s = std::ldexp(1.0, -40);
+    for (int k = 0; k < 200; ++k) {
+        const double c = 100.0 * (1.0 + 0.05 * std::sin(k / 7.0));
+        const double h = c * 1.01, l = c * 0.98;
+        a.push_back(st::Candle{1577836800 + k * 86400L, c, h, l, c, 1000.0});
+        b.push_back(st::Candle{1577836800 + k * 86400L, c * s, h * s, l * s, c * s, 1000.0});
+    }
+    st::AtrNode na(14), nb(14);
+    ok(na.prepare(a) == nb.prepare(b), "same lookback whatever the scale");
+    bool scaled = true;
+    for (int i = 14; i < 200; ++i) scaled = scaled && na.eval(a, i) * s == nb.eval(b, i);
+    ok(scaled, "ATR of prices * 2^-40 = ATR * 2^-40, bit for bit");
+}
+
 } // namespace
 
 int main() {
@@ -182,6 +236,8 @@ int main() {
     testEmaScaleInvariance();
     testRsiHandValues();
     testRsiScaleInvariance();
+    testAtrHandValues();
+    testAtrScale();
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;

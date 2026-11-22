@@ -19,7 +19,7 @@
 #include "core/common_types/types.hpp"
 #include "indicators/sma/sma.hpp"
 #include "rules/conditions/compare/compare_node.hpp"
-#include "rules/indicators/sma/sma_node.hpp"
+#include "indicators/sma/sma_node.hpp"
 #include "rules/rule_strategy.hpp"
 #include "rules/values/field/field_node.hpp"
 #include "strategies/sma_crossover/sma_crossover.hpp"

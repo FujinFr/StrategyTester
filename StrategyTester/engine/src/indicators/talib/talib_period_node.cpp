@@ -1,4 +1,4 @@
-#include "rules/indicators/talib/talib_period_node.hpp"
+#include "indicators/talib/talib_period_node.hpp"
 
 namespace st {
 
