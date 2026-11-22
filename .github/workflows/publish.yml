@@ -14,40 +14,13 @@ permissions:
 
 jobs:
   #  aucune image n'est publiee si ces tests echouent.
-  tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Setup vcpkg
-        uses: ./.github/actions/setup-vcpkg
-
-      - name: Assertions du moteur C++
-        working-directory: StrategyTester
-        run: make test-engine
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: StrategyTester/backend/package-lock.json
-
-      - name: Install backend (lock verrouille, scripts desactives)
-        working-directory: StrategyTester/backend
-        run: npm ci --ignore-scripts
-        
-      # lib C++ (.so) puis Vitest : les chiffres passes par koffi doivent egaler
-      # les chiffres C++.
-      - name: Tests backend + frontiere koffi
-        working-directory: StrategyTester
-        run: make test-backend
-
+  engine:
+    uses: ./.github/workflows/engine.yml
+  backend:
+    uses: ./.github/workflows/backend.yml
+    
   publish:
-    needs: tests # ← le verrou : pas de tests verts, pas de publication
+    needs: [engine, backend] # ← le verrou : pas de tests verts, pas de publication
     runs-on: ubuntu-latest
     timeout-minutes: 30
 

@@ -1,14 +1,7 @@
-# Recompile le moteur C++ sous Linux et lance les harnais de test.
-#
-# Ce job a deja prouve son utilite avant meme d'exister : compiler sous Linux a
-# revele un `std::fmin` sans `<cmath>` que clang/libc++ masquait sur macOS.
-# Depuis test_asserts.cpp, il ne dit plus seulement "ca compile" mais aussi
-# "les chiffres sont justes" (SMA, chauffe, anti-look-ahead, frais x2,
-# invariance d'echelle, shorts, CAGR).
-
 name: engine
 
 on:
+  workflow_call:
   workflow_dispatch: # bouton "Run workflow" dans l'onglet Actions
   push:
     branches: [main]
