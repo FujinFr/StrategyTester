@@ -29,7 +29,9 @@ namespace st {
         double entryPrice;
         std::time_t exitTime;
         double exitPrice;
-        double resultOfTrade; // combien on a fait sur ce trade
+        double resultOfTrade; // combien on a fait sur ce trade, NET of entry and exit fees
+        double entryNotional = 0.0; // |units| * entryPrice: base of the trade's return %
+        double feesPaid = 0.0; // entry fee, then + exit fee when closed
     };
 
     // la structure qui garde les resultats concretement (plus-value, rendement...)

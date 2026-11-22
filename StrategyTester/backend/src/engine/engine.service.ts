@@ -9,7 +9,7 @@
 import { Injectable } from '@nestjs/common';
 import { EngineError, EngineInternalError, InvalidCandleLayoutError } from './errors/engine.errors';
 import {
-  CANDLE_STRIDE, EngineCode, IBacktestResult, IEngineRunParams, METRICS_LEN, TRADE_STRIDE,
+  CANDLE_STRIDE, EngineCode, IBacktestResult, IEngineRunParams, MAX_CANDLES, METRICS_LEN, TRADE_STRIDE,
 } from './interfaces/engine.interface';
 import { NativeEngineProvider } from './providers/native-engine.provider';
 import { readEquity, readMetrics, readTrades } from './utils/engine-output.utils';
@@ -31,6 +31,9 @@ export class EngineService {
       throw new InvalidCandleLayoutError('length of candles is not % 6');
     }
     const n = candles.length / CANDLE_STRIDE;
+    if (n > MAX_CANDLES) {
+      throw new InvalidCandleLayoutError(`too many candles: ${n} > ${MAX_CANDLES}, narrow the window`);
+    }
     const out = allocateOutputs(n);
     const rc = this.callNative(candles, n, run, out);
     if (rc !== EngineCode.OK) {

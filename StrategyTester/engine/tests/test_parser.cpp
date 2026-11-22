@@ -194,12 +194,16 @@ void testErrors() {
 
 void testHardening() {
     std::printf("\n[4b] hardening against an untrusted producer (LLM)\n");
-    // 10 000 nested "not": must be refused, not overflow the stack
+    // 100 nested "not" (fits the 64 KB / 256-node caps): refused by the depth cap, not the stack
     std::string deep;
-    for (int k = 0; k < 10000; ++k) deep += R"({"type":"not","operand":)";
+    for (int k = 0; k < 100; ++k) deep += R"({"type":"not","operand":)";
     deep += R"({"type":"gt","left":{"type":"const","value":1},"right":{"type":"const","value":0}})";
-    for (int k = 0; k < 10000; ++k) deep += "}";
+    for (int k = 0; k < 100; ++k) deep += "}";
     expectError(R"({"version":1,"long":)" + deep + "}", "nested deeper than 64 levels");
+    // and a 10 000-deep payload is stopped even earlier, by the size cap
+    std::string huge;
+    for (int k = 0; k < 10000; ++k) huge += R"({"type":"not","operand":)";
+    expectError(R"({"version":1,"long":)" + huge, "bytes, max 65536");
 
     // typos must not fall back silently to a default
     expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"sma","period":5,"sources":{"type":"field","name":"high"}},"right":{"type":"const","value":1}}})",
@@ -214,23 +218,30 @@ void testHardening() {
 }
 
 void testNanPropagation(const std::vector<st::Candle> &candles) {
-    std::printf("\n[5] NaN inside a series → Flat, no exception (decision 22/11/2026)\n");
+    std::printf("\n[5] NaN in an indicator's source → clear error, not a silent Flat to the end (decision 22/11/2026)\n");
     // close / (close - close) = x/0 → NaN (ArithNode) → SMA of NaN = NaN → gt is false
     st::ParsedRule rule = st::parseRule(R"({"version":1,
       "long":{"type":"gt","left":{"type":"sma","period":3,
         "source":{"type":"div","left":{"type":"field","name":"close"},
                   "right":{"type":"sub","left":{"type":"field","name":"close"},"right":{"type":"field","name":"close"}}}},
         "right":{"type":"const","value":0}}})");
-    bool threw = false;
-    int longs = 0;
+    std::string message;
     try {
         const st::RuleStrategy strat(std::move(rule.longRule), nullptr, candles);
-        for (int i = 0; i < static_cast<int>(candles.size()); ++i) longs += strat.next(candles, i) == st::Signal::Long;
-    } catch (const std::exception &) {
-        threw = true;
+    } catch (const std::invalid_argument &e) {
+        message = e.what();
     }
-    ok(!threw, "no exception");
-    ok(longs == 0, "NaN series → never Long (comparison with NaN is false)");
+    ok(message.find("source is NaN at bar") != std::string::npos, "sma(x/0) → invalid_argument \"" + message + "\"");
+
+    // a NaN read directly by a condition (no indicator) → that bar is Flat, never Long through not()
+    st::ParsedRule direct = st::parseRule(R"({"version":1,
+      "long":{"type":"not","operand":{"type":"gt","left":{"type":"div","left":{"type":"field","name":"close"},
+        "right":{"type":"sub","left":{"type":"field","name":"high"},"right":{"type":"field","name":"high"}}},
+        "right":{"type":"const","value":0}}}})");
+    const st::RuleStrategy strat(std::move(direct.longRule), nullptr, candles);
+    int longs = 0;
+    for (int i = 0; i < static_cast<int>(candles.size()); ++i) longs += strat.next(candles, i) == st::Signal::Long;
+    ok(longs == 0, "not(close/0 > 0) is never Long (NaN guard in not)");
 }
 
 } // namespace

@@ -8,6 +8,7 @@
 #include "engine_api.h"
 
 #include "core/backtest.hpp"
+#include "core/metrics.hpp"
 #include "strategies/sma_crossover/sma_crossover.hpp"
 #include "strategies/strategy.hpp"
 #include "core/common_types/types.hpp"
@@ -590,6 +591,111 @@ void testRuleAbi() {
            == ST_ERR_USER_VALUE_INCORRECT, "out_equity NULL -> code 1, pas de crash");
 }
 
+// ------------------- 12. Corrections de l'audit logique (22/11/2026)
+void testAuditFixes() {
+    std::printf("\n== 12. Audit logique : maxDD, profit factor, frais nets, sortie finale ==\n");
+    st::Backtest bt;
+
+    // (a) maxDD rapporte au pic QUI PRECEDE la chute : 100 -> 50 -> 1000 = 50 %, pas 5 %
+    {
+        st::Metrics m{};
+        const std::vector<double> equity = {100.0, 50.0, 1000.0};
+        const auto candles = pricedCandles({1.0, 1.0, 1.0});
+        st::makeMetrics(m, equity, candles, {});
+        near(m.maxDDPercent, 50.0, 1e-12, "(a) maxDD 100 -> 50 -> 1000 = 50 %");
+    }
+
+    // (b) aucun trade perdant : PF = 0 (convention), jamais le gain en dollars
+    {
+        st::Metrics m{};
+        const std::vector<double> equity = {100.0, 600.0};
+        const auto candles = pricedCandles({1.0, 1.0});
+        std::vector<st::Trade> trades(1);
+        trades[0].resultOfTrade = 500.0;
+        st::makeMetrics(m, equity, candles, trades);
+        near(m.profitFactor, 0.0, 0.0, "(b) un seul trade gagnant +500 -> PF 0, pas 500");
+    }
+
+    // (c) resultat du trade NET de frais : prix constant + 10 bps -> trade perdant de 2 frais
+    const std::vector<st::Signal> roundTrip = {
+        st::Signal::Long, st::Signal::Long, st::Signal::Flat, st::Signal::Flat, st::Signal::Flat};
+    {
+        const st::Result r = bt.run(flatCandles(5, 100.0), ScriptedStrategy(roundTrip), 10000.0, 10.0);
+        ok(r.trades.size() == 1, "(c) un aller-retour");
+        if (r.trades.size() == 1) {
+            near(r.trades[0].resultOfTrade, -20.0, 1e-9, "(c) resultOfTrade = -20 (10 a l'entree + 10 a la sortie)");
+            near(r.trades[0].feesPaid, 20.0, 1e-9, "(c) feesPaid = 20");
+            near(r.equity.back() - 10000.0, r.trades[0].resultOfTrade, 1e-9,
+                 "(c) la liste des trades et la courbe d'equity sont coherentes");
+        }
+        ok(r.metrics.winRatePercent == 0.0, "(c) un trade a +0 brut / -20 net n'est PAS gagnant");
+    }
+
+    // (d) position encore ouverte a la fin : le frais de sortie est facture
+    {
+        const std::vector<st::Signal> stayLong(5, st::Signal::Long);
+        const st::Result r = bt.run(flatCandles(5, 100.0), ScriptedStrategy(stayLong), 10000.0, 10.0);
+        // 100 unites a 100 : entree 10, sortie fictive sur le meme notionnel 10 000 -> 10
+        ok(r.trades.size() == 1, "(d) un trade ouvert puis liquide a la fin");
+        if (r.trades.size() == 1) {
+            near(r.equity.back() - 10000.0, r.trades[0].resultOfTrade, 1e-9,
+                 "(d) equity finale = capital + resultat net (sortie facturee)");
+            near(r.trades[0].feesPaid, 20.0, 1e-9, "(d) deux frais payes : 10 a l'entree + 10 a la sortie fictive");
+        }
+    }
+}
+
+// ------------------- 13. Audit securite (22/11/2026) : entrees hostiles a la frontiere C
+void testSecurityFixes() {
+    std::printf("\n== 13. Audit securite : bougies, params, taille de regle ==\n");
+    const int n = 50;
+    std::vector<double> eq(n), tr(6 * 100);
+    int nt = 0;
+    double m[8];
+    auto runV1 = [&](std::vector<double> plat, double fast, double slow) {
+        double params[2] = {fast, slow};
+        return run_backtest(plat.data(), n, 0, params, 2, eq.data(), tr.data(), 100, &nt, m, 10000.0, 10.0);
+    };
+    const std::vector<double> good = sinePlat(n);
+    ok(runV1(good, 10, 30) == ST_OK, "bougies saines -> ST_OK");
+
+    auto withField = [&](int bar, int field, double value) {
+        std::vector<double> p = good;
+        p[6 * static_cast<std::size_t>(bar) + static_cast<std::size_t>(field)] = value;
+        return p;
+    };
+    const double nan = std::nan("");
+    ok(runV1(withField(7, 0, nan), 10, 30) == ST_ERR_USER_VALUE_INCORRECT, "time NaN -> code 1 (pas d'UB time_t)");
+    ok(runV1(withField(7, 0, 1e300), 10, 30) == ST_ERR_USER_VALUE_INCORRECT, "time 1e300 (fini mais hors time_t) -> code 1");
+    ok(runV1(withField(7, 4, nan), 10, 30) == ST_ERR_USER_VALUE_INCORRECT, "close NaN -> code 1");
+    ok(runV1(withField(7, 2, 1.0 / 0.0), 10, 30) == ST_ERR_USER_VALUE_INCORRECT, "high inf -> code 1");
+    ok(runV1(withField(7, 1, 0.0), 10, 30) == ST_ERR_USER_VALUE_INCORRECT, "open 0 -> code 1 (division par le prix)");
+    ok(runV1(withField(7, 5, -1.0), 10, 30) == ST_ERR_USER_VALUE_INCORRECT, "volume negatif -> code 1");
+
+    ok(runV1(good, 1e300, 30) == ST_ERR_USER_VALUE_INCORRECT, "fast 1e300 -> code 1 (pas d'UB double->int)");
+    ok(runV1(good, 10.7, 30) == ST_ERR_USER_VALUE_INCORRECT, "fast 10.7 -> code 1 (plus de troncature muette)");
+    ok(runV1(good, nan, 30) == ST_ERR_USER_VALUE_INCORRECT, "fast NaN -> code 1");
+
+    // regle trop grosse / trop de noeuds : refus avant d'allouer n doubles par noeud
+    std::string huge(70 * 1024, ' ');
+    huge += R"({"version":1,"long":{"type":"gt","left":{"type":"const","value":1},"right":{"type":"const","value":0}}})";
+    char err[200];
+    ok(run_backtest_rule(good.data(), n, huge.c_str(), eq.data(), tr.data(), 100, &nt, m, 10000.0, 10.0, err, 200)
+           == ST_ERR_INVALID_RULE, "regle > 64 Ko -> code 5");
+    std::string wide = R"({"version":1,"long":{"type":"and","operands":[)";
+    for (int k = 0; k < 16; ++k) {
+        wide += (k ? "," : "");
+        wide += R"({"type":"and","operands":[)";
+        for (int j = 0; j < 16; ++j) wide += std::string(j ? "," : "") + R"({"type":"gt","left":{"type":"sma","period":2},"right":{"type":"const","value":0}})";
+        wide += "]}";
+    }
+    wide += "]}}";
+    const int rc = run_backtest_rule(good.data(), n, wide.c_str(), eq.data(), tr.data(), 100, &nt, m, 10000.0, 10.0, err, 200);
+    std::printf("         16 x 16 sma -> \"%s\"\n", err);
+    ok(rc == ST_ERR_INVALID_RULE && std::string(err).find("more than 256 nodes") != std::string::npos,
+       "16 x 16 conditions (> 256 noeuds) -> code 5");
+}
+
 } // namespace
 
 int main() {
@@ -604,6 +710,8 @@ int main() {
     testCagr();
     testCAbi();
     testRuleAbi();
+    testAuditFixes();
+    testSecurityFixes();
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;

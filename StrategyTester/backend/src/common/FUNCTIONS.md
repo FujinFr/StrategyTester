@@ -10,5 +10,8 @@
   - `classify(exception)` — status/detail/engineCode: engine 1 → 400, 2-4 → 500, layout/validation → 400 (-1), no data → 503 ✅
     - `httpDetail(exception)` — joins ValidationPipe messages into one string ✅
 
+## validators/is-greater-than.validator.ts
+- `IsGreaterThan(other)` — class-validator property decorator: value > sibling property `other` (endTime > beginTime) ✅
+
 ## interfaces/problem-details.interface.ts
 - `IProblemDetails`, `NOT_FROM_ENGINE` (= -1) — types/constants only

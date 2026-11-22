@@ -73,9 +73,24 @@ namespace {
         candlesStructured.reserve(static_cast<std::size_t>(n));
         for (int i = 0; i < n; i += 1) {
             // les seconds (type: double) => en time_t
-            const time_t time = static_cast<time_t>(candles[6 * i]);
-            candlesStructured.push_back(st::Candle{time, candles[6 * i + 1], candles[6 * i + 2], candles[6 * i + 3],
-                                                   candles[6 * i + 4], candles[6 * i + 5]});
+            // size_t: 6 * i in int overflows past n = 357 913 941
+            const double *bar = candles + 6 * static_cast<std::size_t>(i);
+            // a NaN/inf field is UB once cast to time_t, and a price <= 0 divides
+            // by zero in the backtest (units = equity / price): refuse the input
+            for (int f = 0; f < 6; ++f) {
+                if (!std::isfinite(bar[f])) {
+                    throw std::invalid_argument("candle " + std::to_string(i) + ": non-finite field " + std::to_string(f));
+                }
+            }
+            if (bar[1] <= 0.0 || bar[2] <= 0.0 || bar[3] <= 0.0 || bar[4] <= 0.0 || bar[5] < 0.0) {
+                throw std::invalid_argument("candle " + std::to_string(i) + ": prices must be > 0 and volume >= 0");
+            }
+            // finite is not enough: 1e300 cast to time_t is UB too (4e12 s ~ year 128 000)
+            if (bar[0] < 0.0 || bar[0] > 4e12) {
+                throw std::invalid_argument("candle " + std::to_string(i) + ": time out of range");
+            }
+            const time_t time = static_cast<time_t>(bar[0]);
+            candlesStructured.push_back(st::Candle{time, bar[1], bar[2], bar[3], bar[4], bar[5]});
         }
 
         // Les bougies DOIVENT etre triees par date croissante (c'est le contrat de
@@ -90,8 +105,23 @@ namespace {
         return candlesStructured;
     }
 
+    // a strategy period sent as a double: integer in [1, 5000], else invalid_argument
+    // (a double outside int range is UB once converted, and 10.7 was silently 10)
+    int periodParam(double value, const char *name) {
+        if (!std::isfinite(value) || value != std::trunc(value) || value < 1.0 || value > 5000.0) {
+            throw std::invalid_argument(std::string(name) + " must be an integer in [1, 5000]");
+        }
+        return static_cast<int>(value);
+    }
+
     // fills the caller's buffers; returns ST_OK or ST_ERR_PARAM_NOT_VALID
-    int writeResult(st::Result &res, const Outputs &out, std::string &error) {
+    int writeResult(st::Result &res, std::size_t expectedBars, const Outputs &out, std::string &error) {
+        // out_equity holds exactly n doubles: never write more (heap overflow in Node)
+        if (res.equity.size() != expectedBars) {
+            error = "engine produced " + std::to_string(res.equity.size()) + " equity points for "
+                  + std::to_string(expectedBars) + " candles";
+            return ST_INTERNAL_ERROR;
+        }
         // remplit les pointeurs pour donner le resultat
         std::copy(res.equity.begin(), res.equity.end(), out.equity);
 
@@ -106,8 +136,9 @@ namespace {
             out.trades[6 * i + 2] = res.trades[i].entryPrice;
             out.trades[6 * i + 3] = res.trades[i].exitTime;
             out.trades[6 * i + 4] = res.trades[i].exitPrice;
-            out.trades[6 * i + 5] = (res.trades[i].side == 1) ? (res.trades[i].exitPrice - res.trades[i].entryPrice) / res.trades[i].entryPrice * 100
-                : (res.trades[i].side == 2) ? -(res.trades[i].exitPrice - res.trades[i].entryPrice) / res.trades[i].entryPrice * 100
+            // return % of the trade, NET of its fees (same base as the equity curve)
+            out.trades[6 * i + 5] = res.trades[i].entryNotional > 0.0
+                ? res.trades[i].resultOfTrade / res.trades[i].entryNotional * 100
                 : 0;
         }
 
@@ -117,17 +148,6 @@ namespace {
         // Toutes les metriques traversent la frontiere en double. Une valeur non
         // finie (NaN, inf) casse la serialisation JSON cote backend : rien d'aberrant
         // ne doit sortir d'ici.
-
-        // compte le nombre de rades perdants ou gagnants (si resOfTrade > 0 || < 0)
-        // permet d'ignorer que des gains de 0 (car le winRate sera = 0 sinn)
-        std::size_t tradesDecisifs = 0;
-        for (const st::Trade &t : res.trades) {
-            if (t.resultOfTrade != 0.0) ++tradesDecisifs;
-        }
-        if (tradesDecisifs == 0) {
-            res.metrics.winRatePercent = 0.0;
-            res.metrics.profitFactor = 0.0;
-        }
 
         // le Sharpe demande au moins 2 rendements, donc 3 bougies. En dessous la variance n'existe pas. Convention : 0.
         if (res.equity.size() < 3 && !std::isfinite(res.metrics.sharpe)) {
@@ -194,7 +214,7 @@ namespace {
 
             // run la strat
             st::Result res = st::Backtest{}.run(candlesStructured, *strat, initialCapital, fee);
-            return writeResult(res, out, error);
+            return writeResult(res, candlesStructured.size(), out, error);
 
         } catch (const UnknownStrategyError &e) {
             error = e.what();
@@ -247,7 +267,7 @@ extern "C" int run_backtest(const double *candles, int n, int strategy_id,
                     // si SMA n'a pas ses 2 arguments ==> erreur d'input de l'USER
                     if (n_params < 2 || params == nullptr) throw std::invalid_argument("SmaCrossover needs 2 params (fast, slow)");
                     // cree le pointeur sur la strat (ici c SmaCrossover ==<> prend 'fast' et 'slow')
-                    return std::make_unique<st::SmaCrossover>(params[0], params[1]);
+                    return std::make_unique<st::SmaCrossover>(periodParam(params[0], "fast"), periodParam(params[1], "slow"));
                 default: // pas une strategie connue
                     throw UnknownStrategyError("unknown strategy_id " + std::to_string(strategy_id));
             }

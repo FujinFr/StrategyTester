@@ -13,18 +13,19 @@
 - `run_backtest(...)` — builder = `switch (strategy_id)` → `SmaCrossover(fast, slow)` ✅
 - `run_backtest_rule(...)` — builder = `parseRule(json)` → `RuleStrategy(long, short, candles)`; parser errors → ST_ERR_INVALID_RULE ✅
   - `runGuarded(candles, n, capital, fee, outputs, build, error)` — shared: validates, builds, runs, writes; every exception → code + message ✅
-    - `toCandles(flat, n)` — 6×n doubles → Candle vector; throws if not sorted by time ✅
+    - `toCandles(flat, n)` — 6×n doubles → Candle vector (size_t index); throws on non-finite field, time ∉ [0, 4e12], price ≤ 0, volume < 0, unsorted time ✅
+    - `periodParam(value, name)` — Voie A param: finite integer in [1, 5000] else invalid_argument ✅
     - `st::Backtest::run(candles, strat, capital, fee)` — the bar-by-bar loop ✅ → backtest.cpp
-    - `writeResult(res, outputs, error)` — equity, trades (cut to max_trades), 8 metrics; non-finite metric → code 3 ✅
+    - `writeResult(res, expectedBars, outputs, error)` — equity (size checked = n, else code 4), trades (cut to max_trades, returnPct NET), 8 metrics; non-finite metric → code 3 ✅
   - `writeError(buf, cap, message)` — NUL-terminated, truncated copy into out_error ✅
 
 ## src/core/backtest.cpp
-- `Backtest::run(candles, strat, initialCapital, feeBps)` — replays the signals, opens/closes Long/Short, fees on entry AND exit ✅
+- `Backtest::run(candles, strat, initialCapital, feeBps)` — replays the signals, opens/closes Long/Short; fee per leg (closeFee + openFee), trades NET of fees (`feesPaid`, `entryNotional`); open position at the end liquidated WITH exit fee ✅
   - `Strategy::next(candles, i)` — signal decided on data up to i ✅ → strategies/
   - `makeMetrics(metrics, equity, candles, trades)` — fills the 7 metrics ✅ → metrics.cpp
 
 ## src/core/metrics.cpp
-- `makeMetrics(metrics, equity, candles, trades)` — total return, CAGR (365.25 d), max DD, win rate, profit factor, Sharpe (365 periods/yr) ✅
+- `makeMetrics(metrics, equity, candles, const trades&)` — total return, CAGR (365.25 d), max DD vs the running peak, win rate (0 if no decisive trade), profit factor (0 if no loss), Sharpe (365 periods/yr, rf 3 %) ✅
 
 ## src/indicators/ — one folder per indicator: Voie B ValueNodes computed by TA-Lib
 - talib/talib_series.cpp ✅
@@ -48,6 +49,7 @@
 
 ## src/rules/ — Voie B AST nodes
 - `ValueNode::eval(candles, i)` / `BoolNode::eval(candles, i)` — node value at bar i, const ✅ (node.hpp)
+- `BoolNode::defined(candles, i)` — false when a value read is NaN (default true); `isNumberAt(node, candles, i)` helper ✅ (node.hpp)
 - `ValueNode::prepare(candles)` / `BoolNode::prepare(candles)` — fills caches, returns the lookback ✅ (node.hpp)
 - values/const/const_node.cpp ✅
   - `ConstNode::eval` — the constant
@@ -56,17 +58,17 @@
 - values/arith/arith_node.cpp ✅
   - `ArithNode::eval` — left op right; invalid division → NaN · `ArithNode::prepare` — max of both sides
 - conditions/compare/compare_node.cpp ✅
-  - `CompareNode::eval/prepare` — left vs right (Gt, Gte, Lt, Lte, Eq, Neq)
+  - `CompareNode::eval/prepare/defined` — left vs right (Gt, Gte, Lt, Lte, Eq, Neq); NaN → false for every op (Neq too)
 - conditions/cross/cross_node.cpp ✅
-  - `CrossNode::eval/prepare` — crossed above/below ON bar i (lookback +1)
+  - `CrossNode::eval/prepare/defined` — crossed above/below ON bar i (lookback +1)
 - conditions/between/between_node.cpp ✅
-  - `BetweenNode::eval/prepare` — low ≤ value ≤ high (inclusive or not)
+  - `BetweenNode::eval/prepare/defined` — low ≤ value ≤ high (inclusive or not)
 - conditions/trend/trend_node.cpp ✅
-  - `TrendNode::eval/prepare` — rising/falling over N bars (lookback in series: sum)
+  - `TrendNode::eval/prepare/defined` — rising/falling over N bars (lookback in series: sum)
 - logic/and_or/and_or_node.cpp ✅
-  - `AndOrNode::eval/prepare` — n-ary and/or (short-circuit in eval only)
+  - `AndOrNode::eval/prepare/defined` — n-ary and/or (short-circuit in eval only); defined = all operands defined
 - logic/not/not_node.cpp ✅
-  - `NotNode::eval/prepare` — negation
+  - `NotNode::eval/prepare/defined` — `defined && !eval`: never inverts an undefined (NaN) operand into true
   - every node ctor with children throws `std::invalid_argument` on a null child; `AndOrNode` also on < 2 operands ✅
 - parser/rule_parser.cpp ✅ (nlohmann-json)
   - `parseRule(json)` — rule JSON (schema v1) → `ParsedRule{longRule, shortRule}` (short null if absent); throws `invalid_argument` "<json path>: <why>"

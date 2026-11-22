@@ -7,7 +7,7 @@
 #include <ctime>
 
 // equity = les differents nveaux du wallet
-void st::makeMetrics(st::Metrics &metrics, const std::vector<double> &equity, const std::vector<st::Candle> &candles, const std::vector<st::Trade> trades) {
+void st::makeMetrics(st::Metrics &metrics, const std::vector<double> &equity, const std::vector<st::Candle> &candles, const std::vector<st::Trade> &trades) {
 
     int lastPriceIndex = equity.size() - 1;
 
@@ -49,24 +49,29 @@ void st::makeMetrics(st::Metrics &metrics, const std::vector<double> &equity, co
     metrics.numOfTrades = trades.size();
 
     // Profit Factor = cbn je gagne par euro perdu
-    if (absoluteTotalLost == 0.00)
-        absoluteTotalLost = 1;
-    metrics.profitFactor = (totalWon / absoluteTotalLost);
+    // No losing trade: the ratio is undefined. Convention 0 (decision 22/11/2026),
+    // never "divide by 1", which returned the gain in currency (scale-dependent).
+    metrics.profitFactor = (absoluteTotalLost == 0.00) ? 0.00 : (totalWon / absoluteTotalLost);
 
     // max draw down = cbn j'ai perdu au max (%)
-    double mdd = 0.00;
+    // each drop is measured against the peak that PRECEDED it (not the final
+    // peak: 100 -> 50 -> 1000 is a 50 % drawdown, not 5 %)
+    double mddRatio = 0.00;
     double maxSoFar = equity[0];
     for (const double resOfcandle : equity)
     {
-        mdd = std::max(mdd, maxSoFar - resOfcandle);
         maxSoFar = std::max(maxSoFar, resOfcandle);
+        if (maxSoFar > 0.00)
+            mddRatio = std::max(mddRatio, (maxSoFar - resOfcandle) / maxSoFar);
     }
-    metrics.maxDDPercent = (mdd / maxSoFar) * 100;
+    metrics.maxDDPercent = mddRatio * 100;
 
     // win rate = cbn gagnes vs cbn perdus
-    metrics.winRatePercent = winningTrades.size() / (double)(loosingTrades.size() + winningTrades.size()) * 100;
+    // no decisive trade (none, or all exactly 0): convention 0, like the profit factor
+    const std::size_t decisiveTrades = winningTrades.size() + loosingTrades.size();
+    metrics.winRatePercent = decisiveTrades == 0 ? 0.00 : winningTrades.size() * 100.0 / decisiveTrades;
 
-    // calcule le risque lie = (CAGR - 2%) / volatiliteAnnuelle
+    // calcule le risque lie = (rendement - taux sans risque 3 %/an) / volatilite, annualise
     double average = std::accumulate(returns.begin(), returns.end(), 0.00) / returns.size();
     double temp = 0.00;
     for (const double& value : returns) {

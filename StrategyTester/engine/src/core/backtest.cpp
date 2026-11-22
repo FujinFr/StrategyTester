@@ -10,6 +10,7 @@
 #include "core/common_types/types.hpp"
 #include <cmath>
 #include <optional>
+#include <utility>
 #include <vector>
 
 st::Result st::Backtest::run(const std::vector<Candle>& candles,
@@ -22,6 +23,7 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
     std::vector<double> equity; // comment les prix evoluent
     std::vector<Trade> trades; // tous les trades (1 trade = 1 bougie)
     Metrics metrics; // les resultats a la fin
+    equity.reserve(candles.size());
 
     // le dernier trade qui est a save
     std::optional<st::Trade> lastTrade;
@@ -30,7 +32,7 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
     for (std::size_t i = 0; i < candles.size(); i++) {
 
         // la bougie analysee
-        st::Candle candle = candles[i];
+        const st::Candle &candle = candles[i];
 
         st::Signal signalOfCandle = pendingSignal.value_or(st::Signal::Flat);
         double currentEquity = initialCapital + units * candle.openPrice;
@@ -46,10 +48,15 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
         if (static_cast<double>(signalOfCandle) != lastTrade.value_or(st::Trade{.side=0.00}).side) {
             // si la direction a change (short==> long, long ==> short, long ==> flat....)
 
-            // on fais varier le capital avec ce qu'on mise
-            initialCapital -= entry * price + (fee * std::abs(entry * price));
             // le nbr d'actions du trade avant, pour pouvoir calculer le resultOfTrade
             double saveUnitsOfPreviousTrade = units;
+            // fee split per leg (closing the old position, opening the new one) so
+            // each trade carries its own fees; the sum is fee * |entry * price|
+            // because a change of side never keeps the same sign
+            const double closeFee = fee * std::abs(saveUnitsOfPreviousTrade * price);
+            const double openFee = fee * std::abs(targetUnits * price);
+            // on fais varier le capital avec ce qu'on mise
+            initialCapital -= entry * price + closeFee + openFee;
             units = targetUnits;
 
             if (lastTrade) {
@@ -58,8 +65,10 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
                 lastTrade->exitTime = candle.time;
                 lastTrade->exitPrice = candle.openPrice;
                 // le resultat sur le total de la position prise
-                if (lastTrade->side == 2 || lastTrade->side == 1) // si short OU long (unist gere le signe)
-                    lastTrade->resultOfTrade = (lastTrade->exitPrice - lastTrade->entryPrice) * saveUnitsOfPreviousTrade;
+                lastTrade->feesPaid += closeFee;
+                if (lastTrade->side == 2 || lastTrade->side == 1) // si short OU long (unist gere le signe), net de frais
+                    lastTrade->resultOfTrade = (lastTrade->exitPrice - lastTrade->entryPrice) * saveUnitsOfPreviousTrade
+                                             - lastTrade->feesPaid;
 
                 // ajoute le trade, car il est fini
                 trades.push_back(*lastTrade);
@@ -83,7 +92,8 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
             double entryPrice = candle.openPrice;
             std::time_t entryTime = candle.time;
 
-            lastTrade = st::Trade{.side=side, .entryTime=entryTime, .entryPrice=entryPrice};
+            lastTrade = st::Trade{.side=side, .entryTime=entryTime, .entryPrice=entryPrice,
+                                  .entryNotional=std::abs(targetUnits) * entryPrice, .feesPaid=openFee};
         }
 
         equity.push_back(initialCapital + units * candle.closePrice);
@@ -97,9 +107,15 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
 
         lastTrade->exitTime = candles[candles.size() - 1].time;
         lastTrade->exitPrice = candles[candles.size() - 1].closePrice;
-        // le resultat sur le total de la position prise
+        // fictitious liquidation at the last close: the exit fee is charged too
+        // (fees on entry AND exit, decision 22/11/2026), on the last equity point
+        const double exitFee = fee * std::abs(units * lastTrade->exitPrice);
+        initialCapital -= exitFee;
+        equity.back() -= exitFee;
+        lastTrade->feesPaid += exitFee;
+        // le resultat sur le total de la position prise, net de frais
         if (lastTrade->side == 2 || lastTrade->side == 1) // si short OU long (units gere le signe)
-            lastTrade->resultOfTrade = (lastTrade->exitPrice - lastTrade->entryPrice) * units;
+            lastTrade->resultOfTrade = (lastTrade->exitPrice - lastTrade->entryPrice) * units - lastTrade->feesPaid;
 
         trades.push_back(*lastTrade);
     }
@@ -108,8 +124,8 @@ st::Result st::Backtest::run(const std::vector<Candle>& candles,
     makeMetrics(metrics, equity, candles, trades);
 
     // assigner tt au res
-    res.equity = equity;
-    res.trades = trades;
+    res.equity = std::move(equity);
+    res.trades = std::move(trades);
     res.metrics = metrics;
 
     return res;

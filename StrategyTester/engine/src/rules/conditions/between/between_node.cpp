@@ -1,6 +1,7 @@
 #include "rules/conditions/between/between_node.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 // verifie que         return low <= value && value <= high (si inclusive)
 bool st::BetweenNode::eval(const std::vector<Candle> &candles, int i) const {
@@ -12,6 +13,12 @@ bool st::BetweenNode::eval(const std::vector<Candle> &candles, int i) const {
         return low <= value && value <= high;
     }
     return low < value && value < high;
+}
+
+// value, low and high are numbers at bar i
+bool st::BetweenNode::defined(const std::vector<Candle> &candles, int i) const {
+    return isNumberAt(*this->value_, candles, i) && isNumberAt(*this->low_, candles, i)
+        && isNumberAt(*this->high_, candles, i);
 }
 
 // chauffe = celle du plus lent des 3 enfants (value, low, high)

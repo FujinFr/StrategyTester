@@ -13,6 +13,9 @@ export const EngineCode = {
 export const CANDLE_STRIDE = 6;
 export const TRADE_STRIDE = 6;
 export const METRICS_LEN = 8;
+/** Upper bound on candles per backtest: bounds memory (~80 bytes/candle across buffers) and the
+ *  time the synchronous native call blocks the event loop. ~1 370 years of daily bars. */
+export const MAX_CANDLES = 500_000;
 
 /** Side as encoded in out_trades[6k]. */
 export const SIDE_LONG = 1;

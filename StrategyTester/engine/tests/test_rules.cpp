@@ -315,13 +315,33 @@ void testCompareWithNan() {
        "NaN <= 5 est faux AUSSI (les deux contraires sont faux)");
     ok(st::CompareNode(nanNode(), konst(5), st::CompareOp::Eq).eval(candles, 0) == false,
        "NaN == 5 est faux");
-    ok(st::CompareNode(nanNode(), konst(5), st::CompareOp::Neq).eval(candles, 0) == true,
-       "NaN != 5 est VRAI : le seul operateur vrai face a un NaN");
+    // Decision 22/11/2026 "NaN -> Flat": IEEE says NaN != 5 is TRUE, the node says false.
+    ok(st::CompareNode(nanNode(), konst(5), st::CompareOp::Neq).eval(candles, 0) == false,
+       "NaN != 5 est FAUX (garde NaN, contre IEEE 754)");
+    ok(!st::CompareNode(nanNode(), konst(5), st::CompareOp::Gt).defined(candles, 0),
+       "CompareNode(NaN, 5).defined() est faux");
+    ok(st::CompareNode(konst(1), konst(5), st::CompareOp::Gt).defined(candles, 0),
+       "CompareNode(1, 5).defined() est vrai");
 
-    // Consequence directe : De Morgan ne tient plus.
-    auto inner = std::make_unique<st::CompareNode>(nanNode(), konst(5), st::CompareOp::Gt);
-    st::NotNode notGt(std::move(inner));
-    ok(notGt.eval(candles, 0) == true, "not(NaN > 5) est VRAI, alors que (NaN <= 5) est faux");
+    // not() n'inverse jamais un indefini en vrai (sinon : position fantome sur un doji)
+    st::NotNode notGt(std::make_unique<st::CompareNode>(nanNode(), konst(5), st::CompareOp::Gt));
+    ok(notGt.eval(candles, 0) == false, "not(NaN > 5) est FAUX");
+    ok(!notGt.defined(candles, 0), "not(NaN > 5).defined() est faux");
+    st::NotNode notNot(std::make_unique<st::NotNode>(std::make_unique<st::CompareNode>(nanNode(), konst(5), st::CompareOp::Gt)));
+    ok(notNot.eval(candles, 0) == false, "not(not(NaN > 5)) est FAUX aussi");
+
+    // and/or : indefini des qu'un operande l'est ; not(or(vrai, NaN)) reste faux (prudent)
+    std::vector<std::unique_ptr<st::BoolNode>> ops;
+    ops.push_back(std::make_unique<st::CompareNode>(konst(9), konst(5), st::CompareOp::Gt));
+    ops.push_back(std::make_unique<st::CompareNode>(nanNode(), konst(5), st::CompareOp::Gt));
+    st::NotNode notOr(std::make_unique<st::AndOrNode>(std::move(ops), st::LogicOp::Or));
+    ok(notOr.eval(candles, 0) == false, "not(or(9>5, NaN>5)) est FAUX");
+
+    ok(st::BetweenNode(nanNode(), konst(0), konst(9)).eval(candles, 0) == false
+       && !st::BetweenNode(nanNode(), konst(0), konst(9)).defined(candles, 0),
+       "between(NaN, 0, 9) faux et indefini");
+    st::NotNode notBetween(std::make_unique<st::BetweenNode>(nanNode(), konst(0), konst(9)));
+    ok(notBetween.eval(candles, 0) == false, "not(between(NaN, ...)) est FAUX");
 }
 
 // ---------------------------------------------------------------------------

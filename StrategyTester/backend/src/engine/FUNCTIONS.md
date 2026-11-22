@@ -8,7 +8,7 @@
 No controller: reached only through backtest/.
 
 ## engine.service.ts
-- `EngineService.run(candles, run)` — one native backtest, returns IBacktestResult ✅
+- `EngineService.run(candles, run)` — one native backtest, returns IBacktestResult; n > MAX_CANDLES (500 000) → InvalidCandleLayoutError (400) ✅
   - throws `InvalidCandleLayoutError` when length % 6 ≠ 0 ✅ → errors/engine.errors.ts
   - `allocateOutputs(n)` — the 4 output buffers (max_trades = n/2: known truncation, NUM-07) ✅
   - `EngineService.callNative(candles, n, run, out)` — the single koffi call; wraps a crash in EngineInternalError ✅

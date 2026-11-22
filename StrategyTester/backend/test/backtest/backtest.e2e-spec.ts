@@ -46,9 +46,19 @@ describe('POST /api/backtest', () => {
   });
 
   it('answers 400 with engineCode 1 on an impossible user value', async () => {
-    const res = await request(app.getHttpServer()).post('/api/backtest').send({ ...body, params: [0, 30] });
+    // passes the DTO (bounds) but not the engine: SmaCrossover needs 2 params
+    const res = await request(app.getHttpServer()).post('/api/backtest').send({ ...body, params: [10] });
     expect(res.status).toBe(400);
     expect(res.body.engineCode).toBe(1);
+  });
+
+  it('answers 400 with engineCode -1 on out-of-bounds values (DTO)', async () => {
+    for (const bad of [{ params: [0, 30] }, { params: [10.5, 30] }, { feeBps: 1e308 }, { initialCapital: 0 },
+      { strategyId: 1e20 }, { endTime: 0 }]) {
+      const res = await request(app.getHttpServer()).post('/api/backtest').send({ ...body, ...bad });
+      expect(res.status).toBe(400);
+      expect(res.body.engineCode).toBe(-1);
+    }
   });
 
   it('answers 500 with engineCode 2 on an unknown strategy', async () => {

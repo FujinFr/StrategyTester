@@ -24,6 +24,7 @@ public:
     }
 
     bool eval(const std::vector<Candle> &candles, int i) const override;
+    bool defined(const std::vector<Candle> &candles, int i) const override;
     [[nodiscard("Cannot ignore the returned value")]] int prepare(const std::vector<Candle> &candles) override;
 };
 

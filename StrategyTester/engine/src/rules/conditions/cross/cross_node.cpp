@@ -1,6 +1,7 @@
 #include "rules/conditions/cross/cross_node.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 // dit si les 2 valeurs se croisent SUR cette barre, pas tant que l'etat dure
@@ -22,6 +23,12 @@ bool st::CrossNode::eval(const std::vector<Candle> &candles, int i) const {
         }
     }
     throw std::logic_error("CrossNode: sens de croisement inconnu");
+}
+
+// the four values (i-1 and i, both sides) are numbers
+bool st::CrossNode::defined(const std::vector<Candle> &candles, int i) const {
+    return isNumberAt(*this->left_, candles, i - 1) && isNumberAt(*this->right_, candles, i - 1)
+        && isNumberAt(*this->left_, candles, i) && isNumberAt(*this->right_, candles, i);
 }
 
 // chauffe = celle du plus lent des 2 enfants, + 1 barre pour pouvoir lire i-1

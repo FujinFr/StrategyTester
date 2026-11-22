@@ -21,6 +21,12 @@ bool st::AndOrNode::eval(const std::vector<Candle> &candles, int i) const {
     throw std::logic_error("AndOrNode: operateur logique inconnu");
 }
 
+// defined only if every operand is (conservative: not(or(true, NaN)) stays false)
+bool st::AndOrNode::defined(const std::vector<Candle> &candles, int i) const {
+    return std::all_of(this->operands_.begin(), this->operands_.end(),
+                       [&candles, i](const std::unique_ptr<BoolNode> &operand) { return operand->defined(candles, i); });
+}
+
 // chauffe = celle du plus lent de TOUS les operandes
 int st::AndOrNode::prepare(const std::vector<Candle> &candles) {
     // Court-circuit INTERDIT ici : contrairement a eval(), tout operande doit

@@ -40,14 +40,15 @@ describe('EngineService — same numbers as the native engine (EngineBridgeTest.
   const res = engine.run(syntheticCandles(n), sma([10, 30]));
 
   it('metrics', () => {
-    expect(res.metrics.totalReturnPct).toBeCloseTo(40.1293, 1);
+    // 40.1293 before 22/11/2026: the open position at the end now pays its exit fee
+    expect(res.metrics.totalReturnPct).toBeCloseTo(39.9889, 1);
     expect(res.metrics.numTrades).toBe(11);
   });
 
   it('equity curve', () => {
     expect(res.equity).toHaveLength(n);
     expect(res.equity[0]!.equity).toBeCloseTo(10000, 2);
-    expect(Math.abs(res.equity[n - 1]!.equity - 14012.93)).toBeLessThan(0.5);
+    expect(Math.abs(res.equity[n - 1]!.equity - 13998.89)).toBeLessThan(0.5); // was 14012.93 (exit fee)
     expect(res.equity[0]!.time).toBe(T0);
   });
 
@@ -57,7 +58,8 @@ describe('EngineService — same numbers as the native engine (EngineBridgeTest.
     expect(first.side).toBe(ESide.LONG);
     expect(Math.abs(first.entryPrice - 15718.85)).toBeLessThan(0.1);
     expect(Math.abs(first.exitPrice - 15482.28)).toBeLessThan(0.1);
-    expect(Math.abs(first.returnPct - -1.51)).toBeLessThan(0.05);
+    // net of its two fees since 22/11/2026 (-1.51 gross - 2 x 0.10 %)
+    expect(Math.abs(first.returnPct - -1.70)).toBeLessThan(0.05);
   });
 });
 

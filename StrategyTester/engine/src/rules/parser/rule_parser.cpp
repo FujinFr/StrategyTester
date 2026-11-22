@@ -35,6 +35,8 @@ namespace st {
         constexpr std::size_t kMinOperands = 2;
         constexpr std::size_t kMaxOperands = 16;
         constexpr int kMaxDepth = 64; // nesting cap: deeper JSON would overflow the stack in the recursion
+        constexpr std::size_t kMaxRuleBytes = 64 * 1024; // a rule is a few KB; bounds parse time and memory
+        constexpr int kMaxNodes = 256; // each node holds an n-double cache: bounds memory to 256 x n x 8 bytes
 
         // Keys each node type may carry besides "type" (schema: additionalProperties false).
         // A typo like "sources" or "inclusif" would otherwise silently fall back to a default.
@@ -51,12 +53,17 @@ namespace st {
             {"and", {"operands"}}, {"or", {"operands"}}, {"not", {"operand"}}};
 
         thread_local int currentDepth = 0;
+        thread_local int nodeCount = 0;
 
         // RAII: one level deeper for the lifetime of a parseValue/parseBool frame
         struct DepthGuard
         {
             explicit DepthGuard(const std::string &path)
             {
+                if (++nodeCount > kMaxNodes)
+                {
+                    throw std::invalid_argument(path + ": rule has more than " + std::to_string(kMaxNodes) + " nodes");
+                }
                 if (++currentDepth > kMaxDepth)
                 {
                     --currentDepth;
@@ -326,6 +333,11 @@ namespace st {
 
     ParsedRule parseRule(const std::string &text)
     {
+        if (text.size() > kMaxRuleBytes)
+        {
+            fail("$", "rule is " + std::to_string(text.size()) + " bytes, max " + std::to_string(kMaxRuleBytes));
+        }
+        nodeCount = 0;
         json root;
         try
         {
@@ -342,7 +354,8 @@ namespace st {
 
         requireOnlyKeys(root, {"version", "name", "description", "long", "short"}, "$");
         const json &version = member(root, "version", "$");
-        if (!version.is_number_integer() || version.get<long long>() != kSchemaVersion)
+        // JSON Schema `const: 1` also accepts 1.0
+        if (!version.is_number() || version.get<double>() != kSchemaVersion)
         {
             fail("version", "expected " + std::to_string(kSchemaVersion));
         }

@@ -1,5 +1,6 @@
 #include "rules/conditions/trend/trend_node.hpp"
 
+#include <cmath>
 #include <stdexcept>
 
 // regarde si on a monte ou baisse par rapport a la bougie "i" et "i - countedCandeles_"
@@ -13,6 +14,11 @@ bool st::TrendNode::eval(const std::vector<Candle> &candles, int i) const {
         case st::TrendDir::Falling: { return current < past; }
     }
     throw std::logic_error("TrendNode: sens de variation inconnu");
+}
+
+// both compared values are numbers
+bool st::TrendNode::defined(const std::vector<Candle> &candles, int i) const {
+    return isNumberAt(*this->source_, candles, i) && isNumberAt(*this->source_, candles, i - this->countedCandles_);
 }
 
 // chauffe = celle de la source + countedCandles_ (ils sont en serie, d'ou la somme)

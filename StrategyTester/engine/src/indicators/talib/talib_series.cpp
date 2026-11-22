@@ -1,5 +1,6 @@
 #include "indicators/talib/talib_series.hpp"
 
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -71,7 +72,15 @@ namespace st {
         input.reserve(candlesSize - sourceLookback);
         for (int i = sourceLookback; i < candlesSize; i++)
         {
-            input.push_back(source.eval(candles, i));
+            const double value = source.eval(candles, i);
+            // a NaN after the warm-up (e.g. div by zero in the source) would poison
+            // EMA/RSI until the last bar, silently: refuse it (decision 22/11/2026)
+            if (std::isnan(value))
+            {
+                throw std::invalid_argument("indicator source is NaN at bar " + std::to_string(i)
+                                            + " (after its warm-up): e.g. a division by zero in the source");
+            }
+            input.push_back(value);
         }
 
         const int inputSize = static_cast<int>(input.size());
