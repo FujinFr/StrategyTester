@@ -1,0 +1,358 @@
+#include "rules/parser/rule_parser.hpp"
+
+#include "indicators/atr/atr_node.hpp"
+#include "indicators/ema/ema_node.hpp"
+#include "indicators/rsi/rsi_node.hpp"
+#include "indicators/sma/sma_node.hpp"
+#include "rules/conditions/between/between_node.hpp"
+#include "rules/conditions/compare/compare_node.hpp"
+#include "rules/conditions/cross/cross_node.hpp"
+#include "rules/conditions/trend/trend_node.hpp"
+#include "rules/logic/and_or/and_or_node.hpp"
+#include "rules/logic/not/not_node.hpp"
+#include "rules/values/arith/arith_node.hpp"
+#include "rules/values/const/const_node.hpp"
+#include "rules/values/field/field_node.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+#include <initializer_list>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+namespace st {
+
+    namespace {
+
+        using json = nlohmann::json;
+
+        constexpr int kSchemaVersion = 1;
+        constexpr int kMaxPeriod = 5000; // schema $defs/period
+        constexpr std::size_t kMinOperands = 2;
+        constexpr std::size_t kMaxOperands = 16;
+        constexpr int kMaxDepth = 64; // nesting cap: deeper JSON would overflow the stack in the recursion
+
+        // Keys each node type may carry besides "type" (schema: additionalProperties false).
+        // A typo like "sources" or "inclusif" would otherwise silently fall back to a default.
+        const std::unordered_map<std::string, std::vector<std::string>> kAllowedKeys = {
+            {"const", {"value"}}, {"field", {"name"}},
+            {"add", {"left", "right"}}, {"sub", {"left", "right"}}, {"mul", {"left", "right"}}, {"div", {"left", "right"}},
+            {"sma", {"source", "period"}}, {"ema", {"source", "period"}}, {"rsi", {"source", "period"}},
+            {"atr", {"period"}},
+            {"gt", {"left", "right"}}, {"gte", {"left", "right"}}, {"lt", {"left", "right"}},
+            {"lte", {"left", "right"}}, {"eq", {"left", "right"}}, {"neq", {"left", "right"}},
+            {"crosses_above", {"left", "right"}}, {"crosses_below", {"left", "right"}},
+            {"between", {"value", "low", "high", "inclusive"}},
+            {"rising", {"source", "lookback"}}, {"falling", {"source", "lookback"}},
+            {"and", {"operands"}}, {"or", {"operands"}}, {"not", {"operand"}}};
+
+        thread_local int currentDepth = 0;
+
+        // RAII: one level deeper for the lifetime of a parseValue/parseBool frame
+        struct DepthGuard
+        {
+            explicit DepthGuard(const std::string &path)
+            {
+                if (++currentDepth > kMaxDepth)
+                {
+                    --currentDepth;
+                    throw std::invalid_argument(path + ": rule nested deeper than " + std::to_string(kMaxDepth) + " levels");
+                }
+            }
+            ~DepthGuard() { --currentDepth; }
+            DepthGuard(const DepthGuard &) = delete;
+            DepthGuard &operator=(const DepthGuard &) = delete;
+        };
+
+        // Indicators the schema lists but the engine does not compute yet.
+        const char *const kNotImplemented[] = {
+            "wma", "dema", "tema", "trima", "kama", "linearreg", "stddev", "max", "min", "sum",
+            "roc", "rocp", "mom", "cmo", "trix", "natr", "trange", "adx", "adxr", "cci", "willr", "dx",
+            "macd", "bbands", "stoch", "stochrsi", "aroon", "obv", "ad", "adosc", "mfi",
+            "avgprice", "medprice", "typprice", "wclprice", "sar", "ultosc"};
+
+        [[noreturn]] void fail(const std::string &path, const std::string &why)
+        {
+            throw std::invalid_argument(path + ": " + why);
+        }
+
+        const json &member(const json &node, const char *key, const std::string &path)
+        {
+            const auto it = node.find(key);
+            if (it == node.end())
+            {
+                fail(path, std::string("missing \"") + key + "\"");
+            }
+            return *it;
+        }
+
+        std::string typeOf(const json &node, const std::string &path)
+        {
+            if (!node.is_object())
+            {
+                fail(path, "expected a node object {\"type\": ...}");
+            }
+            const json &type = member(node, "type", path);
+            if (!type.is_string())
+            {
+                fail(path + ".type", "expected a string");
+            }
+            return type.get<std::string>();
+        }
+
+        void requireOnlyKeys(const json &node, const std::vector<std::string> &allowed, const std::string &path)
+        {
+            for (const auto &[key, value] : node.items())
+            {
+                if (key != "type" && std::find(allowed.begin(), allowed.end(), key) == allowed.end())
+                {
+                    fail(path + "." + key, "unknown key");
+                }
+            }
+        }
+
+        // the node's type, after checking it carries no key its type does not define
+        std::string checkedTypeOf(const json &node, const std::string &path)
+        {
+            std::string type = typeOf(node, path);
+            if (const auto it = kAllowedKeys.find(type); it != kAllowedKeys.end())
+            {
+                requireOnlyKeys(node, it->second, path);
+            }
+            return type;
+        }
+
+        // integer in [1, 5000]; a float like 14.5 is refused, not truncated
+        int periodOf(const json &node, const char *key, const std::string &path)
+        {
+            const json &value = member(node, key, path);
+            const std::string at = path + "." + key;
+            if (!value.is_number_integer())
+            {
+                fail(at, "expected an integer");
+            }
+            if (value.is_number_unsigned() && value.get<unsigned long long>() > static_cast<unsigned long long>(kMaxPeriod))
+            {
+                fail(at, "must be in [1, " + std::to_string(kMaxPeriod) + "], got " + std::to_string(value.get<unsigned long long>()));
+            }
+            const long long period = value.get<long long>();
+            if (period < 1 || period > kMaxPeriod)
+            {
+                fail(at, "must be in [1, " + std::to_string(kMaxPeriod) + "], got " + std::to_string(period));
+            }
+            return static_cast<int>(period);
+        }
+
+        [[noreturn]] void unknownType(const std::string &type, const std::string &path)
+        {
+            for (const char *name : kNotImplemented)
+            {
+                if (type == name)
+                {
+                    fail(path, "type '" + type + "' not implemented yet");
+                }
+            }
+            fail(path + ".type", "unknown '" + type + "'");
+        }
+
+        std::unique_ptr<ValueNode> parseValue(const json &node, const std::string &path);
+        std::unique_ptr<BoolNode> parseBool(const json &node, const std::string &path);
+
+        // "source" is optional and defaults to close (schema/README.md, rule 4)
+        std::unique_ptr<ValueNode> sourceOf(const json &node, const std::string &path)
+        {
+            const auto it = node.find("source");
+            if (it == node.end())
+            {
+                return std::make_unique<FieldNode>(Field::Close);
+            }
+            return parseValue(*it, path + ".source");
+        }
+
+        Field fieldOf(const json &node, const std::string &path)
+        {
+            static const std::unordered_map<std::string, Field> fields = {
+                {"open", Field::Open}, {"high", Field::High}, {"low", Field::Low},
+                {"close", Field::Close}, {"volume", Field::Volume}};
+            const json &name = member(node, "name", path);
+            const auto it = name.is_string() ? fields.find(name.get<std::string>()) : fields.end();
+            if (it == fields.end())
+            {
+                fail(path + ".name", "expected open|high|low|close|volume");
+            }
+            return it->second;
+        }
+
+        // TA-Lib's own limits (RSI period >= 2...) are checked by the node ctors:
+        // re-throw them with the JSON path so the message points at the node
+        template <typename Build>
+        std::unique_ptr<ValueNode> withPath(const std::string &path, Build build)
+        {
+            try
+            {
+                return build();
+            }
+            catch (const std::invalid_argument &e)
+            {
+                fail(path, e.what());
+            }
+        }
+
+        // single-series indicator: optional source (default close) + period
+        template <typename Node>
+        std::unique_ptr<ValueNode> periodNode(const json &node, const std::string &path)
+        {
+            std::unique_ptr<ValueNode> source = sourceOf(node, path);
+            const int period = periodOf(node, "period", path);
+            return withPath(path, [&] { return std::make_unique<Node>(std::move(source), period); });
+        }
+
+        std::unique_ptr<ValueNode> parseValue(const json &node, const std::string &path)
+        {
+            static const std::unordered_map<std::string, Op> arith = {
+                {"add", Op::Add}, {"sub", Op::Sub}, {"mul", Op::Mul}, {"div", Op::Div}};
+
+            const DepthGuard guard(path);
+            const std::string type = checkedTypeOf(node, path);
+            if (type == "const")
+            {
+                const json &value = member(node, "value", path);
+                if (!value.is_number() || !std::isfinite(value.get<double>()))
+                {
+                    fail(path + ".value", "expected a finite number");
+                }
+                return std::make_unique<ConstNode>(value.get<double>());
+            }
+            if (type == "field")
+            {
+                return std::make_unique<FieldNode>(fieldOf(node, path));
+            }
+            if (const auto op = arith.find(type); op != arith.end())
+            {
+                return std::make_unique<ArithNode>(parseValue(member(node, "left", path), path + ".left"),
+                                                   parseValue(member(node, "right", path), path + ".right"),
+                                                   op->second);
+            }
+            if (type == "sma")
+            {
+                return periodNode<SmaNode>(node, path);
+            }
+            if (type == "ema")
+            {
+                return periodNode<EmaNode>(node, path);
+            }
+            if (type == "rsi")
+            {
+                return periodNode<RsiNode>(node, path);
+            }
+            if (type == "atr")
+            {
+                const int period = periodOf(node, "period", path);
+                return withPath(path, [&] { return std::make_unique<AtrNode>(period); });
+            }
+            unknownType(type, path);
+        }
+
+        std::unique_ptr<BoolNode> parseBool(const json &node, const std::string &path)
+        {
+            static const std::unordered_map<std::string, CompareOp> compare = {
+                {"gt", CompareOp::Gt}, {"gte", CompareOp::Gte}, {"lt", CompareOp::Lt},
+                {"lte", CompareOp::Lte}, {"eq", CompareOp::Eq}, {"neq", CompareOp::Neq}};
+
+            const DepthGuard guard(path);
+            const std::string type = checkedTypeOf(node, path);
+            if (const auto op = compare.find(type); op != compare.end())
+            {
+                return std::make_unique<CompareNode>(parseValue(member(node, "left", path), path + ".left"),
+                                                     parseValue(member(node, "right", path), path + ".right"),
+                                                     op->second);
+            }
+            if (type == "crosses_above" || type == "crosses_below")
+            {
+                return std::make_unique<CrossNode>(parseValue(member(node, "left", path), path + ".left"),
+                                                   parseValue(member(node, "right", path), path + ".right"),
+                                                   type == "crosses_above" ? CrossDir::Above : CrossDir::Below);
+            }
+            if (type == "between")
+            {
+                bool inclusive = true;
+                if (const auto it = node.find("inclusive"); it != node.end())
+                {
+                    if (!it->is_boolean())
+                    {
+                        fail(path + ".inclusive", "expected a boolean");
+                    }
+                    inclusive = it->get<bool>();
+                }
+                return std::make_unique<BetweenNode>(parseValue(member(node, "value", path), path + ".value"),
+                                                     parseValue(member(node, "low", path), path + ".low"),
+                                                     parseValue(member(node, "high", path), path + ".high"),
+                                                     inclusive);
+            }
+            if (type == "rising" || type == "falling")
+            {
+                const int lookback = node.find("lookback") != node.end() ? periodOf(node, "lookback", path) : 1;
+                return std::make_unique<TrendNode>(parseValue(member(node, "source", path), path + ".source"),
+                                                   type == "rising" ? TrendDir::Rising : TrendDir::Falling,
+                                                   lookback);
+            }
+            if (type == "and" || type == "or")
+            {
+                const json &operands = member(node, "operands", path);
+                if (!operands.is_array() || operands.size() < kMinOperands || operands.size() > kMaxOperands)
+                {
+                    fail(path + ".operands", "expected an array of 2 to 16 conditions");
+                }
+                std::vector<std::unique_ptr<BoolNode>> children;
+                children.reserve(operands.size());
+                for (std::size_t k = 0; k < operands.size(); k++)
+                {
+                    children.push_back(parseBool(operands[k], path + ".operands[" + std::to_string(k) + "]"));
+                }
+                return std::make_unique<AndOrNode>(std::move(children), type == "and" ? LogicOp::And : LogicOp::Or);
+            }
+            if (type == "not")
+            {
+                return std::make_unique<NotNode>(parseBool(member(node, "operand", path), path + ".operand"));
+            }
+            fail(path + ".type", "'" + type + "' is not a condition (expected gt, crosses_above, and, ...)");
+        }
+
+    } // namespace
+
+    ParsedRule parseRule(const std::string &text)
+    {
+        json root;
+        try
+        {
+            root = json::parse(text);
+        }
+        catch (const json::parse_error &e)
+        {
+            fail("$", std::string("invalid JSON (") + e.what() + ")");
+        }
+        if (!root.is_object())
+        {
+            fail("$", "expected an object");
+        }
+
+        requireOnlyKeys(root, {"version", "name", "description", "long", "short"}, "$");
+        const json &version = member(root, "version", "$");
+        if (!version.is_number_integer() || version.get<long long>() != kSchemaVersion)
+        {
+            fail("version", "expected " + std::to_string(kSchemaVersion));
+        }
+
+        ParsedRule rule;
+        rule.longRule = parseBool(member(root, "long", "$"), "long");
+        if (const auto it = root.find("short"); it != root.end())
+        {
+            rule.shortRule = parseBool(*it, "short");
+        }
+        return rule;
+    }
+}

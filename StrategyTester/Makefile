@@ -59,6 +59,11 @@ test-indicators:
 	cmake --build $(TESTS_BUILD) --target test_indicators
 	./$(TESTS_BUILD)/test_indicators
 
+test-parser:
+	cmake -S engine/tests -B $(TESTS_BUILD) $(VCPKG_FLAGS)
+	cmake --build $(TESTS_BUILD) --target test_parser
+	./$(TESTS_BUILD)/test_parser
+
 run-backend: build-engine
 	cd backend && ENGINE_LIB_PATH=$(ENGINE_LIB) npm run dev
 
@@ -72,4 +77,4 @@ clean:
 	rm -rf $(ENGINE_BUILD) $(TESTS_BUILD)
 	rm -rf backend/dist
 
-.PHONY: build-engine run-engine test-engine test-rules test-guards test-equivalence test-indicators run-backend test-backend run-frontend clean
+.PHONY: build-engine run-engine test-engine test-rules test-guards test-equivalence test-indicators test-parser run-backend test-backend run-frontend clean

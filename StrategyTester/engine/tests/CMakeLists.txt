@@ -7,6 +7,7 @@ set(ENGINE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 # TA-Lib from vcpkg, same manifest as the engine (engine/vcpkg.json).
 find_package(ta-lib CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 
 # tests for the engine itself (not the API)
 add_executable(test_sma_crossover
@@ -98,3 +99,29 @@ add_executable(test_indicators EXCLUDE_FROM_ALL
 
 target_include_directories(test_indicators PRIVATE ${ENGINE_SRC}/src)
 target_link_libraries(test_indicators PRIVATE ta-lib::ta-lib)
+
+# Voie B step 5: JSON rule -> AST (parser), checked against the schema examples
+# and against the Voie A oracle.
+add_executable(test_parser EXCLUDE_FROM_ALL
+  test_parser.cpp
+  ${ENGINE_SRC}/src/core/backtest.cpp
+  ${ENGINE_SRC}/src/core/metrics.cpp
+  ${ENGINE_SRC}/src/strategies/sma_crossover/sma_crossover.cpp
+  ${ENGINE_SRC}/src/rules/values/const/const_node.cpp
+  ${ENGINE_SRC}/src/rules/values/field/field_node.cpp
+  ${ENGINE_SRC}/src/rules/values/arith/arith_node.cpp
+  ${ENGINE_SRC}/src/rules/conditions/compare/compare_node.cpp
+  ${ENGINE_SRC}/src/rules/conditions/cross/cross_node.cpp
+  ${ENGINE_SRC}/src/rules/conditions/between/between_node.cpp
+  ${ENGINE_SRC}/src/rules/conditions/trend/trend_node.cpp
+  ${ENGINE_SRC}/src/rules/logic/and_or/and_or_node.cpp
+  ${ENGINE_SRC}/src/rules/logic/not/not_node.cpp
+  ${ENGINE_SRC}/src/rules/rule_strategy.cpp
+  ${ENGINE_SRC}/src/rules/parser/rule_parser.cpp
+  ${ENGINE_SRC}/src/indicators/talib/talib_series.cpp
+  ${ENGINE_SRC}/src/indicators/talib/talib_period_node.cpp
+  ${ENGINE_SRC}/src/indicators/talib/talib_hlc_node.cpp)
+
+target_include_directories(test_parser PRIVATE ${ENGINE_SRC}/src)
+target_compile_definitions(test_parser PRIVATE SCHEMA_EXAMPLES_DIR="${ENGINE_SRC}/../schema/examples")
+target_link_libraries(test_parser PRIVATE ta-lib::ta-lib nlohmann_json::nlohmann_json)

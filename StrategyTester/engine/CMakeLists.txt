@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # TA-Lib comes from vcpkg (engine/vcpkg.json), static, linked into the shared lib.
 find_package(ta-lib CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(strategytester SHARED
   src/bridge/api.cpp src/core/backtest.cpp src/core/metrics.cpp
@@ -22,11 +23,12 @@ add_library(strategytester SHARED
   src/indicators/talib/talib_series.cpp
   src/indicators/talib/talib_period_node.cpp
   src/indicators/talib/talib_hlc_node.cpp
+  src/rules/parser/rule_parser.cpp
   src/rules/rule_strategy.cpp)
 
 target_include_directories(strategytester PUBLIC include src)
 target_compile_options(strategytester PRIVATE -O3)
-target_link_libraries(strategytester PRIVATE ta-lib::ta-lib)
+target_link_libraries(strategytester PRIVATE ta-lib::ta-lib nlohmann_json::nlohmann_json)
 
 add_executable(engine_cli src/main.cpp)
 target_link_libraries(engine_cli strategytester)

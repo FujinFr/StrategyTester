@@ -63,6 +63,12 @@
 - logic/not/not_node.cpp ✅
   - `NotNode::eval/prepare` — negation
   - every node ctor with children throws `std::invalid_argument` on a null child; `AndOrNode` also on < 2 operands ✅
+- parser/rule_parser.cpp ✅ (nlohmann-json)
+  - `parseRule(json)` — rule JSON (schema v1) → `ParsedRule{longRule, shortRule}` (short null if absent); throws `invalid_argument` "<json path>: <why>"
+    - `parseBool(node, path)` — gt…neq, crosses_above/below, between (inclusive default true), rising/falling (lookback default 1), and/or (2–16), not
+    - `parseValue(node, path)` — const, field, add/sub/mul/div, sma/ema/rsi (source default close), atr; schema types not built yet → "not implemented yet"
+    - `periodOf` (integer in [1, 5000]) · `sourceOf` · `fieldOf` · `typeOf` · `member` · `withPath` (re-throws node ctor errors with the path)
+    - `checkedTypeOf` + `requireOnlyKeys` — unknown key → error (schema additionalProperties false) · `DepthGuard` — nesting > 64 → error · `periodNode<Node>` — sma/ema/rsi builder
 - rule_strategy.cpp ✅
   - `RuleStrategy(long, short, candles)` — prepares both rules once, lookback = max; throws on null long rule or lookback ≥ candles.size()
   - `RuleStrategy::next(candles, i)` — warm-up → Flat · long&short → Flat · long → Long · short → Short; throws `logic_error` on other candles
