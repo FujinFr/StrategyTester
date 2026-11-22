@@ -6,12 +6,17 @@
 > ✅ written · ⬜ planned (stub or not created yet) · `→ path` = defined in another file.
 
 ## include/engine_api.h — the C ABI, called by backend/ through koffi
-- `run_backtest(candles, n, strategy_id, params, …)` — one full backtest from flat buffers; returns a code 0–4 ✅ → src/api.cpp
+- `run_backtest(candles, n, strategy_id, params, …)` — Voie A: one full backtest from flat buffers; returns a code 0–4 ✅ → src/bridge/api.cpp
+- `run_backtest_rule(candles, n, rule_json, …, out_error, error_cap)` — contract v2 (Voie B): same buffers, strategy = rule JSON; code 0–5, message in out_error ✅ → src/bridge/api.cpp
 
 ## src/bridge/api.cpp — the only file the backend talks to (through include/engine_api.h)
-- `run_backtest(...)` — validates inputs, builds the strategy, runs, writes the flat outputs ✅
-  - `std::make_unique<st::SmaCrossover>(fast, slow)` — strategy chosen by `switch (strategy_id)` ✅ → strategies/
-  - `st::Backtest::run(candles, strat, capital, fee)` — the bar-by-bar loop ✅ → backtest.cpp
+- `run_backtest(...)` — builder = `switch (strategy_id)` → `SmaCrossover(fast, slow)` ✅
+- `run_backtest_rule(...)` — builder = `parseRule(json)` → `RuleStrategy(long, short, candles)`; parser errors → ST_ERR_INVALID_RULE ✅
+  - `runGuarded(candles, n, capital, fee, outputs, build, error)` — shared: validates, builds, runs, writes; every exception → code + message ✅
+    - `toCandles(flat, n)` — 6×n doubles → Candle vector; throws if not sorted by time ✅
+    - `st::Backtest::run(candles, strat, capital, fee)` — the bar-by-bar loop ✅ → backtest.cpp
+    - `writeResult(res, outputs, error)` — equity, trades (cut to max_trades), 8 metrics; non-finite metric → code 3 ✅
+  - `writeError(buf, cap, message)` — NUL-terminated, truncated copy into out_error ✅
 
 ## src/core/backtest.cpp
 - `Backtest::run(candles, strat, initialCapital, feeBps)` — replays the signals, opens/closes Long/Short, fees on entry AND exit ✅

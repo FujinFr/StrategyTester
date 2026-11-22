@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdio>
 #include <ctime>
+#include <string>
 #include <vector>
 
 namespace {
@@ -486,6 +487,109 @@ void testCAbi() {
     ok(true, "aucune exception n'a franchi la frontiere extern \"C\"");
 }
 
+// --------------------- 11. Contrat v2 : run_backtest_rule (la regle en JSON)
+//
+//   meme buffers que run_backtest, mais la strategie est une regle JSON ;
+//   tout code != 0 laisse un message (chemin JSON) dans out_error.
+
+struct RuleRun {
+    int rc;
+    std::vector<double> equity;
+    std::vector<double> trades;
+    int nTrades;
+    double metrics[8];
+    std::string error;
+};
+
+std::vector<double> sinePlat(int n) {
+    std::vector<double> plat(6 * static_cast<std::size_t>(n));
+    for (int k = 0; k < n; ++k) {
+        const double c = 15000.0 * (1.0 + 0.0006 * k + 0.05 * std::sin(k / 12.0));
+        const std::size_t b = 6 * static_cast<std::size_t>(k);
+        plat[b] = 1577836800.0 + k * 86400.0;
+        plat[b + 1] = c; plat[b + 2] = c; plat[b + 3] = c; plat[b + 4] = c;
+        plat[b + 5] = 1000.0;
+    }
+    return plat;
+}
+
+RuleRun runRule(const std::vector<double>& plat, int n, const char* json, int errorCap = 256) {
+    RuleRun r{};
+    r.equity.assign(static_cast<std::size_t>(n > 0 ? n : 1), 0.0);
+    r.trades.assign(6 * 1000, 0.0);
+    std::vector<char> err(static_cast<std::size_t>(errorCap > 0 ? errorCap : 1), 'X');
+    r.rc = run_backtest_rule(plat.data(), n, json, r.equity.data(), r.trades.data(), 1000, &r.nTrades,
+                             r.metrics, 10000.0, 10.0, err.data(), errorCap);
+    r.error = errorCap > 0 ? std::string(err.data()) : std::string();
+    return r;
+}
+
+void testRuleAbi() {
+    std::printf("\n== 11. Contrat v2 : run_backtest_rule ==\n");
+    const int n = 400;
+    const std::vector<double> plat = sinePlat(n);
+
+    // la regle SMA 10/30 en JSON == SmaCrossover(10,30) par run_backtest, buffer par buffer
+    const char* sma = R"({"version":1,
+      "long": {"type":"gt","left":{"type":"sma","period":10},"right":{"type":"sma","period":30}},
+      "short":{"type":"lt","left":{"type":"sma","period":10},"right":{"type":"sma","period":30}}})";
+    const RuleRun b = runRule(plat, n, sma);
+    ok(b.rc == ST_OK, "regle SMA 10/30 -> ST_OK");
+    ok(b.error.empty(), "succes -> out_error vide");
+
+    double params[2] = {10.0, 30.0};
+    std::vector<double> eqA(n), trA(6 * 1000);
+    int ntA = 0;
+    double mA[8] = {0};
+    const int rcA = run_backtest(plat.data(), n, 0, params, 2, eqA.data(), trA.data(), 1000, &ntA, mA, 10000.0, 10.0);
+    bool sameMetrics = rcA == ST_OK;
+    for (int k = 0; k < 8; ++k) sameMetrics = sameMetrics && std::fabs(mA[k] - b.metrics[k]) <= 1e-9 * std::fmax(1.0, std::fabs(mA[k]));
+    ok(sameMetrics, "memes 8 metriques que run_backtest (Voie A)");
+    ok(ntA == b.nTrades, "meme nombre de trades");
+    near(b.equity[n - 1], eqA[n - 1], 1e-9 * eqA[n - 1], "meme capital final");
+    std::printf("         Voie A %.6f %% / %d trades   regle %.6f %% / %d trades\n", mA[0], ntA, b.metrics[0], b.nTrades);
+
+    // erreurs : le bon code ET un message utilisable par la boucle de reparation
+    const RuleRun bad = runRule(plat, n, R"({"version":1,"long":{"type":"gt","left":{"type":"sma","period":0},"right":{"type":"const","value":1}}})");
+    ok(bad.rc == ST_ERR_INVALID_RULE, "periode 0 -> ST_ERR_INVALID_RULE");
+    ok(bad.error.find("long.left.period") == 0, "message commence par le chemin JSON");
+    std::printf("         out_error = \"%s\"\n", bad.error.c_str());
+
+    ok(runRule(plat, n, "{oops").rc == ST_ERR_INVALID_RULE, "JSON invalide -> ST_ERR_INVALID_RULE");
+    ok(runRule(plat, n, R"({"version":1,"long":{"type":"gt","left":{"type":"macd"},"right":{"type":"const","value":1}}})").rc
+           == ST_ERR_INVALID_RULE, "indicateur pas encore code -> ST_ERR_INVALID_RULE");
+    ok(runRule(plat, n, nullptr).rc == ST_ERR_INVALID_RULE, "rule_json NULL -> ST_ERR_INVALID_RULE, pas de crash");
+
+    // la regle est valide mais demande plus de bougies qu'il n'y en a : mauvais INPUT (1), avec message
+    const RuleRun tooLong = runRule(plat, 20, sma);
+    ok(tooLong.rc == ST_ERR_USER_VALUE_INCORRECT && !tooLong.error.empty(), "lookback 29 sur 20 bougies -> code 1 + message");
+    ok(runRule(plat, 0, sma).rc == ST_ERR_USER_VALUE_INCORRECT, "n = 0 -> code 1");
+
+    // buffer d'erreur trop petit : tronque, toujours termine par \0
+    const RuleRun small = runRule(plat, n, "{oops", 8);
+    ok(small.rc == ST_ERR_INVALID_RULE && small.error.size() == 7, "error_cap 8 -> 7 caracteres + \\0");
+    // out_error NULL : autorise
+    std::vector<double> eq(n), tr(6000);
+    int nt = 0;
+    double m[8];
+    ok(run_backtest_rule(plat.data(), n, "{oops", eq.data(), tr.data(), 1000, &nt, m, 10000.0, 10.0, nullptr, 0)
+           == ST_ERR_INVALID_RULE, "out_error NULL -> code sans crash");
+
+    // message tronque sans couper un caractere UTF-8 : "é" = 2 octets (0xC3 0xA9)
+    const RuleRun utf = runRule(plat, n, R"({"version":1,"long":{"type":"é"}})", 14); // 13 bytes would end between 0xC3 and 0xA9
+    std::printf("         tronque (cap 14) = \"%s\"\n", utf.error.c_str());
+    bool validUtf8 = true;
+    for (std::size_t k = 0; k < utf.error.size(); ++k) {
+        const unsigned char c = static_cast<unsigned char>(utf.error[k]);
+        if (c == 0xC3) validUtf8 = validUtf8 && k + 1 < utf.error.size();
+    }
+    ok(utf.rc == ST_ERR_INVALID_RULE && validUtf8, "troncature jamais au milieu d'un caractere UTF-8");
+
+    // pointeurs de sortie nuls : code 1, pas de segfault
+    ok(run_backtest_rule(plat.data(), n, sma, nullptr, tr.data(), 1000, &nt, m, 10000.0, 10.0, nullptr, 0)
+           == ST_ERR_USER_VALUE_INCORRECT, "out_equity NULL -> code 1, pas de crash");
+}
+
 } // namespace
 
 int main() {
@@ -499,6 +603,7 @@ int main() {
     testShortSide();
     testCagr();
     testCAbi();
+    testRuleAbi();
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;
