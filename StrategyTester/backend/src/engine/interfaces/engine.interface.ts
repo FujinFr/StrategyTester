@@ -7,7 +7,11 @@ export const EngineCode = {
   UNKNOWN_STRAT: 2,
   PARAM_NOT_VALID: 3,
   INTERNAL_ERROR: 4,
+  INVALID_RULE: 5,
 } as const;
+
+/** Size of the out_error buffer of run_backtest_rule (UTF-8, NUL included). */
+export const ERROR_CAP = 1024;
 
 /** Layout sizes of the C ABI. */
 export const CANDLE_STRIDE = 6;
@@ -58,11 +62,15 @@ export interface IBacktestResult {
 }
 
 /** What the engine needs to run one backtest, besides the candles. */
-export interface IEngineRunParams {
-  strategyId: number;
-  params: number[];
+interface IEngineBaseParams {
   initialCapital: number;
   feeBps: number;
+}
+
+/** What the engine needs to run one Voie A backtest, besides the candles. */
+export interface IEngineRunParams extends IEngineBaseParams {
+  strategyId: number;
+  params: number[];
 }
 
 /** Signature of run_backtest once bound by koffi (12 params, order is sacred). */
@@ -72,4 +80,19 @@ export type RunBacktestFn = (
   outEquity: Float64Array, outTrades: Float64Array, maxTrades: number,
   outNTrades: Int32Array, outMetrics: Float64Array,
   initialCapital: number, fee: number,
+) => number;
+
+/** What run_backtest_rule needs besides the candles (contract v2, Voie B). */
+export interface IEngineRuleParams extends IEngineBaseParams {
+  /** Rule JSON conforming to schema/strategy-rule.schema.json, passed through untouched. */
+  ruleJson: string;
+}
+
+/** Signature of run_backtest_rule once bound by koffi (12 params, order is sacred). */
+export type RunBacktestRuleFn = (
+  candles: Float64Array, n: number, ruleJson: string,
+  outEquity: Float64Array, outTrades: Float64Array, maxTrades: number,
+  outNTrades: Int32Array, outMetrics: Float64Array,
+  initialCapital: number, fee: number,
+  outError: Uint8Array, errorCap: number,
 ) => number;

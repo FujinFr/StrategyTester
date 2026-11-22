@@ -1,4 +1,4 @@
-// ≈ EngineException + its 4 subclasses: the code travels with the error,
+// ≈ EngineException + its 5 subclasses: the code travels with the error,
 // the subclass says which family it is.
 import { EngineCode } from '../interfaces/engine.interface';
 
@@ -11,11 +11,13 @@ export abstract class EngineError extends Error {
     this.code = code;
   }
 
-  /** Translates a non-zero native return code into a typed error. */
-  static forCode(code: number): EngineError {
+  /** Translates a non-zero native return code into a typed error; `engineMessage` is out_error (v2). */
+  static forCode(code: number, engineMessage = ''): EngineError {
     switch (code) {
+      case EngineCode.INVALID_RULE:
+        return new InvalidRuleError(engineMessage || 'regle JSON invalide');
       case EngineCode.USER_VALUE_INCORRECT:
-        return new InvalidUserValueError(
+        return new InvalidUserValueError(engineMessage ||
           'valeur fournie au moteur invalide (bougies, capital, periodes ou nombre de parametres)');
       case EngineCode.UNKNOWN_STRAT:
         return new UnknownStrategyError('strategy_id inconnu du moteur');
@@ -65,5 +67,13 @@ export class EngineComputationError extends EngineError {
 export class EngineInternalError extends EngineError {
   constructor(message: string, options?: ErrorOptions) {
     super(EngineCode.INTERNAL_ERROR, message, options);
+  }
+}
+
+/** rc = 5 (contract v2): the rule JSON is malformed or unsupported — HTTP 400.
+ *  The message is the engine's out_error, with its JSON path (what the repair loop sends to the AI). */
+export class InvalidRuleError extends EngineError {
+  constructor(message: string) {
+    super(EngineCode.INVALID_RULE, message);
   }
 }

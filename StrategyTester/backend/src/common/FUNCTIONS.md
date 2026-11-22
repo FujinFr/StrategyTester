@@ -7,7 +7,7 @@
 
 ## filters/api-exception.filter.ts
 - `ApiExceptionFilter.catch(exception, host)` — turns any error into RFC 9457 problem details + engineCode ✅
-  - `classify(exception)` — status/detail/engineCode: engine 1 → 400, 2-4 → 500, layout/validation → 400 (-1), no data → 503 ✅
+  - `classify(exception)` — status/detail/engineCode: engine 1, 5 → 400 (`isCallerFault`), 2-4 → 500, layout/validation → 400 (-1), no data → 503 ✅
     - `httpDetail(exception)` — joins ValidationPipe messages into one string ✅
 
 ## validators/is-greater-than.validator.ts

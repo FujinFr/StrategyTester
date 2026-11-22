@@ -42,3 +42,11 @@ function toSide(code: number): ESide {
   if (code === SIDE_SHORT) return ESide.SHORT;
   return ESide.FLAT;
 }
+
+const UTF8 = new TextDecoder();
+
+/** UTF-8 bytes up to the first NUL (out_error; the engine never cuts inside a multibyte character). */
+export function decodeCString(bytes: Uint8Array): string {
+  const end = bytes.indexOf(0);
+  return UTF8.decode(end === -1 ? bytes : bytes.subarray(0, end));
+}

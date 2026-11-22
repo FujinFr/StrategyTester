@@ -1,5 +1,5 @@
 // ≈ ApiExceptionHandler.java: every error leaves as RFC 9457 problem details with `engineCode`.
-//   engine code 1                 → 400
+//   engine codes 1, 5             → 400
 //   engine codes 2, 3, 4, unknown → 500
 //   validation / bad argument     → 400, engineCode -1
 //   no market data source         → 503, engineCode -1
@@ -37,7 +37,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
 
 function classify(exception: unknown): { status: number; detail: string; engineCode: number } {
   if (exception instanceof EngineError) {
-    const status = exception.code === EngineCode.USER_VALUE_INCORRECT ? HttpStatus.BAD_REQUEST : HttpStatus.INTERNAL_SERVER_ERROR;
+    const status = isCallerFault(exception.code) ? HttpStatus.BAD_REQUEST : HttpStatus.INTERNAL_SERVER_ERROR;
     return { status, detail: exception.message, engineCode: exception.code };
   }
   if (exception instanceof MarketDataUnavailableError) {
@@ -50,6 +50,11 @@ function classify(exception: unknown): { status: number; detail: string; engineC
     return { status: exception.getStatus(), detail: httpDetail(exception), engineCode: NOT_FROM_ENGINE };
   }
   return { status: HttpStatus.INTERNAL_SERVER_ERROR, detail: 'Internal error', engineCode: NOT_FROM_ENGINE };
+}
+
+/** Codes the caller can fix (bad input value, invalid rule) → 400; the rest is ours → 500. */
+function isCallerFault(code: number): boolean {
+  return code === EngineCode.USER_VALUE_INCORRECT || code === EngineCode.INVALID_RULE;
 }
 
 /** ValidationPipe puts the list of failed constraints in `message`. */

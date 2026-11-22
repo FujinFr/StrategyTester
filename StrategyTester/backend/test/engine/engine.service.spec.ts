@@ -1,7 +1,7 @@
 // Port of EngineBridgeTest.java + EngineErrorCodesTest.java — same candles, same numbers.
 // Needs the built lib (`make build-engine`).
 import { EngineService } from '../../src/engine/engine.service';
-import { InvalidCandleLayoutError, InvalidUserValueError, UnknownStrategyError } from '../../src/engine/errors/engine.errors';
+import { InvalidCandleLayoutError, InvalidRuleError, InvalidUserValueError, UnknownStrategyError } from '../../src/engine/errors/engine.errors';
 import { EngineCode, ESide } from '../../src/engine/interfaces/engine.interface';
 import { NativeEngineProvider } from '../../src/engine/providers/native-engine.provider';
 import { libPath } from '../utils/lib-path';
@@ -98,5 +98,33 @@ describe('EngineService — typed errors (EngineErrorCodesTest.java)', () => {
 
   it('length not a multiple of 6 → refused before the native call', () => {
     expect(() => engine.run(new Float64Array([1, 2, 3]), sma([10, 30]))).toThrow(InvalidCandleLayoutError);
+  });
+});
+
+describe('EngineService.runRule — contract v2 (run_backtest_rule)', () => {
+  const smaRule = (fast: number, slow: number) => JSON.stringify({
+    version: 1,
+    long: { type: 'crosses_above', left: { type: 'sma', period: fast }, right: { type: 'sma', period: slow } },
+    short: { type: 'crosses_below', left: { type: 'sma', period: fast }, right: { type: 'sma', period: slow } },
+  });
+  const rule = (ruleJson: string) => ({ ruleJson, initialCapital: 10000, feeBps: 10 });
+
+  it('SMA 10/30 rule: finite metrics, one equity point per candle', () => {
+    const r = engine.runRule(syntheticCandles(400), rule(smaRule(10, 30)));
+    expect(r.equity).toHaveLength(400);
+    expect(Number.isFinite(r.metrics.totalReturnPct)).toBe(true);
+    expect(r.metrics.numTrades).toBeGreaterThan(0);
+  });
+
+  it('malformed JSON → InvalidRuleError (rc 5) with the engine message', () => {
+    const run = () => engine.runRule(syntheticCandles(100), rule('{not json'));
+    expect(run).toThrow(InvalidRuleError);
+    expect(codeOf(run)).toBe(EngineCode.INVALID_RULE);
+  });
+
+  it('bad period → message carries the JSON path', () => {
+    const run = () => engine.runRule(syntheticCandles(100), rule(smaRule(0, 30)));
+    expect(run).toThrow(InvalidRuleError);
+    expect(run).toThrow(/long\.left\.period/);
   });
 });
