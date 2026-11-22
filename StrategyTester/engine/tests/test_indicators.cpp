@@ -5,7 +5,6 @@
 // Build: make test-indicators
 
 #include "core/common_types/types.hpp"
-#include "indicators/sma/sma.hpp"
 #include "indicators/atr/atr_node.hpp"
 #include "indicators/ema/ema_node.hpp"
 #include "indicators/rsi/rsi_node.hpp"
@@ -20,6 +19,13 @@
 #include <vector>
 
 namespace {
+
+// Naive oracle: plain mean of the `period` values ending at i (fresh sum, no rolling).
+double naiveSma(const std::vector<double> &v, int i, int period) {
+    double total = 0.0;
+    for (int k = i - period + 1; k <= i; ++k) total += v[k];
+    return total / period;
+}
 
 int checksRun = 0;
 int checksFailed = 0;
@@ -77,7 +83,7 @@ void testEmaHandValues() {
 }
 
 void testSmaVsOracle() {
-    std::printf("\n[1b] SmaNode (TA_SMA) vs st::sma oracle (outBegIdx trap)\n");
+    std::printf("\n[1b] SmaNode (TA_SMA) vs naive oracle (outBegIdx trap)\n");
     std::vector<double> closes;
     for (int k = 0; k < 120; ++k) closes.push_back(50.0 + 10.0 * std::sin(k / 5.0) + 0.1 * k);
     const std::vector<st::Candle> candles = candlesFromCloses(closes);
@@ -85,8 +91,8 @@ void testSmaVsOracle() {
     ok(node.prepare(candles) == 13, "lookback of SMA(close,14) is 13");
     ok(std::isnan(node.eval(candles, 12)), "bar 12 is NaN");
     bool match = true;
-    for (int i = 13; i < 120; ++i) match = match && std::fabs(node.eval(candles, i) - st::sma(closes, i, 14)) <= 1e-12 * closes[i];
-    ok(match, "every bar equals st::sma: no index shift");
+    for (int i = 13; i < 120; ++i) match = match && std::fabs(node.eval(candles, i) - naiveSma(closes, i, 14)) <= 1e-12 * closes[i];
+    ok(match, "every bar equals the naive SMA: no index shift");
 }
 
 void testEmaNode() {

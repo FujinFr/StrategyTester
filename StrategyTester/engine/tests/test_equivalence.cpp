@@ -12,12 +12,11 @@
 // Note: SmaCrossover is a STATE strategy (fast above slow), not a cross EVENT,
 // so the mirror tree uses CompareNode, not CrossNode.
 //
-// Oracle chain: st::sma → SmaNode · SmaCrossover → AST.
+// Oracle chain: naiveSma → SmaNode · SmaCrossover → AST.
 // Build: make test-equivalence
 
 #include "core/backtest.hpp"
 #include "core/common_types/types.hpp"
-#include "indicators/sma/sma.hpp"
 #include "rules/conditions/compare/compare_node.hpp"
 #include "indicators/sma/sma_node.hpp"
 #include "rules/rule_strategy.hpp"
@@ -31,6 +30,13 @@
 #include <vector>
 
 namespace {
+
+// Naive oracle: plain mean of the `period` values ending at i (fresh sum, no rolling).
+double naiveSma(const std::vector<double> &v, int i, int period) {
+    double total = 0.0;
+    for (int k = i - period + 1; k <= i; ++k) total += v[k];
+    return total / period;
+}
 
 int checksRun = 0;
 int checksFailed = 0;
@@ -80,7 +86,7 @@ st::RuleStrategy crossoverAsTree(int fast, int slow, const std::vector<st::Candl
 }
 
 void testSmaNodeMatchesOracle(const std::vector<st::Candle> &candles) {
-    std::printf("\n[1] SmaNode vs st::sma\n");
+    std::printf("\n[1] SmaNode vs naive SMA\n");
     std::vector<double> closes;
     for (const st::Candle &c : candles) closes.push_back(c.closePrice);
 
@@ -90,9 +96,9 @@ void testSmaNodeMatchesOracle(const std::vector<st::Candle> &candles) {
 
     bool allMatch = true;
     for (int i = 9; i < static_cast<int>(candles.size()); ++i) {
-        if (std::fabs(node.eval(candles, i) - st::sma(closes, i, 10)) > 1e-12 * closes[i]) allMatch = false;
+        if (std::fabs(node.eval(candles, i) - naiveSma(closes, i, 10)) > 1e-12 * closes[i]) allMatch = false;
     }
-    ok(allMatch, "every value matches st::sma at 1e-12 (relative)");
+    ok(allMatch, "every value matches the naive SMA at 1e-12 (relative)");
 
     st::SmaNode nested(smaOfClose(10), 5);
     ok(nested.prepare(candles) == 9 + 4, "SMA(SMA(close,10),5) lookback is a SUM: 13");

@@ -1,6 +1,6 @@
 #include "./sma_crossover.hpp" // def du .h
-#include "indicators/sma/sma.hpp" // pour la fonction sma()
 
+#include <numeric>
 #include <vector>
 
 /*
@@ -12,32 +12,26 @@ OPTI:
    des valeurs sur la periode donnee
 */
 
-std::vector<double> getAllClosePricesOfCandles(const std::vector<st::Candle>& candles, int i) {
+namespace {
 
-    std::vector<double> allClosePricesOfTheCandles;
-    int len = 0;
-    for (const st::Candle & candle : candles) {
-        // si on est en dehors de ce qui nous interesse
-        if (len++ >= i + 1)
-            break;
-
-        allClosePricesOfTheCandles.push_back(candle.closePrice);
+    // sum of the closes of the `period` candles ending at i (seed of the rolling sums)
+    double sumOfCloses(const std::vector<st::Candle>& candles, int i, int period) {
+        return std::accumulate(candles.begin() + i - period + 1, candles.begin() + i + 1, 0.0,
+                               [](double acc, const st::Candle& c) { return acc + c.closePrice; });
     }
-
-    return allClosePricesOfTheCandles;
 }
 
 st::Signal st::SmaCrossover::next(const std::vector<st::Candle>& candles, int i) const {
 
-    // maj le fastSum pour ne pas calculer st::sma() a chaque fois
+    // maj le fastSum : somme initiale une fois, puis glissante
     if (i == fast - 1)
-        fastSum = st::sma(getAllClosePricesOfCandles(candles, i), i, fast) * fast;
+        fastSum = sumOfCloses(candles, i, fast);
     else if (i >= fast)
         fastSum += candles[i].closePrice - candles[i - fast].closePrice;
 
     // pareil avec le slowSum
     if (i == slow - 1)
-        slowSum = st::sma(getAllClosePricesOfCandles(candles, i), i, slow) * slow;
+        slowSum = sumOfCloses(candles, i, slow);
     else if (i >= slow)
         slowSum += candles[i].closePrice - candles[i - slow].closePrice;
 

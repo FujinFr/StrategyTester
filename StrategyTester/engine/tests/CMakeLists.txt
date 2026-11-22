@@ -11,7 +11,6 @@ find_package(ta-lib CONFIG REQUIRED)
 # tests for the engine itself (not the API)
 add_executable(test_sma_crossover
   test_sma_crossover.cpp
-  ${ENGINE_SRC}/src/indicators/sma/sma.cpp
   ${ENGINE_SRC}/src/strategies/sma_crossover/sma_crossover.cpp)
 target_include_directories(test_sma_crossover PRIVATE ${ENGINE_SRC}/src)
 
@@ -20,7 +19,6 @@ add_executable(test_run
   test_run.cpp
   ${ENGINE_SRC}/src/core/backtest.cpp
   ${ENGINE_SRC}/src/core/metrics.cpp
-  ${ENGINE_SRC}/src/indicators/sma/sma.cpp
   ${ENGINE_SRC}/src/strategies/sma_crossover/sma_crossover.cpp)
 target_include_directories(test_run PRIVATE ${ENGINE_SRC}/src)
 
@@ -30,7 +28,6 @@ add_executable(test_api
   ${ENGINE_SRC}/src/bridge/api.cpp
   ${ENGINE_SRC}/src/core/backtest.cpp
   ${ENGINE_SRC}/src/core/metrics.cpp
-  ${ENGINE_SRC}/src/indicators/sma/sma.cpp
   ${ENGINE_SRC}/src/strategies/sma_crossover/sma_crossover.cpp)
 target_include_directories(test_api PRIVATE ${ENGINE_SRC}/src ${ENGINE_SRC}/include)
 
@@ -39,7 +36,6 @@ add_executable(test_asserts
   ${ENGINE_SRC}/src/bridge/api.cpp
   ${ENGINE_SRC}/src/core/backtest.cpp
   ${ENGINE_SRC}/src/core/metrics.cpp
-  ${ENGINE_SRC}/src/indicators/sma/sma.cpp
   ${ENGINE_SRC}/src/strategies/sma_crossover/sma_crossover.cpp)
 
 target_include_directories(test_asserts PRIVATE ${ENGINE_SRC}/src ${ENGINE_SRC}/include)
@@ -81,7 +77,6 @@ add_executable(test_equivalence EXCLUDE_FROM_ALL
   test_equivalence.cpp
   ${ENGINE_SRC}/src/core/backtest.cpp
   ${ENGINE_SRC}/src/core/metrics.cpp
-  ${ENGINE_SRC}/src/indicators/sma/sma.cpp
   ${ENGINE_SRC}/src/strategies/sma_crossover/sma_crossover.cpp
   ${ENGINE_SRC}/src/rules/values/field/field_node.cpp
   ${ENGINE_SRC}/src/indicators/talib/talib_series.cpp
@@ -99,8 +94,7 @@ add_executable(test_indicators EXCLUDE_FROM_ALL
   ${ENGINE_SRC}/src/rules/values/field/field_node.cpp
   ${ENGINE_SRC}/src/indicators/talib/talib_series.cpp
   ${ENGINE_SRC}/src/indicators/talib/talib_period_node.cpp
-  ${ENGINE_SRC}/src/indicators/talib/talib_hlc_node.cpp
-  ${ENGINE_SRC}/src/indicators/sma/sma.cpp)
+  ${ENGINE_SRC}/src/indicators/talib/talib_hlc_node.cpp)
 
 target_include_directories(test_indicators PRIVATE ${ENGINE_SRC}/src)
 target_link_libraries(test_indicators PRIVATE ta-lib::ta-lib)

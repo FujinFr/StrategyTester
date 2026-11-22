@@ -21,9 +21,7 @@
 ## src/core/metrics.cpp
 - `makeMetrics(metrics, equity, candles, trades)` — total return, CAGR (365.25 d), max DD, win rate, profit factor, Sharpe (365 periods/yr) ✅
 
-## src/indicators/ — one folder per indicator: Voie B ValueNodes via TA-Lib (+ sma.cpp, kept for Voie A and as the oracle of TA_SMA)
-- sma/sma.cpp ✅
-  - `sma(series, i, period)` — simple moving average ending at i (generic: works on any series) ✅
+## src/indicators/ — one folder per indicator: Voie B ValueNodes computed by TA-Lib
 - talib/talib_series.cpp ✅
   - `prepareTalibPeriodNode(source, candles, period, TA_fn, TA_fn_Lookback, cache)` — prepares the source, runs a single-series TA-Lib function on its defined bars, re-places output at outBegIdx; lookback = source + TA_xxx_Lookback(period)
   - `validateTalibPeriod(name, period, minPeriod)` — throws if period ∉ [minPeriod, kTalibMaxPeriod = 100000]; shared by both bases
@@ -41,8 +39,7 @@
 ## src/strategies/
 - `Strategy::next(candles, i)` — pure virtual: the only contract the backtest sees ✅ (strategy.hpp)
 - `SmaCrossover::next(candles, i)` — Long/Short/Flat on the fast/slow SMA cross, Flat during warm-up ✅ (sma_crossover/sma_crossover.cpp)
-  - `getAllClosePricesOfCandles(candles, i)` — copies the closes up to i (O(n) per bar, known debt) ✅
-  - `sma(...)` ✅ → indicators/sma/sma.cpp
+  - `sumOfCloses(candles, i, period)` — seed of the rolling sums, read in place (no copy) ✅
 
 ## src/rules/ — Voie B AST nodes
 - `ValueNode::eval(candles, i)` / `BoolNode::eval(candles, i)` — node value at bar i, const ✅ (node.hpp)

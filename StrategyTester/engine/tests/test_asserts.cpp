@@ -8,7 +8,6 @@
 #include "engine_api.h"
 
 #include "core/backtest.hpp"
-#include "indicators/sma/sma.hpp"
 #include "strategies/sma_crossover/sma_crossover.hpp"
 #include "strategies/strategy.hpp"
 #include "core/common_types/types.hpp"
@@ -105,27 +104,6 @@ std::vector<st::Candle> pricedCandles(const std::vector<double>& prices) {
             t0 + static_cast<std::time_t>(k) * 86400, p, p, p, p, 1000.0});
     }
     return candles;
-}
-
-// ---------------------------------------------------------------- 1. la SMA
-void testSma() {
-    std::printf("\n== 1. st::sma — valeurs exactes ==\n");
-
-    const std::vector<double> c = {10.0, 20.0, 30.0, 40.0, 50.0};
-
-    near(st::sma(c, 4, 5), 30.0, 1e-12, "moyenne des 5 valeurs");
-    near(st::sma(c, 2, 3), 20.0, 1e-12, "fenetre glissante [10,20,30] a i=2");
-    near(st::sma(c, 4, 2), 45.0, 1e-12, "fenetre glissante [40,50] a i=4");
-    near(st::sma(c, 0, 1), 10.0, 1e-12, "periode 1 = la valeur elle-meme");
-
-    ok(st::sma(c, 1, 3) == -1.0, "sentinelle -1 tant que i+1 < periode");
-    ok(st::sma(c, 0, 5) == -1.0, "sentinelle -1 des la premiere barre");
-
-    // La SMA doit suivre l'echelle des prix : 1/1024 est exact en binaire.
-    const double scale = 1.0 / 1024.0;
-    std::vector<double> small;
-    for (double v : c) small.push_back(v * scale);
-    near(st::sma(small, 4, 5), 30.0 * scale, 1e-15, "sma suit l'echelle des prix");
 }
 
 // ------------------------------------------------- 2. chauffe (anti-tricherie)
@@ -512,8 +490,6 @@ void testCAbi() {
 
 int main() {
     std::printf("=== Assertions du moteur ===\n");
-
-    testSma();
     testWarmup();
     testNoLookAhead();
     testFeesChargedTwice();

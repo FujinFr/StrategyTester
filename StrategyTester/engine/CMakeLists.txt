@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(ta-lib CONFIG REQUIRED)
 
 add_library(strategytester SHARED
-  src/bridge/api.cpp src/core/backtest.cpp src/core/metrics.cpp src/indicators/sma/sma.cpp
+  src/bridge/api.cpp src/core/backtest.cpp src/core/metrics.cpp
   src/strategies/sma_crossover/sma_crossover.cpp
   # Voie B — interpreteur d'AST
   src/rules/values/const/const_node.cpp
