@@ -42,9 +42,6 @@ namespace st {
         }
 
         // only the source's defined bars go to TA-Lib: its warm-up NaNs would poison the seed
-        // Deliberate: a NaN AFTER the warm-up (e.g. a division by zero upstream) is passed
-        // through; recursive indicators (EMA, RSI) then stay NaN → comparisons false → Flat.
-        // To decide with the parser (S5): throw, or restart after the gap.
         std::vector<double> input;
         input.reserve(candlesSize - sourceLookback);
         for (int i = sourceLookback; i < candlesSize; i++)
