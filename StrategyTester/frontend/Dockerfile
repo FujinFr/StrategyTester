@@ -1,9 +1,5 @@
-# liste toutes les étapes pour créer l'environnement isole du code
-# ici c'est pour le frontend et definit comment le preparer et le build
-
-
 # prepare env
-FROM node:22-alpine AS builder
+FROM node:22.23.5-alpine3.24 AS builder
 # Set the working directory inside the container
 WORKDIR /app
 # installe les dependances (en haut car pas besoin de le refaire a chaque fois)
@@ -16,8 +12,7 @@ RUN npm run build
 
 
 # run l'env
-
-FROM nginx:alpine AS runner
+FROM nginx:1.31.10-alpine3.24 AS runner
 # prends notre nginx.conf (redirige vers index.html (react) quand on va dans le backend (ici on est ds le front))
 # la met en config pas principale ==> c'est un bloc server dans un bloc http de l'image
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf

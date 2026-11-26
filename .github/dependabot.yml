@@ -99,3 +99,32 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
+
+  # ---------- Images de base Docker (FROM des Dockerfiles) ----------
+  # Versions écrites en dur dans les FROM (pas d'ARG : Dependabot ne les suit pas).
+  - package-ecosystem: "docker"
+    directories:
+      - "/StrategyTester/frontend"
+      - "/StrategyTester/backend"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    ignore:
+      # Majeure Node (22 → 24) : montée décidée à la main (fin de support Node 22 : avril 2027).
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      images-de-base:
+        patterns: ["*"]
+
+  # ---------- Moteur C++ (vcpkg : builtin-baseline de engine/vcpkg.json) ----------
+  # ⚠️ Le commit vcpkg est aussi épinglé dans backend/Dockerfile (git checkout) :
+  # à aligner à la main sur la baseline quand cette PR arrive.
+  - package-ecosystem: "vcpkg"
+    directory: "/StrategyTester/engine"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7

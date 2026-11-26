@@ -1,5 +1,5 @@
 #1 la lib C++
-FROM node:22-bookworm-slim AS native
+FROM node:22.23.5-bookworm-slim AS native
 # installs the c++ toolchain and build tools
 RUN apt-get update && apt-get install -y --no-install-recommends \
     cmake g++ make git curl zip unzip tar pkg-config ca-certificates \
@@ -22,7 +22,7 @@ RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
     && cmake --build build --target strategytester
 
 #2 le TypeScript -> JavaScript
-FROM node:22-bookworm-slim AS build
+FROM node:22.23.5-bookworm-slim AS build
 WORKDIR /src/backend
 COPY backend/package.json backend/package-lock.json ./
 # lock rejoue a l'identique, scripts d'installation desactives (koffi livre son binaire
@@ -32,13 +32,13 @@ COPY backend/ .
 RUN npm run build
 
 #3 les dependances de production seulement
-FROM node:22-bookworm-slim AS deps
+FROM node:22.23.5-bookworm-slim AS deps
 WORKDIR /src/backend
 COPY backend/package.json backend/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 
 #4 l'image finale
-FROM node:22-bookworm-slim
+FROM node:22.23.5-bookworm-slim
 ENV NODE_ENV=production \
     PORT=8080 \
     ENGINE_LIB_PATH=/app/libstrategytester.so
