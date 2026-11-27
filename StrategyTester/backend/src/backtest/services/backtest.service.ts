@@ -1,9 +1,9 @@
 // The computation: candles of the window (market-data) → engine → result.
 import { Injectable } from '@nestjs/common';
-import { EngineService } from '../engine/engine.service';
-import type { IBacktestResult } from '../engine/interfaces/engine.interface';
-import { MarketDataService } from '../market-data/market-data.service';
-import type { IBacktestRequest, IRuleBacktestRequest } from './interfaces/backtest.interface';
+import { EngineService } from '../../engine/services/engine.service';
+import type { IBacktestResult } from '../../engine/interfaces/engine.interface';
+import { MarketDataService } from '../../market-data/services/market-data.service';
+import type { IBacktestRequest, IRuleBacktestRequest } from '../interfaces/backtest.interface';
 
 @Injectable()
 export class BacktestService {

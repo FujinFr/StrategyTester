@@ -1,6 +1,6 @@
 // Port of EngineBridgeTest.java + EngineErrorCodesTest.java — same candles, same numbers.
 // Needs the built lib (`make build-engine`).
-import { EngineService } from '../../src/engine/engine.service';
+import { EngineService } from '../../src/engine/services/engine.service';
 import { InvalidCandleLayoutError, InvalidRuleError, InvalidUserValueError, UnknownStrategyError } from '../../src/engine/errors/engine.errors';
 import { EngineCode, ESide } from '../../src/engine/interfaces/engine.interface';
 import { NativeEngineProvider } from '../../src/engine/providers/native-engine.provider';

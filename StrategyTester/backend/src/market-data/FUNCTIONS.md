@@ -5,11 +5,11 @@
 > Format: caller first, the functions it calls indented below, one short line each.
 > ✅ written · ⬜ planned (stub or not created yet) · `→ path` = defined in another file.
 
-## market-data.controller.ts
+## controllers/market-data.controller.ts
 - `GET /api/market-data/candles` · `MarketDataController.findCandles(query)` — candles of [begin, end] ✅
   - `MarketDataService.findCandles(window)` ✅
 
-## market-data.service.ts
+## services/market-data.service.ts
 - `MarketDataService.findCandles(window)` — domain candles of the window ✅
   - `MarketDataRepository.findCandles(window)` ✅ → repositories/
 - `MarketDataService.findFlatCandles(window)` — same, in the flat C ABI layout (used by backtest/) ✅

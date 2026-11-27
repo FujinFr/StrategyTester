@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { EngineService } from './engine.service';
+import { EngineService } from './services/engine.service';
 import { NativeEngineProvider } from './providers/native-engine.provider';
 
 /**

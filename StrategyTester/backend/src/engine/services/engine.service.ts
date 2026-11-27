@@ -8,13 +8,13 @@
 //
 // Known debt kept as-is (same behaviour as Java): max_trades = n/2 truncates silently.
 import { Injectable } from '@nestjs/common';
-import { EngineError, EngineInternalError, InvalidCandleLayoutError } from './errors/engine.errors';
+import { EngineError, EngineInternalError, InvalidCandleLayoutError } from '../errors/engine.errors';
 import {
   CANDLE_STRIDE, ERROR_CAP, EngineCode, IBacktestResult, IEngineRuleParams, IEngineRunParams, MAX_CANDLES,
   METRICS_LEN, TRADE_STRIDE,
-} from './interfaces/engine.interface';
-import { NativeEngineProvider } from './providers/native-engine.provider';
-import { decodeCString, readEquity, readMetrics, readTrades } from './utils/engine-output.utils';
+} from '../interfaces/engine.interface';
+import { NativeEngineProvider } from '../providers/native-engine.provider';
+import { decodeCString, readEquity, readMetrics, readTrades } from '../utils/engine-output.utils';
 
 interface IOutputBuffers {
   equity: Float64Array;

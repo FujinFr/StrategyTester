@@ -1,9 +1,9 @@
 // Candles for a window: read from the source, then translated into whatever the caller needs
 // (domain objects for the API, the flat C ABI layout for the engine).
 import { Injectable } from '@nestjs/common';
-import type { ICandle, ICandleWindow } from './interfaces/candle.interface';
-import { MarketDataRepository } from './repositories/market-data.repository';
-import { toFlatCandles } from './utils/candles.utils';
+import type { ICandle, ICandleWindow } from '../interfaces/candle.interface';
+import { MarketDataRepository } from '../repositories/market-data.repository';
+import { toFlatCandles } from '../utils/candles.utils';
 
 @Injectable()
 export class MarketDataService {

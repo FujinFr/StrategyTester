@@ -1,9 +1,9 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiOkResponse, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
-import { CandleDto } from './dto/candle.dto';
-import { QueryCandlesDto } from './dto/query-candles.dto';
-import type { ICandle } from './interfaces/candle.interface';
-import { MarketDataService } from './market-data.service';
+import { CandleDto } from '../dto/candle.dto';
+import { QueryCandlesDto } from '../dto/query-candles.dto';
+import type { ICandle } from '../interfaces/candle.interface';
+import { MarketDataService } from '../services/market-data.service';
 
 @ApiTags('Market data')
 @Controller('market-data')
