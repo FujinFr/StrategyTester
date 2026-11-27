@@ -2,9 +2,14 @@
 // Bounds = first line of defence; the C++ re-checks (it never trusts the caller).
 import { ApiProperty } from '@nestjs/swagger';
 import { IsInt, IsNumber, IsPositive, Max, Min } from 'class-validator';
+import { IsCoin } from '../../common/validators/is-coin.validator';
+import { MAX_UNIX_SECONDS } from '../../market-data/interfaces/candle.interface';
 import { IsGreaterThan } from '../../common/validators/is-greater-than.validator';
 
 export abstract class BacktestMarketDto {
+  @IsCoin()
+  coin: string;
+
   @ApiProperty()
   @IsNumber()
   @IsPositive()
@@ -20,11 +25,13 @@ export abstract class BacktestMarketDto {
   @ApiProperty({ description: 'Unix seconds, UTC' })
   @IsInt()
   @Min(0)
+  @Max(MAX_UNIX_SECONDS)
   beginTime: number;
 
   @ApiProperty({ description: 'Unix seconds, UTC; strictly after beginTime' })
   @IsInt()
   @Min(0)
+  @Max(MAX_UNIX_SECONDS)
   @IsGreaterThan('beginTime')
   endTime: number;
 }

@@ -8,6 +8,7 @@ import type { Env } from './config/env';
  * Domains:
  *   engine/       the C++ engine behind koffi (no HTTP surface of its own)
  *   market-data/  candles: source → domain Candle → flat C ABI layout
+ *   integrations/ one file = one external API call (hyperliquid/POST/info/…)
  *   backtest/     POST /api/backtest — orchestrates market-data + engine
  */
 @Module({})

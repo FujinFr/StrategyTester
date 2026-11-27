@@ -1,4 +1,5 @@
 import { candleSnapshot } from '../../../src/integrations/hyperliquid/POST/info/candle-snapshot';
+import { IntegrationRequestError } from '../../../src/integrations/common/errors/integration.errors';
 import { HyperliquidRequestError } from '../../../src/integrations/hyperliquid/errors/hyperliquid.errors';
 
 const raw = { t: 1700000000000, T: 1700086399999, s: 'BTC', i: '1d', o: '1', h: '2', l: '0.5', c: '1.5', v: '10', n: 3 };
@@ -39,7 +40,7 @@ describe('candleSnapshot (POST /info)', () => {
 
   it('throws HyperliquidRequestError when the 200 body is not JSON', async () => {
     mockFetch({ json: async () => { throw new SyntaxError('bad'); } });
-    await expect(candleSnapshot(URL, req)).rejects.toBeInstanceOf(HyperliquidRequestError);
+    await expect(candleSnapshot(URL, req)).rejects.toBeInstanceOf(IntegrationRequestError);
   });
 
   it('accepts very low prices', async () => {

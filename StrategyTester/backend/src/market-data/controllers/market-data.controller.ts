@@ -11,7 +11,7 @@ export class MarketDataController {
   constructor(private readonly marketDataService: MarketDataService) {}
 
   @ApiOkResponse({ type: [CandleDto] })
-  @ApiServiceUnavailableResponse({ description: 'No market data source configured yet' })
+  @ApiServiceUnavailableResponse({ description: 'Market data provider (Hyperliquid) unavailable' })
   @Get('candles')
   findCandles(@Query() query: QueryCandlesDto): Promise<ICandle[]> {
     return this.marketDataService.findCandles(query);

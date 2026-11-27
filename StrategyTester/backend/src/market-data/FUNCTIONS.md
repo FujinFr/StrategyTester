@@ -17,7 +17,7 @@
   - `toFlatCandles(candles)` ✅ → utils/candles.utils.ts
 
 ## repositories/market-data.repository.ts
-- `MarketDataRepository.findCandles(window)` — closed daily candles of `window.coin`, ascending, de-duplicated; HyperliquidRequestError → MarketDataUnavailableError (503) ✅
+- `MarketDataRepository.findCandles(window)` — closed daily candles of `window.coin`, ascending, de-duplicated; IntegrationRequestError → MarketDataUnavailableError (503) ✅
   - (private) `fetchAllPages(window)` — follows the cursor (page size not assumed), max 50 pages ✅
     - `candleSnapshot(env.HYPERLIQUID_INFO_URL, req)` ✅ → integrations/hyperliquid/POST/info/candle-snapshot.ts
   - (private) `toWindowCandles(raw, window)` — drops open candles + out-of-window, dedupes, sorts ✅

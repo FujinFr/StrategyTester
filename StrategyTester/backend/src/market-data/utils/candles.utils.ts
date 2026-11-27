@@ -1,6 +1,7 @@
 // Pure translation between the domain candle and the flat C ABI layout (owned by the engine).
 import { CANDLE_STRIDE } from '../../engine/interfaces/engine.interface';
 import type { ICandle } from '../interfaces/candle.interface';
+import type { IHyperliquidCandle } from '../../integrations/hyperliquid/interfaces/hyperliquid.interface';
 
 /** [time, open, high, low, close, volume] × n — the layout run_backtest reads. */
 export function toFlatCandles(candles: ICandle[]): Float64Array {
@@ -15,4 +16,16 @@ export function toFlatCandles(candles: ICandle[]): Float64Array {
     flat[o + 5] = c.volume;
   });
   return flat;
+}
+
+/** Hyperliquid candle (ms, decimal strings) → domain candle (seconds, numbers). */
+export function toCandle(c: IHyperliquidCandle): ICandle {
+  return {
+    time: Math.floor(c.t / 1000),
+    open: Number(c.o),
+    high: Number(c.h),
+    low: Number(c.l),
+    close: Number(c.c),
+    volume: Number(c.v),
+  };
 }

@@ -8,6 +8,7 @@
   "scripts": {
     "build": "nest build",
     "dev": "nest start --watch",
+    "docker:run": "docker compose up",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "jest"
@@ -19,6 +20,7 @@
     "@nestjs/swagger": "^11.4.7",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "dotenv": "^18.0.10",
     "koffi": "^3.3.5",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",

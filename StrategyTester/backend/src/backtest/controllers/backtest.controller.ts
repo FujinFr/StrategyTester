@@ -1,4 +1,4 @@
-// ≈ BacktestController.java: POST /api/backtest.
+// POST /api/backtest (Voie A) and POST /api/backtest/rule (Voie B).
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiInternalServerErrorResponse, ApiOkResponse, ApiServiceUnavailableResponse, ApiTags,
@@ -17,22 +17,22 @@ export class BacktestController {
   @ApiOkResponse({ type: BacktestResponseDto })
   @ApiBadRequestResponse({ description: 'Invalid body (engineCode -1) or impossible value (engineCode 1)' })
   @ApiInternalServerErrorResponse({ description: 'Engine error (engineCode 2, 3, 4)' })
-  @ApiServiceUnavailableResponse({ description: 'No market data source configured yet' })
+  @ApiServiceUnavailableResponse({ description: 'Market data provider (Hyperliquid) unavailable' })
   @HttpCode(HttpStatus.OK)
   @Post()
   run(@Body() body: CreateBacktestDto): Promise<IBacktestResult> {
-    const { beginTime, endTime, ...run } = body;
-    return this.backtestService.run({ ...run, window: { begin: beginTime, end: endTime } });
+    const { coin, beginTime, endTime, ...run } = body;
+    return this.backtestService.run({ ...run, window: { coin, begin: beginTime, end: endTime } });
   }
 
   @ApiOkResponse({ type: BacktestResponseDto })
   @ApiBadRequestResponse({ description: 'Invalid body (engineCode -1) or invalid rule, with its JSON path (engineCode 5)' })
   @ApiInternalServerErrorResponse({ description: 'Engine error (engineCode 2, 3, 4)' })
-  @ApiServiceUnavailableResponse({ description: 'No market data source configured yet' })
+  @ApiServiceUnavailableResponse({ description: 'Market data provider (Hyperliquid) unavailable' })
   @HttpCode(HttpStatus.OK)
   @Post('rule')
   runRule(@Body() body: CreateRuleBacktestDto): Promise<IBacktestResult> {
-    const { beginTime, endTime, ...rule } = body;
-    return this.backtestService.runRule({ ...rule, window: { begin: beginTime, end: endTime } });
+    const { coin, beginTime, endTime, ...rule } = body;
+    return this.backtestService.runRule({ ...rule, window: { coin, begin: beginTime, end: endTime } });
   }
 }
