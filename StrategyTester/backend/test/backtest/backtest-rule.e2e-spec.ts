@@ -10,7 +10,7 @@ import type { ICandle } from '../../src/market-data/interfaces/candle.interface'
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
 import { libPath } from '../utils/lib-path';
 
-const env = { PORT: 0, ENGINE_LIB_PATH: libPath(), CORS_ORIGIN: '' };
+const env = { PORT: 0, ENGINE_LIB_PATH: libPath(), CORS_ORIGIN: '', HYPERLIQUID_INFO_URL: 'https://hl.test/info' };
 
 // gt / lt (not crosses_*): SmaCrossover HOLDS Long while fast > slow, it does not fire on the cross bar only.
 // Same tree as the C++ oracle in engine/tests/test_equivalence.cpp.
@@ -20,7 +20,7 @@ const smaRule = (fast: number, slow: number): string => JSON.stringify({
   short: { type: 'lt', left: { type: 'sma', period: fast }, right: { type: 'sma', period: slow } },
 });
 
-const market = { initialCapital: 10000, feeBps: 10, beginTime: 0, endTime: 2e9 };
+const market = { coin: 'BTC', initialCapital: 10000, feeBps: 10, beginTime: 0, endTime: 2e9 };
 const body = { ...market, ruleJson: smaRule(10, 30) };
 
 const fixedCandles: ICandle[] = Array.from({ length: 400 }, (_, k) => {
@@ -159,12 +159,14 @@ describe('POST /api/backtest/rule', () => {
     expect(res.body.engineCode).toBe(-1);
   });
 
-  it('answers 503 while no crypto data source exists', async () => {
+  it('answers 503 when Hyperliquid is unreachable', async () => {
+    jest.spyOn(global, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
     const real = await createApp();
     try {
       const res = await request(real.getHttpServer()).post('/api/backtest/rule').send(body);
       expect(res.status).toBe(503);
     } finally {
+      jest.restoreAllMocks();
       await real.close();
     }
   });

@@ -6,7 +6,7 @@ import { EngineCode, ESide } from '../../src/engine/interfaces/engine.interface'
 import { NativeEngineProvider } from '../../src/engine/providers/native-engine.provider';
 import { libPath } from '../utils/lib-path';
 
-const engine = new EngineService(new NativeEngineProvider({ PORT: 0, ENGINE_LIB_PATH: libPath(), CORS_ORIGIN: '' }));
+const engine = new EngineService(new NativeEngineProvider({ PORT: 0, ENGINE_LIB_PATH: libPath(), CORS_ORIGIN: '', HYPERLIQUID_INFO_URL: 'https://hl.test/info' }));
 const T0 = 1577836800; // 2020-01-01 UTC
 const sma = (params: number[], initialCapital = 10000) => ({ strategyId: 0, params, initialCapital, feeBps: 10 });
 

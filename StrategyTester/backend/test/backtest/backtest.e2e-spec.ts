@@ -9,8 +9,8 @@ import type { ICandle } from '../../src/market-data/interfaces/candle.interface'
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
 import { libPath } from '../utils/lib-path';
 
-const env = { PORT: 0, ENGINE_LIB_PATH: libPath(), CORS_ORIGIN: '' };
-const body = { strategyId: 0, params: [10, 30], initialCapital: 10000, feeBps: 10, beginTime: 0, endTime: 2e9 };
+const env = { PORT: 0, ENGINE_LIB_PATH: libPath(), CORS_ORIGIN: '', HYPERLIQUID_INFO_URL: 'https://hl.test/info' };
+const body = { coin: 'BTC', strategyId: 0, params: [10, 30], initialCapital: 10000, feeBps: 10, beginTime: 0, endTime: 2e9 };
 
 const fixedCandles: ICandle[] = Array.from({ length: 400 }, (_, k) => {
   const p = 100 + k + 5 * Math.sin(k / 10);
@@ -67,10 +67,15 @@ describe('POST /api/backtest', () => {
     expect(res.body.engineCode).toBe(2);
   });
 
-  it('answers 503 while no crypto data source exists', async () => {
+  it('answers 503 when Hyperliquid is unreachable', async () => {
+    jest.spyOn(global, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
     const real = await createApp();
-    const res = await request(real.getHttpServer()).post('/api/backtest').send(body);
-    expect(res.status).toBe(503);
-    await real.close();
+    try {
+      const res = await request(real.getHttpServer()).post('/api/backtest').send(body);
+      expect(res.status).toBe(503);
+    } finally {
+      jest.restoreAllMocks();
+      await real.close();
+    }
   });
 });
