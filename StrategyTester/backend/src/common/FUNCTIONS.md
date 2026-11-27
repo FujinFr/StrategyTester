@@ -14,5 +14,8 @@
 ## validators/is-greater-than.validator.ts
 - `IsGreaterThan(other)` — class-validator property decorator: value > sibling property `other` (endTime > beginTime) ✅
 
+## validators/is-coin.validator.ts
+- `IsCoin()` — property decorator (doc + string + COIN_PATTERN) for a Hyperliquid perp name; shared by market-data and backtest DTOs ✅
+
 ## interfaces/problem-details.interface.ts
 - `IProblemDetails`, `NOT_FROM_ENGINE` (= -1) — types/constants only

@@ -5,7 +5,7 @@
 > Format: caller first, the functions it calls indented below, one short line each.
 > ✅ written · ⬜ planned (stub or not created yet) · `→ path` = defined in another file.
 
-Parts: `config/` · `common/` · `engine/` · `market-data/` · `backtest/` — each has its own FUNCTIONS.md.
+Parts: `config/` · `common/` · `engine/` · `market-data/` · `integrations/` · `backtest/` — each has its own FUNCTIONS.md.
 
 ## main.ts
 - `bootstrap()` — validates env, creates the Nest app, CORS, Swagger on /api/docs, listens ✅
