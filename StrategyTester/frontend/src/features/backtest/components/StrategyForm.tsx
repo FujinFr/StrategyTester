@@ -11,6 +11,7 @@ export default function StrategyForm({ onRun }: Props) {
 
   const [endTime, setEndTime] = useState<string>(new Date().toLocaleDateString("fr-CA", {year:"numeric", month: "2-digit", day:"2-digit"}));
   const [beginTime, setBeginTime] = useState<string>("1970-01-01");
+  const [coin, setCoin] = useState<string>("BTC");
   const [params, setParams] = useState<string>("");
   const [strategyId, setStrategyId] = useState<string>("");
   const [initialCapital, setInitialCapital] = useState<string>("");
@@ -44,6 +45,9 @@ export default function StrategyForm({ onRun }: Props) {
     // renvoie les parametres renseignes dans el formulaire (tous sous forme de string A CHANGEr en fct du type de l'attribut)
     const backtestRequest: BacktestRequest = {} as BacktestRequest;
 
+    // actif Hyperliquid
+    backtestRequest.coin = coin.trim();
+
     // params
     const paramsNumbers = params.trim().match(/\d+\.?\d*/g);
     if (paramsNumbers) backtestRequest.params = paramsNumbers.map((param: string) => Number(param.trim()));
@@ -73,6 +77,12 @@ export default function StrategyForm({ onRun }: Props) {
         <label>
           End Time:
           <input id="endTime" type="date" value={endTime} onChange={handleSetEndTime} />
+        </label>
+
+        {/* l'actif (perp Hyperliquid) */}
+        <label>
+          Coin:
+          <input id="coin" type="text" value={coin} onChange={(e) => setCoin(e.target.value)} />
         </label>
 
         {/* le strategyId */}

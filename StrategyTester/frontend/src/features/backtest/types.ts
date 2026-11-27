@@ -4,6 +4,7 @@ Traduciton des types c++ ==> java ==> en typescript
 
 //int strategyId, double[] params, double initialCapital, double feeBps, long beginTime, long endTime
 export interface BacktestRequest {
+  coin: string,
   strategyId: number,
   params: number[],
   initialCapital: number,
