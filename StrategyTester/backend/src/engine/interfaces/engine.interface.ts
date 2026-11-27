@@ -13,6 +13,9 @@ export const EngineCode = {
 /** Size of the out_error buffer of run_backtest_rule (UTF-8, NUL included). */
 export const ERROR_CAP = 1024;
 
+/** Max size of a rule JSON in UTF-8 bytes — mirror of kMaxRuleBytes (engine/src/rules/parser/rule_parser.cpp). */
+export const MAX_RULE_BYTES = 64 * 1024;
+
 /** Layout sizes of the C ABI. */
 export const CANDLE_STRIDE = 6;
 export const TRADE_STRIDE = 6;

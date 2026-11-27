@@ -7,6 +7,7 @@ import type { IBacktestResult } from '../engine/interfaces/engine.interface';
 import { BacktestService } from './backtest.service';
 import { BacktestResponseDto } from './dto/backtest-response.dto';
 import { CreateBacktestDto } from './dto/create-backtest.dto';
+import { CreateRuleBacktestDto } from './dto/create-rule-backtest.dto';
 
 @ApiTags('Backtest')
 @Controller('backtest')
@@ -22,5 +23,16 @@ export class BacktestController {
   run(@Body() body: CreateBacktestDto): Promise<IBacktestResult> {
     const { beginTime, endTime, ...run } = body;
     return this.backtestService.run({ ...run, window: { begin: beginTime, end: endTime } });
+  }
+
+  @ApiOkResponse({ type: BacktestResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid body (engineCode -1) or invalid rule, with its JSON path (engineCode 5)' })
+  @ApiInternalServerErrorResponse({ description: 'Engine error (engineCode 2, 3, 4)' })
+  @ApiServiceUnavailableResponse({ description: 'No market data source configured yet' })
+  @HttpCode(HttpStatus.OK)
+  @Post('rule')
+  runRule(@Body() body: CreateRuleBacktestDto): Promise<IBacktestResult> {
+    const { beginTime, endTime, ...rule } = body;
+    return this.backtestService.runRule({ ...rule, window: { begin: beginTime, end: endTime } });
   }
 }

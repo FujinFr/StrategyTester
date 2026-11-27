@@ -9,6 +9,7 @@
 - `ApiExceptionFilter.catch(exception, host)` — turns any error into RFC 9457 problem details + engineCode ✅
   - `classify(exception)` — status/detail/engineCode: engine 1, 5 → 400 (`isCallerFault`), 2-4 → 500, layout/validation → 400 (-1), no data → 503 ✅
     - `httpDetail(exception)` — joins ValidationPipe messages into one string ✅
+    - `isBodyParserError(exception)` — Express body-parser http-errors (413 too large, 400 bad JSON) keep their 4xx, engineCode -1 ✅
 
 ## validators/is-greater-than.validator.ts
 - `IsGreaterThan(other)` — class-validator property decorator: value > sibling property `other` (endTime > beginTime) ✅

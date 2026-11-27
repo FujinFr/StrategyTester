@@ -3,6 +3,7 @@
 //   engine codes 2, 3, 4, unknown → 500
 //   validation / bad argument     → 400, engineCode -1
 //   no market data source         → 503, engineCode -1
+//   body-parser (too large, bad JSON) → its 4xx, engineCode -1
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { HttpArgumentsHost } from '@nestjs/common/interfaces';
 import { STATUS_CODES } from 'node:http';
@@ -49,12 +50,26 @@ function classify(exception: unknown): { status: number; detail: string; engineC
   if (exception instanceof HttpException) {
     return { status: exception.getStatus(), detail: httpDetail(exception), engineCode: NOT_FROM_ENGINE };
   }
+  if (isBodyParserError(exception)) {
+    return { status: exception.status, detail: exception.message, engineCode: NOT_FROM_ENGINE };
+  }
   return { status: HttpStatus.INTERNAL_SERVER_ERROR, detail: 'Internal error', engineCode: NOT_FROM_ENGINE };
 }
 
 /** Codes the caller can fix (bad input value, invalid rule) → 400; the rest is ours → 500. */
 function isCallerFault(code: number): boolean {
   return code === EngineCode.USER_VALUE_INCORRECT || code === EngineCode.INVALID_RULE;
+}
+
+/** Express body-parser raises http-errors (413 too large, 400 malformed JSON): exposable 4xx, not ours. */
+function isBodyParserError(exception: unknown): exception is { status: number; message: string } {
+  if (typeof exception !== 'object' || exception === null) {
+    return false;
+  }
+  // `type` ('entity.too.large', 'entity.parse.failed'…) narrows it to body-parser: another error
+  // with `expose` must not get its raw message into the response
+  const { status, expose, type } = exception as { status?: unknown; expose?: unknown; type?: unknown };
+  return expose === true && typeof type === 'string' && typeof status === 'number' && status >= 400 && status < 500;
 }
 
 /** ValidationPipe puts the list of failed constraints in `message`. */
