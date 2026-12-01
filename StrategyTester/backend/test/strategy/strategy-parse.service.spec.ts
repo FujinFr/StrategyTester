@@ -1,7 +1,7 @@
 import { StrategyParseService } from '../../src/strategy/services/strategy-parse.service';
 import { RuleSchemaProvider } from '../../src/strategy/providers/rule-schema.provider';
 import { AiUnavailableError, RuleGenerationError } from '../../src/strategy/errors/strategy.errors';
-import { MAX_PARSE_ATTEMPTS } from '../../src/strategy/strategy.constants';
+import { MAX_PARSE_ATTEMPTS, MAX_PARSE_DURATION_MS } from '../../src/strategy/strategy.constants';
 import { testEnv } from '../utils/test-env';
 
 const valid = { version: 1, long: { type: 'gt', left: { type: 'sma', period: 10 }, right: { type: 'sma', period: 30 } } };
@@ -78,6 +78,41 @@ describe('StrategyParseService.parse', () => {
     jest.spyOn(global, 'fetch').mockRejectedValue(new TypeError('connect ECONNREFUSED 10.0.0.5:11434'));
     const err = await service.parse('x').catch((e: unknown) => e);
     expect((err as Error).message).not.toMatch(/10\.0\.0\.5|11434/);
+  });
+
+  it('stops repairing once the overall deadline is spent (503, no further AI call)', async () => {
+    const now = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    const spy = jest.spyOn(global, 'fetch').mockImplementationOnce(async () => {
+      clock.mockReturnValue(now + MAX_PARSE_DURATION_MS + 1);
+      return reply(JSON.stringify(invalid));
+    });
+    await expect(service.parse('x')).rejects.toBeInstanceOf(AiUnavailableError);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives each AI call only the time left in the overall budget', async () => {
+    const timeout = jest.spyOn(AbortSignal, 'timeout');
+    mockReplies(JSON.stringify(valid));
+    await service.parse('x');
+    expect(timeout.mock.calls[0]?.[0]).toBeLessThanOrEqual(MAX_PARSE_DURATION_MS);
+  });
+
+  it('runs one generation at a time: a concurrent call is refused with 503, then the next one works', async () => {
+    let release!: (r: Response) => void;
+    const spy = jest.spyOn(global, 'fetch').mockImplementationOnce(() => new Promise((r) => { release = r; }));
+    const first = service.parse('x');
+    await expect(service.parse('y')).rejects.toBeInstanceOf(AiUnavailableError);
+    release(reply(JSON.stringify(valid)));
+    await expect(first).resolves.toMatchObject({ attempts: 1 });
+    spy.mockResolvedValueOnce(reply(JSON.stringify(valid)));
+    await expect(service.parse('z')).resolves.toMatchObject({ attempts: 1 });
+  });
+
+  it('releases the lock after a failure', async () => {
+    jest.spyOn(global, 'fetch').mockRejectedValueOnce(new TypeError('down')).mockResolvedValueOnce(reply(JSON.stringify(valid)));
+    await expect(service.parse('x')).rejects.toBeInstanceOf(AiUnavailableError);
+    await expect(service.parse('x')).resolves.toMatchObject({ attempts: 1 });
   });
 
   it('maps an unreachable Ollama to AiUnavailableError, without retrying', async () => {

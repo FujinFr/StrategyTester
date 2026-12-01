@@ -26,7 +26,7 @@
 - `hyperliquid.constants.ts` — HYPERLIQUID_TIMEOUT_MS (the URL lives in the env, never in code)
 
 ## ollama/POST/api/chat.ts
-- `chat(baseUrl, req)` — one non-streaming `POST <OLLAMA_URL>/api/chat` (temperature 0, `format` = JSON Schema), returns the assistant text ✅
+- `chat(baseUrl, req, timeoutMs = OLLAMA_TIMEOUT_MS)` — one non-streaming `POST <OLLAMA_URL>/api/chat` (temperature 0, `format` = JSON Schema), returns the assistant text ✅
   - `postJson(...)` ✅ → common/post-json.ts
   - `readJson(response)` ✅ → common/read-json.ts
 

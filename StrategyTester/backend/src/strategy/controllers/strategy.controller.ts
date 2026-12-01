@@ -16,7 +16,7 @@ export class StrategyController {
   @ApiOkResponse({ type: ParsedRuleResponseDto })
   @ApiBadRequestResponse({ description: 'Missing, blank or too long text (engineCode -1)' })
   @ApiUnprocessableEntityResponse({ description: 'The AI produced no valid rule; detail = last schema error' })
-  @ApiServiceUnavailableResponse({ description: 'Local AI (Ollama) unavailable' })
+  @ApiServiceUnavailableResponse({ description: 'Local AI (Ollama) unavailable, busy with another rule, or over the 90 s budget' })
   @HttpCode(HttpStatus.OK)
   @Post('parse')
   parse(@Body() body: ParseStrategyDto): Promise<IParsedRule> {

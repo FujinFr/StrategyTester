@@ -10,12 +10,13 @@ const ChatResponseSchema = z.object({
   message: z.object({ role: z.string(), content: z.string() }),
 });
 
-export async function chat(baseUrl: string, req: IOllamaChatRequest): Promise<string> {
+/** `timeoutMs` lets the caller give less than the default when its own budget is shorter. */
+export async function chat(baseUrl: string, req: IOllamaChatRequest, timeoutMs = OLLAMA_TIMEOUT_MS): Promise<string> {
   const response: Response = await postJson(
     new URL('/api/chat', baseUrl).toString(),
     {},
     { ...req, stream: false, options: { temperature: 0, num_predict: OLLAMA_MAX_TOKENS } },
-    OLLAMA_TIMEOUT_MS,
+    timeoutMs,
     (m) => new OllamaRequestError(m),
   );
   const parsed = ChatResponseSchema.safeParse(await readJson(response));

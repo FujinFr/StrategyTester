@@ -11,9 +11,10 @@ at POST /api/backtest/rule.
   - `StrategyParseService.parse(text)` ✅ → services/strategy-parse.service.ts
 
 ## services/strategy-parse.service.ts
-- `parse(text)` — repair loop, ≤ MAX_PARSE_ATTEMPTS AI calls → {rule, attempts} | RuleGenerationError (422) ✅
+- `parse(text)` — one at a time (busy → AiUnavailableError 503), overall budget MAX_PARSE_DURATION_MS ✅
+  - `generate(text, deadline)` — repair loop, ≤ MAX_PARSE_ATTEMPTS AI calls → {rule, attempts} | RuleGenerationError (422) ✅
   - `buildSystemPrompt(schema)` ✅ → utils/build-prompt.ts
-  - `ask(messages)` — one AI call; transport failure → AiUnavailableError (503), no retry ✅
+  - `ask(messages, deadline)` — one AI call with the time left (none left → 503); transport failure → 503, no retry ✅
     - `chat(OLLAMA_URL, req)` ✅ → integrations/ollama/POST/api/chat.ts
   - `check(answer)` — ≤ MAX_RULE_BYTES → JSON syntax → schema ✅
     - `RuleSchemaProvider.validate(rule)` ✅ → providers/rule-schema.provider.ts
@@ -35,4 +36,4 @@ at POST /api/backtest/rule.
 - `dto/` — ParseStrategyDto (text 1..2000, not blank), ParsedRuleResponseDto
 - `errors/strategy.errors.ts` — RuleGenerationError (422), AiUnavailableError (503)
 - `interfaces/strategy.interface.ts` — TRuleValidation, IParsedRule
-- `strategy.constants.ts` — MAX_PARSE_ATTEMPTS, MAX_STRATEGY_TEXT_LENGTH, MAX_RULE_ERRORS
+- `strategy.constants.ts` — MAX_PARSE_ATTEMPTS, MAX_PARSE_DURATION_MS, MAX_STRATEGY_TEXT_LENGTH, MAX_RULE_ERRORS

@@ -10,12 +10,15 @@ import { MAX_RULE_BYTES } from '../../engine/interfaces/engine.interface';
 import { AiUnavailableError, RuleGenerationError } from '../errors/strategy.errors';
 import type { IParsedRule, TRuleValidation } from '../interfaces/strategy.interface';
 import { RuleSchemaProvider } from '../providers/rule-schema.provider';
-import { MAX_PARSE_ATTEMPTS } from '../strategy.constants';
+import { OLLAMA_TIMEOUT_MS } from '../../integrations/ollama/ollama.constants';
+import { MAX_PARSE_ATTEMPTS, MAX_PARSE_DURATION_MS } from '../strategy.constants';
 import { buildRepairMessage, buildSystemPrompt } from '../utils/build-prompt';
 
 @Injectable()
 export class StrategyParseService {
   private readonly logger = new Logger(StrategyParseService.name);
+  /** One generation at a time: a local GPU serves one well, several badly. Single process → a flag is enough. */
+  private busy = false;
 
   constructor(
     @Inject(ENV) private readonly env: Env,
@@ -23,13 +26,24 @@ export class StrategyParseService {
   ) {}
 
   async parse(text: string): Promise<IParsedRule> {
+    if (this.busy) throw new AiUnavailableError('Local AI busy, retry in a moment');
+    this.busy = true;
+    try {
+      return await this.generate(text, Date.now() + MAX_PARSE_DURATION_MS);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** The repair loop, bounded by MAX_PARSE_ATTEMPTS and by the overall deadline. */
+  private async generate(text: string, deadline: number): Promise<IParsedRule> {
     const messages: IOllamaMessage[] = [
       { role: 'system', content: buildSystemPrompt(this.ruleSchema.schema) },
       { role: 'user', content: text },
     ];
     let lastError = '';
     for (let attempt = 1; attempt <= MAX_PARSE_ATTEMPTS; attempt++) {
-      const answer: string = await this.ask(messages);
+      const answer: string = await this.ask(messages, deadline);
       const checked = this.check(answer);
       if (checked.valid) return { rule: checked.rule, attempts: attempt };
       lastError = checked.errors;
@@ -38,10 +52,13 @@ export class StrategyParseService {
     throw new RuleGenerationError(`No valid rule after ${MAX_PARSE_ATTEMPTS} attempts:\n${lastError}`);
   }
 
-  /** One AI call; a transport failure is not retried (it would not get better) → 503. */
-  private async ask(messages: IOllamaMessage[]): Promise<string> {
+  /** One AI call within what is left of the budget; a transport failure is not retried → 503. */
+  private async ask(messages: IOllamaMessage[], deadline: number): Promise<string> {
+    const left: number = deadline - Date.now();
+    if (left <= 0) throw new AiUnavailableError('Local AI too slow: no valid rule within the time budget');
     try {
-      return await chat(this.env.OLLAMA_URL, { model: this.env.OLLAMA_MODEL, messages, format: this.ruleSchema.schema });
+      const req = { model: this.env.OLLAMA_MODEL, messages, format: this.ruleSchema.schema };
+      return await chat(this.env.OLLAMA_URL, req, Math.min(left, OLLAMA_TIMEOUT_MS));
     } catch (e) {
       if (e instanceof IntegrationRequestError) {
         // the cause names the internal host/port: logged, never sent to the client
