@@ -10,6 +10,7 @@ TESTS_BUILD  := engine/tests/build
 # .dylib sur macOS, .so sur Linux
 LIB_EXT      := $(if $(filter Darwin,$(shell uname -s)),dylib,so)
 ENGINE_LIB   := $(abspath $(ENGINE_BUILD))/libstrategytester.$(LIB_EXT)
+RULE_SCHEMA  := $(abspath schema/strategy-rule.schema.json)
 
 # vcpkg brings TA-Lib (manifest: engine/vcpkg.json). Override VCPKG_ROOT if vcpkg lives elsewhere.
 # Both CMake projects (engine and engine/tests) share one manifest and one install dir.
@@ -65,7 +66,7 @@ test-parser:
 	./$(TESTS_BUILD)/test_parser
 
 run-backend: build-engine
-	cd backend && ENGINE_LIB_PATH=$(ENGINE_LIB) npm run dev
+	cd backend && ENGINE_LIB_PATH=$(ENGINE_LIB) RULE_SCHEMA_PATH=$(RULE_SCHEMA) npm run dev
 
 test-backend: build-engine
 	cd backend && ENGINE_LIB_PATH=$(ENGINE_LIB) npm test
