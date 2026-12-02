@@ -22,10 +22,14 @@
   - `handleSubmissionOfParams()` — dates → Unix seconds, calls onRun ✅
 - `MetricsPanel({ resultMetrics })` — the 7 metrics ✅
 - `TradeTable({ trades })` — trades list ✅
+- `RulePreview({ rule, attempts })` — readable LONG/SHORT lines + folded raw JSON ✅
+  - `describeRule(rule)` ✅ → utils/describe-rule.ts
 - `EquityChart` ⬜ — empty file (could reuse shared/ui/TimeSeriesChart)
 
 ## api/client.ts
 - `runBacktest(request)` — POST /api/backtest via `postJson` → shared/api/http.ts (relative URL) ✅
 
 ## utils/ (pure, tested next to them: *.test.ts)
+- `describeRule(rule)` / `describeNode(node)` — rule AST → readable text; unknown type → TYPE(params) ✅
+  - `describeIndicator(node)` — TYPE(source, params…).output ✅
 - `errorMessage(error)` — HttpError status + engineCode → user sentence; else "Network error" ✅
