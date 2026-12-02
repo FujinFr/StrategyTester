@@ -6,7 +6,8 @@
 //                                     out_trades (6×maxTrades) + out_n_trades
 //                                     out_metrics (8)
 //
-// Known debt kept as-is (same behaviour as Java): max_trades = n/2 truncates silently.
+// max_trades = n: a position lasts at least one bar, so n candles can never close more than n trades
+// (NUM-07: n/2 used to drop trades silently while the engine answered ST_OK).
 import { Injectable } from '@nestjs/common';
 import { EngineError, EngineInternalError, InvalidCandleLayoutError } from '../errors/engine.errors';
 import {
@@ -78,7 +79,7 @@ function callNative(symbol: string, call: () => number): number {
 }
 
 function allocateOutputs(n: number): IOutputBuffers {
-  const maxTrades = Math.trunc(n / 2);
+  const maxTrades = n;
   return {
     equity: new Float64Array(n),
     trades: new Float64Array(TRADE_STRIDE * maxTrades),
