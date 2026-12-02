@@ -1,4 +1,4 @@
-// ≈ EngineBridge.java: allocate the output buffers, ONE native call (v1 run_backtest or
+// ≈ EngineBridge.java: allocate the output buffers, ONE native call (async, off the event loop) (v1 run_backtest or
 // v2 run_backtest_rule), code ≠ 0 → typed error,
 // then translate the flat buffers (engine-output.utils).
 //
@@ -30,11 +30,11 @@ export class EngineService {
   constructor(private readonly native: NativeEngineProvider) {}
 
   /** Voie A (contract v1): strategy_id + params. */
-  run(candles: Float64Array, run: IEngineRunParams): IBacktestResult {
+  async run(candles: Float64Array, run: IEngineRunParams): Promise<IBacktestResult> {
     const n = candleCount(candles);
     const out = allocateOutputs(n);
     const params = Float64Array.from(run.params);
-    const rc = callNative('run_backtest', () => this.native.runBacktest(candles, n, run.strategyId, params,
+    const rc = await callNative('run_backtest', () => this.native.runBacktest(candles, n, run.strategyId, params,
       params.length, out.equity, out.trades, out.maxTrades, out.nTrades, out.metrics, run.initialCapital, run.feeBps));
     if (rc !== EngineCode.OK) {
       throw EngineError.forCode(rc);
@@ -43,11 +43,11 @@ export class EngineService {
   }
 
   /** Voie B (contract v2): the rule JSON crosses koffi as a string; the C++ parses and evaluates it. */
-  runRule(candles: Float64Array, rule: IEngineRuleParams): IBacktestResult {
+  async runRule(candles: Float64Array, rule: IEngineRuleParams): Promise<IBacktestResult> {
     const n = candleCount(candles);
     const out = allocateOutputs(n);
     const error = new Uint8Array(ERROR_CAP);
-    const rc = callNative('run_backtest_rule', () => this.native.runBacktestRule(candles, n, rule.ruleJson,
+    const rc = await callNative('run_backtest_rule', () => this.native.runBacktestRule(candles, n, rule.ruleJson,
       out.equity, out.trades, out.maxTrades, out.nTrades, out.metrics, rule.initialCapital, rule.feeBps,
       error, ERROR_CAP));
     if (rc !== EngineCode.OK) {
@@ -70,9 +70,9 @@ function candleCount(candles: Float64Array): number {
 }
 
 /** Only the native call is wrapped: the typed errors raised after it must pass through. */
-function callNative(symbol: string, call: () => number): number {
+async function callNative(symbol: string, call: () => Promise<number>): Promise<number> {
   try {
-    return call();
+    return await call();
   } catch (cause) {
     throw new EngineInternalError(`l'appel natif ${symbol} a echoue`, { cause });
   }
