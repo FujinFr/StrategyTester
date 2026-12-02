@@ -14,7 +14,7 @@ Parts: `config/` · `common/` · `engine/` · `market-data/` · `integrations/` 
   - `configureApp(app)` ✅ → app.setup.ts
 
 ## app.module.ts
-- `AppModule.forRoot(env)` — root module: provides ENV globally, imports BacktestModule ✅
+- `AppModule.forRoot(env)` — root module: provides ENV globally, ThrottlerModule (default + heavy) + global ThrottlerGuard, imports BacktestModule ✅
 
 ## app.setup.ts
-- `configureApp(app)` — /api prefix, ValidationPipe, ApiExceptionFilter (shared with e2e tests) ✅
+- `configureApp(app)` — helmet headers, /api prefix, ValidationPipe, ApiExceptionFilter (shared with e2e tests) ✅

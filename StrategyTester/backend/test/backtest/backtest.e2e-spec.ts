@@ -9,7 +9,7 @@ import type { ICandle } from '../../src/market-data/interfaces/candle.interface'
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
 import { libPath } from '../utils/lib-path';
 
-const env = { PORT: 0, ENGINE_LIB_PATH: libPath(), CORS_ORIGIN: '', HYPERLIQUID_INFO_URL: 'https://hl.test/info' };
+const env = { PORT: 0, ENGINE_LIB_PATH: libPath(), CORS_ORIGIN: '', HYPERLIQUID_INFO_URL: 'https://hl.test/info', RATE_LIMIT_PER_MIN: 10_000, BACKTEST_RATE_LIMIT_PER_MIN: 10_000 };
 const body = { coin: 'BTC', strategyId: 0, params: [10, 30], initialCapital: 10000, feeBps: 10, beginTime: 0, endTime: 2e9 };
 
 const fixedCandles: ICandle[] = Array.from({ length: 400 }, (_, k) => {
