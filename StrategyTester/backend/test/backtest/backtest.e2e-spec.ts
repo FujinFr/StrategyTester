@@ -10,6 +10,10 @@ import { MarketDataRepository } from '../../src/market-data/repositories/market-
 import { libPath } from '../utils/lib-path';
 
 const env = { PORT: 0, ENGINE_LIB_PATH: libPath(), CORS_ORIGIN: '', HYPERLIQUID_INFO_URL: 'https://hl.test/info' };
+const ruleBody = {
+  coin: 'BTC', initialCapital: 10000, feeBps: 10, beginTime: 0, endTime: 2e9,
+  ruleJson: JSON.stringify({ version: 1, long: { type: 'gt', left: { type: 'field', name: 'close' }, right: { type: 'const', value: 0 } } }),
+};
 const body = { coin: 'BTC', strategyId: 0, params: [10, 30], initialCapital: 10000, feeBps: 10, beginTime: 0, endTime: 2e9 };
 
 const fixedCandles: ICandle[] = Array.from({ length: 400 }, (_, k) => {
@@ -58,6 +62,26 @@ describe('POST /api/backtest', () => {
       const res = await request(app.getHttpServer()).post('/api/backtest').send({ ...body, ...bad });
       expect(res.status).toBe(400);
       expect(res.body.engineCode).toBe(-1);
+    }
+  });
+
+  it('passes the candle interval to the market data (default 1d), refuses an unknown one', async () => {
+    const findCandles = jest.fn(async () => fixedCandles);
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(env)] })
+      .overrideProvider(MarketDataRepository).useValue({ findCandles }).compile();
+    const spied = moduleRef.createNestApplication({ logger: false });
+    configureApp(spied);
+    await spied.init();
+    try {
+      const server = spied.getHttpServer();
+      expect((await request(server).post('/api/backtest').send(body)).status).toBe(200);
+      expect((await request(server).post('/api/backtest/rule').send({ ...ruleBody, interval: '4h' })).status).toBe(200);
+      expect(findCandles.mock.calls.map((c) => (c as unknown as [{ interval: string }])[0].interval)).toEqual(['1d', '4h']);
+      const bad = await request(server).post('/api/backtest').send({ ...body, interval: '1m' });
+      expect(bad.status).toBe(400);
+      expect(bad.body.engineCode).toBe(-1);
+    } finally {
+      await spied.close();
     }
   });
 

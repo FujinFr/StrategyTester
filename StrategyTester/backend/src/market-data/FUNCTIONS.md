@@ -17,8 +17,8 @@
   - `toFlatCandles(candles)` ✅ → utils/candles.utils.ts
 
 ## repositories/market-data.repository.ts
-- `MarketDataRepository.findCandles(window)` — closed daily candles of `window.coin`, ascending, de-duplicated; IntegrationRequestError → MarketDataUnavailableError (503) ✅
-  - (private) `fetchAllPages(window)` — follows the cursor (page size not assumed), max 50 pages ✅
+- `MarketDataRepository.findCandles(window)` — closed candles of `window.coin` at `window.interval`, ascending, de-duplicated; IntegrationRequestError → MarketDataUnavailableError (503) ✅
+  - (private) `fetchAllPages(window)` — follows the cursor (page size not assumed), stops on the interval length (CANDLE_INTERVAL_MS), max 50 pages ✅
     - `candleSnapshot(env.HYPERLIQUID_INFO_URL, req)` ✅ → integrations/hyperliquid/POST/info/candle-snapshot.ts
   - (private) `toWindowCandles(raw, window)` — drops open candles + out-of-window, dedupes, sorts ✅
     - `toCandle(c)` ✅ → utils/candles.utils.ts
@@ -28,4 +28,4 @@
 - `toCandle(c)` — Hyperliquid candle (ms, strings) → ICandle (s, numbers) ✅
 
 ## errors/ · dto/ · interfaces/
-- `MarketDataUnavailableError` · `QueryCandlesDto`, `CandleDto`, `IsCoin()` (→ common/validators/is-coin.validator.ts) · `ICandle`, `ICandleWindow` — no functions
+- `MarketDataUnavailableError` · `QueryCandlesDto`, `CandleDto`, `IsCoin()` (→ common/validators/is-coin.validator.ts) · `ICandle`, `ICandleWindow` (+ interval), `CANDLE_INTERVALS`, `CANDLE_INTERVAL_MS` — no functions

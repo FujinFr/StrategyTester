@@ -20,4 +20,4 @@
   - `EngineService.runRule(candles, request)` ✅ → engine/services/engine.service.ts
 
 ## dto/ · interfaces/
-- `BacktestMarketDto` (abstract: capital, fees, window — shared) · `CreateBacktestDto`, `CreateRuleBacktestDto` (ruleJson ≤ `MAX_RULE_BYTES`, no NUL), `BacktestResponseDto` (+ Metrics/EquityPoint/Trade DTOs) · `IBacktestRequest`, `IRuleBacktestRequest` — no functions
+- `BacktestMarketDto` (abstract: capital, fees, window + interval (default 1d) — shared) · `CreateBacktestDto`, `CreateRuleBacktestDto` (ruleJson ≤ `MAX_RULE_BYTES`, no NUL), `BacktestResponseDto` (+ Metrics/EquityPoint/Trade DTOs) · `IBacktestRequest`, `IRuleBacktestRequest` — no functions

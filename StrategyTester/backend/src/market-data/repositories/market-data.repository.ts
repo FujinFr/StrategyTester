@@ -1,5 +1,5 @@
-// Where the candles come from: Hyperliquid `candleSnapshot`, daily candles (the engine
-// annualises on 365 — see CLAUDE.md). This is the ONLY file that knows the source.
+// Where the candles come from: Hyperliquid `candleSnapshot`, at the window's interval (the engine
+// deduces periods/year from the candle spacing). This is the ONLY file that knows the source.
 import { Inject, Injectable } from '@nestjs/common';
 import { ENV } from '../../config/config.constants';
 import type { Env } from '../../config/env';
@@ -7,10 +7,9 @@ import { IntegrationRequestError } from '../../integrations/common/errors/integr
 import type { IHyperliquidCandle } from '../../integrations/hyperliquid/interfaces/hyperliquid.interface';
 import { candleSnapshot } from '../../integrations/hyperliquid/POST/info/candle-snapshot';
 import { MarketDataUnavailableError } from '../errors/market-data.errors';
-import type { ICandle, ICandleWindow } from '../interfaces/candle.interface';
+import { CANDLE_INTERVAL_MS, type ICandle, type ICandleWindow } from '../interfaces/candle.interface';
 import { toCandle } from '../utils/candles.utils';
 
-const DAY_MS = 86_400_000;
 /** Safety net: reaching it is an error, never a silently truncated history. */
 const MAX_PAGES = 50;
 
@@ -18,7 +17,7 @@ const MAX_PAGES = 50;
 export class MarketDataRepository {
   constructor(@Inject(ENV) private readonly env: Env) {}
 
-  /** Closed daily candles of the window, sorted by time ascending, bounds included. */
+  /** Closed candles of the window at its interval, sorted by time ascending, bounds included. */
   async findCandles(window: ICandleWindow): Promise<ICandle[]> {
     try {
       const raw: IHyperliquidCandle[] = await this.fetchAllPages(window);
@@ -35,18 +34,19 @@ export class MarketDataRepository {
     const endTime: number = Math.min(window.end * 1000, Date.now());
     // all the candles for the given window on the given token(s)
     const all: IHyperliquidCandle[] = [];
+    const step: number = CANDLE_INTERVAL_MS[window.interval];
     let cursor: number = window.begin * 1000;
     for (let page = 0; ; page++) {
       if (page === MAX_PAGES) {
         throw new IntegrationRequestError(`window too large: ${MAX_PAGES} pages read, still not at the end`);
       }
       const batch: IHyperliquidCandle[] = await candleSnapshot(this.env.HYPERLIQUID_INFO_URL, {
-        coin: window.coin, interval: '1d', startTime: cursor, endTime,
+        coin: window.coin, interval: window.interval, startTime: cursor, endTime,
       });
       const lastOpen: number = Math.max(-1, ...batch.map((c) => c.t));
       if (lastOpen < cursor) break; // empty page or no progress
       all.push(...batch);
-      if (lastOpen + DAY_MS > endTime) break; // no further full candle can exist
+      if (lastOpen + step > endTime) break; // no further full candle can exist
       cursor = lastOpen + 1;
       if (cursor > endTime) break;
     }

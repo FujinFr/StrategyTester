@@ -17,5 +17,8 @@
 ## validators/is-coin.validator.ts
 - `IsCoin()` — property decorator (doc + string + COIN_PATTERN) for a Hyperliquid perp name; shared by market-data and backtest DTOs ✅
 
+## validators/is-candle-interval.validator.ts
+- `IsCandleInterval()` — optional, one of CANDLE_INTERVALS (15m, 1h, 4h, 1d); the DTO property defaults to 1d ✅
+
 ## interfaces/problem-details.interface.ts
 - `IProblemDetails`, `NOT_FROM_ENGINE` (= -1) — types/constants only

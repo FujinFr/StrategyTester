@@ -21,8 +21,8 @@ export class BacktestController {
   @HttpCode(HttpStatus.OK)
   @Post()
   run(@Body() body: CreateBacktestDto): Promise<IBacktestResult> {
-    const { coin, beginTime, endTime, ...run } = body;
-    return this.backtestService.run({ ...run, window: { coin, begin: beginTime, end: endTime } });
+    const { coin, interval, beginTime, endTime, ...run } = body;
+    return this.backtestService.run({ ...run, window: { coin, interval, begin: beginTime, end: endTime } });
   }
 
   @ApiOkResponse({ type: BacktestResponseDto })
@@ -32,7 +32,7 @@ export class BacktestController {
   @HttpCode(HttpStatus.OK)
   @Post('rule')
   runRule(@Body() body: CreateRuleBacktestDto): Promise<IBacktestResult> {
-    const { coin, beginTime, endTime, ...rule } = body;
-    return this.backtestService.runRule({ ...rule, window: { coin, begin: beginTime, end: endTime } });
+    const { coin, interval, beginTime, endTime, ...rule } = body;
+    return this.backtestService.runRule({ ...rule, window: { coin, interval, begin: beginTime, end: endTime } });
   }
 }

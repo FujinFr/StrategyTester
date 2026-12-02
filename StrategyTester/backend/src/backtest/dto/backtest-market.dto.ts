@@ -5,10 +5,15 @@ import { IsInt, IsNumber, IsPositive, Max, Min } from 'class-validator';
 import { IsCoin } from '../../common/validators/is-coin.validator';
 import { MAX_UNIX_SECONDS } from '../../market-data/interfaces/candle.interface';
 import { IsGreaterThan } from '../../common/validators/is-greater-than.validator';
+import { IsCandleInterval } from '../../common/validators/is-candle-interval.validator';
+import { DEFAULT_CANDLE_INTERVAL, type TCandleInterval } from '../../market-data/interfaces/candle.interface';
 
 export abstract class BacktestMarketDto {
   @IsCoin()
   coin: string;
+
+  @IsCandleInterval()
+  interval: TCandleInterval = DEFAULT_CANDLE_INTERVAL;
 
   @ApiProperty()
   @IsNumber()
