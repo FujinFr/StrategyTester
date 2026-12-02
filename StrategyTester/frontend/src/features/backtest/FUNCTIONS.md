@@ -21,7 +21,8 @@
   - `handleSubmissionOfParams()` — dates → Unix seconds, calls onRun ✅
 - `MetricsPanel({ resultMetrics })` — the 7 metrics ✅
 - `TradeTable({ trades })` — trades list ✅
-- `EquityChart` ⬜ — empty file (could reuse shared/ui/TimeSeriesChart)
+- `EquityChart` ✅ — equity curve, via shared/ui/TimeSeriesChart
+  - `toTimeSeries(equity)` — EquityPoint[] → TimeSeriesPoint[] ✅
 
 ## api/client.ts
 - `runBacktest(request)` — POST http://localhost:8080/api/backtest (hard-coded URL: move to shared/api/http.ts) ✅

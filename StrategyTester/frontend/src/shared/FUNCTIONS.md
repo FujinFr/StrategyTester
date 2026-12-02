@@ -14,7 +14,7 @@ Shared by every feature: look here before writing a helper or a component in a f
 - `StatTile({ label, value, delta, hint })` — one metric, mono value, signed delta colour ⬜
 - `PageHeader({ title, subtitle, actions })` ⬜
 - `DataTable({ rows, columns, empty })` — TanStack Table v9 `useTable`, sortable ⬜
-- `TimeSeriesChart({ points, height })` — lightweight-charts line, created/removed in useEffect ⬜
+- `TimeSeriesChart({ points, height })` — lightweight-charts line, created/removed in useEffect, themed from tokens ✅
 
 ## api/http.ts (⬜)
 - `getJson(path)` — GET relative URL, throws HttpError on !ok
