@@ -9,6 +9,7 @@
 - `BacktesterPage()` — form page; on submit runs the backtest and navigates to /results ✅
   - `handleRunBacktest(request)` — calls the API, passes the response through router state ✅
     - `runBacktest(request)` ✅ → api/client.ts
+    - `errorMessage(e)` ✅ → utils/error-message.ts
   - `<StrategyForm onRun>` ✅ → components/StrategyForm.tsx
 
 ## pages/ResultsPage.tsx
@@ -24,4 +25,7 @@
 - `EquityChart` ⬜ — empty file (could reuse shared/ui/TimeSeriesChart)
 
 ## api/client.ts
-- `runBacktest(request)` — POST http://localhost:8080/api/backtest (hard-coded URL: move to shared/api/http.ts) ✅
+- `runBacktest(request)` — POST /api/backtest via `postJson` → shared/api/http.ts (relative URL) ✅
+
+## utils/ (pure, tested next to them: *.test.ts)
+- `errorMessage(error)` — HttpError status + engineCode → user sentence; else "Network error" ✅

@@ -271,7 +271,9 @@ button:focus-visible {
   font-style: italic;
 }
 
+/* role="alert" on both backtest pages; pre-line keeps the line breaks of multi-line messages */
 .wieldError:not(:empty) {
+  white-space: pre-line;
   max-width: 560px;
   margin: 16px auto;
   padding: 14px 18px;

@@ -16,10 +16,12 @@ Shared by every feature: look here before writing a helper or a component in a f
 - `DataTable({ rows, columns, empty })` — TanStack Table v9 `useTable`, sortable ⬜
 - `TimeSeriesChart({ points, height })` — lightweight-charts line, created/removed in useEffect ⬜
 
-## api/http.ts (⬜)
-- `getJson(path)` — GET relative URL, throws HttpError on !ok
-- `postJson(path, body)` — POST JSON, throws HttpError on !ok
-- `HttpError` — carries status + body ✅
+## api/http.ts
+- `getJson(path)` — GET relative URL, throws HttpError on !ok ✅
+- `postJson(path, body)` — POST JSON, throws HttpError on !ok ✅
+  - `readResponse(response)` — !ok → HttpError, else JSON ✅
+- `HttpError(status, body)` — status + raw body + problem+json `detail` / `engineCode` ✅
+  - `parseProblem(body)` — typed fields of a problem+json body, {} otherwise ✅
 
 ## utils/format.ts (⬜) — Intl, dates in UTC
 - `formatPercent(value, digits)` · `formatSol(lamports)` · `formatUtc(ms)`
