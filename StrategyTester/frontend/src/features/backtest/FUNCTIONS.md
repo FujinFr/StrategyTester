@@ -17,9 +17,10 @@
   - `<MetricsPanel>` · `<TradeTable>` ✅ → components/
 
 ## components/
-- `StrategyForm({ onRun })` — controlled form building a BacktestRequest ✅
-  - `handleSetBeginTime / handleSetEndTime / handleSetStrategyId / handleSetInitialCapital / handleSetFeeBps / handleSetParams` — one setter per field ✅
-  - `handleSubmissionOfParams()` — dates → Unix seconds, calls onRun ✅
+- `StrategyForm({ onRun })` — MUI form (one TextField per field), shows per-field errors ✅
+  - `handleChange(name, value)` — updates one field, clears its error ✅
+  - `handleSubmit(e)` — validates, then onRun(request) or shows the errors ✅
+    - `toBacktestRequest(values)` ✅ → utils/backtest-form.ts
 - `MetricsPanel({ resultMetrics })` — the 7 metrics ✅
 - `TradeTable({ trades })` — trades list ✅
 - `EquityChart` ⬜ — empty file (could reuse shared/ui/TimeSeriesChart)
@@ -28,4 +29,8 @@
 - `runBacktest(request)` — POST /api/backtest via `postJson` → shared/api/http.ts (relative URL) ✅
 
 ## utils/ (pure, tested next to them: *.test.ts)
+- `toBacktestRequest(values)` — form strings → BacktestRequest or per-field errors; empty ≠ 0 ✅
+  - `parseNumber(raw)` — blank → NaN (not 0) ✅
+  - `parseParams(raw)` — "10, 30" → [10, 30]; null on any junk token ✅
+  - `parseUtcDay(raw)` — "YYYY-MM-DD" → Unix seconds at 00:00 UTC ✅
 - `errorMessage(error)` — HttpError status + engineCode → user sentence; else "Network error" ✅

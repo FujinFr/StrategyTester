@@ -28,3 +28,4 @@ Shared by every feature: look here before writing a helper or a component in a f
 
 ## styles/
 - `tokens.css` — the design tokens (no function) ✅ · `Tokens.mdx` — Storybook page ✅
+- `muiTheme` (styles/mui-theme.ts) — MUI dark theme mirroring tokens.css ✅

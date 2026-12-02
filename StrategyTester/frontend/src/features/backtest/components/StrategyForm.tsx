@@ -1,118 +1,68 @@
-import { useState } from "react";
-import type { BacktestRequest } from "../types";
-
-type CallbackFunctionVariadic = (arg: BacktestRequest) => void;
+// StrategyForm — the Voie A backtest form (MUI). Validation lives in utils/backtest-form.ts:
+// an empty or invalid field shows its error and nothing is sent.
+import { useState, type FormEvent } from 'react';
+import { Box, Button, Stack, TextField } from '@mui/material';
+import type { BacktestRequest } from '../types';
+import { toBacktestRequest, type BacktestFormErrors, type BacktestFormValues } from '../utils/backtest-form';
 
 type Props = {
-  onRun: CallbackFunctionVariadic
-}
+  onRun: (request: BacktestRequest) => void;
+};
+
+/** Today in the user's zone, as before ("fr-CA" formats as YYYY-MM-DD). */
+const todayLocal = () => new Date().toLocaleDateString('fr-CA', { year: 'numeric', month: '2-digit', day: '2-digit' });
+
+const initialValues = (): BacktestFormValues => ({
+  coin: 'BTC', strategyId: '', params: '', initialCapital: '', feeBps: '',
+  beginTime: '1970-01-01', endTime: todayLocal(),
+});
+
+type Field = { name: keyof BacktestRequest; label: string; type: string; helper?: string };
+const FIELDS: Field[] = [
+  { name: 'beginTime', label: 'Début', type: 'date' },
+  { name: 'endTime', label: 'Fin', type: 'date' },
+  { name: 'coin', label: 'Actif (perp Hyperliquid)', type: 'text' },
+  { name: 'strategyId', label: 'ID de stratégie', type: 'number' },
+  { name: 'initialCapital', label: 'Capital initial', type: 'number' },
+  { name: 'feeBps', label: 'Frais (bps)', type: 'number' },
+  { name: 'params', label: 'Paramètres', type: 'text', helper: 'ex. 10, 30' },
+];
 
 export default function StrategyForm({ onRun }: Props) {
+  const [values, setValues] = useState<BacktestFormValues>(initialValues);
+  const [errors, setErrors] = useState<BacktestFormErrors>({});
 
-  const [endTime, setEndTime] = useState<string>(new Date().toLocaleDateString("fr-CA", {year:"numeric", month: "2-digit", day:"2-digit"}));
-  const [beginTime, setBeginTime] = useState<string>("1970-01-01");
-  const [coin, setCoin] = useState<string>("BTC");
-  const [params, setParams] = useState<string>("");
-  const [strategyId, setStrategyId] = useState<string>("");
-  const [initialCapital, setInitialCapital] = useState<string>("");
-  const [feeBps, setFeeBps] = useState<string>("");
+  const handleChange = (name: keyof BacktestRequest, value: string) => {
+    setValues((prev) => ({ ...prev, [name]: value }));
+    setErrors((prev) => ({ ...prev, [name]: undefined }));
+  };
 
-  const handleSetEndTime = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setEndTime(e.target.value);
-  }
-
-  const handleSetBeginTime = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setBeginTime(e.target.value);
-  }
-
-  const handleSetStrategyId = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setStrategyId(e.target.value)
-  }
-
-  const handleSetInitialCapital = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setInitialCapital(e.target.value)
-  }
-
-  const handleSetFeeBps = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFeeBps(e.target.value)
-  }
-
-  const handleSetParams = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setParams(e.target.value);
-  }
-
-  const handleSubmissionOfParams = () => {
-    // renvoie les parametres renseignes dans el formulaire (tous sous forme de string A CHANGEr en fct du type de l'attribut)
-    const backtestRequest: BacktestRequest = {} as BacktestRequest;
-
-    // actif Hyperliquid
-    backtestRequest.coin = coin.trim();
-
-    // params
-    const paramsNumbers = params.trim().match(/\d+\.?\d*/g);
-    if (paramsNumbers) backtestRequest.params = paramsNumbers.map((param: string) => Number(param.trim()));
-  //fees
-    backtestRequest.feeBps = Number(feeBps);
-    // capital de depart
-    backtestRequest.initialCapital = Number(initialCapital);
-    // la startegy choisie
-    backtestRequest.strategyId = Number(strategyId);
-    // jor de fin
-    backtestRequest.endTime = new Date(endTime).getTime() / 1000;
-    // jour de debut
-    backtestRequest.beginTime = new Date(beginTime).getTime() / 1000;
-
-    // fais le backtest
-    onRun(backtestRequest);
-  }
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const result = toBacktestRequest(values);
+    if (result.ok) onRun(result.request);
+    else setErrors(result.errors);
+  };
 
   return (
-    <>
-      <div className="card">
-        {/* le temps */}
-        <label>
-          Begin Time:
-          <input id="beginTime" type="date" value={beginTime} onChange={handleSetBeginTime} />
-        </label>
-        <label>
-          End Time:
-          <input id="endTime" type="date" value={endTime} onChange={handleSetEndTime} />
-        </label>
-
-        {/* l'actif (perp Hyperliquid) */}
-        <label>
-          Coin:
-          <input id="coin" type="text" value={coin} onChange={(e) => setCoin(e.target.value)} />
-        </label>
-
-        {/* le strategyId */}
-        <label>
-          Strategy ID:
-          <input id="strategyId" type="number" value={strategyId} onChange={handleSetStrategyId} />
-        </label>
-
-        {/* le initialCapital */}
-        <label>
-          Initial Capital:
-          <input id="initialCapital" type="number" value={initialCapital} onChange={handleSetInitialCapital} />
-        </label>
-
-        {/* fees */}
-        <label>
-          Fee BPS:
-          <input id="feeBps" type="number" value={feeBps} onChange={handleSetFeeBps} />
-        </label>
-
-        {/* params */}
-        <label>
-          Params:
-          <input id="params" type="text" value={params.toString()} onChange={handleSetParams} />
-        </label>
-
-        {/* Le boutton pour valider les params */}
-        <button onClick={handleSubmissionOfParams}>Submit</button>
-
-      </div>
-    </>
+    <Box component="form" noValidate onSubmit={handleSubmit} sx={{ maxWidth: 480 }}>
+      <Stack spacing={2}>
+        {FIELDS.map(({ name, label, type, helper }) => (
+          <TextField
+            key={name}
+            id={name}
+            label={label}
+            type={type}
+            value={values[name]}
+            onChange={(e) => handleChange(name, e.target.value)}
+            error={Boolean(errors[name])}
+            helperText={errors[name] ?? helper}
+            required
+            slotProps={{ inputLabel: { shrink: true } }}
+          />
+        ))}
+        <Button type="submit" variant="contained">Lancer le backtest</Button>
+      </Stack>
+    </Box>
   );
 }
