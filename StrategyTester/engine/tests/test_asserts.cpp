@@ -13,6 +13,7 @@
 #include "strategies/strategy.hpp"
 #include "core/common_types/types.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -346,6 +347,44 @@ void testShortSide() {
 }
 
 // ------------------------------------------------------------------ 9. CAGR
+/** Candles every `step` seconds, then optionally drop some indices (holes in the history). */
+std::vector<st::Candle> spacedCandles(std::size_t n, std::time_t step, const std::vector<std::size_t>& holes = {}) {
+    std::vector<st::Candle> candles;
+    for (std::size_t k = 0; k < n; ++k) {
+        if (std::find(holes.begin(), holes.end(), k) != holes.end()) continue;
+        candles.push_back(st::Candle{1577836800 + static_cast<std::time_t>(k) * step, 1.0, 1.0, 1.0, 1.0, 1.0});
+    }
+    return candles;
+}
+
+// Sharpe annualisation follows the candle spacing (decision 02/12/2026: deduced, contract unchanged)
+void testPeriodsPerYear() {
+    std::printf("\n[periodsPerYear] annualisation deduite de l'ecart median des bougies\n");
+    near(st::periodsPerYear(spacedCandles(30, 86400)), 365.0, 1e-12, "bougies daily -> 365");
+    near(st::periodsPerYear(spacedCandles(30, 3600)), 8760.0, 1e-9, "bougies 1h -> 8760");
+    near(st::periodsPerYear(spacedCandles(30, 4 * 3600)), 2190.0, 1e-9, "bougies 4h -> 2190");
+    near(st::periodsPerYear(spacedCandles(30, 86400, {3, 4, 10, 17})), 365.0, 1e-12,
+         "daily avec trous dans l'historique -> toujours 365 (mediane)");
+    near(st::periodsPerYear(spacedCandles(1, 86400)), 365.0, 0.0, "une seule bougie -> 365 par defaut");
+    near(st::periodsPerYear({}), 365.0, 0.0, "aucune bougie -> 365 par defaut");
+
+    // the Sharpe itself uses it: same equity path, hourly candles -> sqrt(8760) and rf / 8760
+    st::Metrics daily{}, hourly{};
+    const std::vector<double> equity = {100.0, 101.0, 100.5, 102.0, 101.0, 103.0};
+    st::makeMetrics(daily, equity, spacedCandles(6, 86400), {});
+    st::makeMetrics(hourly, equity, spacedCandles(6, 3600), {});
+    double mean = 0.0;
+    std::vector<double> r;
+    for (std::size_t i = 0; i + 1 < equity.size(); ++i) r.push_back(equity[i + 1] / equity[i] - 1);
+    for (double x : r) mean += x;
+    mean /= r.size();
+    double var = 0.0;
+    for (double x : r) var += (x - mean) * (x - mean);
+    const double sd = std::sqrt(var / (r.size() - 1));
+    near(daily.sharpe, (mean - 0.03 / 365.0) / sd * std::sqrt(365.0), 1e-9, "Sharpe daily = formule a 365");
+    near(hourly.sharpe, (mean - 0.03 / 8760.0) / sd * std::sqrt(8760.0), 1e-9, "Sharpe 1h = formule a 8760");
+}
+
 void testCagr() {
     std::printf("\n== 9. CAGR : formule et cas degenere ==\n");
 
@@ -708,6 +747,7 @@ int main() {
     testStrategyReuse();
     testShortSide();
     testCagr();
+    testPeriodsPerYear();
     testCAbi();
     testRuleAbi();
     testAuditFixes();

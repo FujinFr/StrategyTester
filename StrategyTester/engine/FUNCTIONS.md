@@ -25,7 +25,8 @@
   - `makeMetrics(metrics, equity, candles, trades)` — fills the 7 metrics ✅ → metrics.cpp
 
 ## src/core/metrics.cpp
-- `makeMetrics(metrics, equity, candles, const trades&)` — total return, CAGR (365.25 d), max DD vs the running peak, win rate (0 if no decisive trade), profit factor (0 if no loss), Sharpe (365 periods/yr, rf 3 %) ✅
+- `makeMetrics(metrics, equity, candles, const trades&)` — total return, CAGR (365.25 d), max DD vs the running peak, win rate (0 if no decisive trade), profit factor (0 if no loss), Sharpe (periodsPerYear(candles), rf 3 %) ✅
+  - `periodsPerYear(candles)` — 365 days / median gap between candles (daily 365, 1h 8760); < 2 candles → 365 ✅
 
 ## src/indicators/ — one folder per indicator: Voie B ValueNodes computed by TA-Lib
 - talib/talib_series.cpp ✅

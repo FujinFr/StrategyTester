@@ -83,12 +83,27 @@ void st::makeMetrics(st::Metrics &metrics, const std::vector<double> &equity, co
     }
     else {
         double deltaAverageReturnByYear = std::sqrt(variance);
-        // crypto: marche ouvert 24/7 => 365 periodes (bougies daily) par an, pas 252
-        constexpr double periodsPerYear = 365.0;
-        metrics.sharpe = (average - (0.03 / periodsPerYear)) / deltaAverageReturnByYear * std::sqrt(periodsPerYear);
+        // crypto: market open 24/7 => 365 days a year (not 252); periods follow the candle spacing
+        const double periods = st::periodsPerYear(candles);
+        metrics.sharpe = (average - (0.03 / periods)) / deltaAverageReturnByYear * std::sqrt(periods);
     }
 
     // total return percent = pourcent brut gagne
     metrics.totalReturnPercent = (equity[equity.size() - 1] - equity[0]) / equity[0] * 100;
 }
 
+double st::periodsPerYear(const std::vector<st::Candle>& candles) {
+    constexpr double secondsPerYear = 365.0 * 24 * 3600;
+    constexpr double dailyPeriods = 365.0;
+    std::vector<double> gaps;
+    gaps.reserve(candles.size());
+    for (std::size_t i = 1; i < candles.size(); ++i) {
+        const double gap = difftime(candles[i].time, candles[i - 1].time);
+        if (gap > 0.0) gaps.push_back(gap);
+    }
+    if (gaps.empty()) return dailyPeriods;
+    // lower median: O(n), and an even count picks a real gap rather than an average of two
+    const auto middle = gaps.begin() + static_cast<std::ptrdiff_t>((gaps.size() - 1) / 2);
+    std::nth_element(gaps.begin(), middle, gaps.end());
+    return secondsPerYear / *middle;
+}
