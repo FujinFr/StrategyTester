@@ -11,6 +11,8 @@ function App() {
         <br></br>
         <Link to="/backtest">Backtest</Link>
         <br></br>
+        <Link to="/backtest/rule">Backtest (texte)</Link>
+        <br></br>
         <Link to="/memecoin">Memecoins</Link>
       </nav>
       <Outlet />

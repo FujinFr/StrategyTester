@@ -56,6 +56,20 @@ export interface BacktestResponse {
 
 // ── Voie B (rule built from text) ─────────────────────────────────────────────
 
+/** Market part shared by Voie A and Voie B requests (mirror of backend BacktestMarketDto). */
+export interface MarketRequest {
+  coin: string,
+  initialCapital: number,
+  feeBps: number,
+  beginTime: number,
+  endTime: number
+};
+
+/** POST /api/backtest/rule — the rule travels as JSON text (mirror of CreateRuleBacktestDto). */
+export interface RuleBacktestRequest extends MarketRequest {
+  ruleJson: string
+};
+
 /** A node of the rule AST: always {"type": ..., ...params} (schema/strategy-rule.schema.json). */
 export interface RuleNode {
   type: string,
@@ -74,4 +88,13 @@ export interface Rule {
 export interface ParsedRule {
   rule: Rule,
   attempts: number
+};
+
+/** The market inputs as typed in the form (strings, dates YYYY-MM-DD). */
+export interface MarketFieldsValue {
+  coin: string,
+  beginDate: string,
+  endDate: string,
+  initialCapital: string,
+  feeBps: string
 };

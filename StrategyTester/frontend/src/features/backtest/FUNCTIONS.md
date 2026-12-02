@@ -10,6 +10,13 @@
   - `handleRunBacktest(request)` — calls the API, passes the response through router state ✅
     - `runBacktest(request)` ✅ → api/client.ts
     - `errorMessage(e)` ✅ → utils/error-message.ts
+
+## pages/RuleBacktestPage.tsx (Voie B, /backtest/rule)
+- `RuleBacktestPage()` — text → rule preview → market fields → backtest → /results; editing the text drops the rule ✅
+  - `handleTranslate()` — `parseStrategy(text)` ✅ → api/client.ts
+  - `handleRun()` — `runRuleBacktest({...toMarketRequest(market), ruleJson})` ✅ → api/client.ts, utils/market.ts
+  - `errorMessage(e)` ✅ → utils/error-message.ts
+  - `<RulePreview>` · `<MarketFields>` ✅ → components/
   - `<StrategyForm onRun>` ✅ → components/StrategyForm.tsx
 
 ## pages/ResultsPage.tsx
@@ -17,19 +24,23 @@
   - `<MetricsPanel>` · `<TradeTable>` ✅ → components/
 
 ## components/
-- `StrategyForm({ onRun })` — controlled form building a BacktestRequest ✅
-  - `handleSetBeginTime / handleSetEndTime / handleSetStrategyId / handleSetInitialCapital / handleSetFeeBps / handleSetParams` — one setter per field ✅
-  - `handleSubmissionOfParams()` — dates → Unix seconds, calls onRun ✅
-- `MetricsPanel({ resultMetrics })` — the 7 metrics ✅
-- `TradeTable({ trades })` — trades list ✅
+- `StrategyForm({ onRun })` — Voie A form: `<MarketFields>` + strategy id + params ✅
+  - `handleSubmissionOfParams()` — `toMarketRequest(market)` + strategyId + params, calls onRun ✅
+- `MarketFields({ value, onChange })` — coin, dates, capital, fees; shared by Voie A and Voie B ✅
 - `RulePreview({ rule, attempts })` — readable LONG/SHORT lines + folded raw JSON ✅
   - `describeRule(rule)` ✅ → utils/describe-rule.ts
+- `MetricsPanel({ resultMetrics })` — the 7 metrics ✅
+- `TradeTable({ trades })` — trades list ✅
 - `EquityChart` ⬜ — empty file (could reuse shared/ui/TimeSeriesChart)
 
-## api/client.ts
-- `runBacktest(request)` — POST /api/backtest via `postJson` → shared/api/http.ts (relative URL) ✅
+## api/client.ts (all through `postJson` → shared/api/http.ts, relative URLs)
+- `runBacktest(request)` — POST /api/backtest ✅
+- `parseStrategy(text)` — POST /api/strategy/parse ✅
+- `runRuleBacktest(request)` — POST /api/backtest/rule ✅
 
 ## utils/ (pure, tested next to them: *.test.ts)
 - `describeRule(rule)` / `describeNode(node)` — rule AST → readable text; unknown type → TYPE(params) ✅
   - `describeIndicator(node)` — TYPE(source, params…).output ✅
 - `errorMessage(error)` — HttpError status + engineCode → user sentence; else "Network error" ✅
+- `toMarketRequest(fields)` — form strings → MarketRequest (UTC Unix seconds) ✅
+- `defaultMarketFields()` — BTC, 1970-01-01 → today ✅
