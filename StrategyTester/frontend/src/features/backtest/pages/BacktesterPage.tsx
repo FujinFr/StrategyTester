@@ -37,7 +37,7 @@ function BacktesterPage() {
       <h3>test your crypto strategy in seconds to perform the BEST</h3>
 
       {/* Je passe au form la fonction qu'il appellera == il va run le backtest avec les args du form */}
-      <StrategyForm onRun={handleRunBacktest}/>
+      <StrategyForm onRun={handleRunBacktest} loading={loading}/>
 
       <div className="loading">
         {loading && <p>Loading...</p>}

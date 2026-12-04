@@ -1,0 +1,113 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+import RuleBacktestPage from './RuleBacktestPage';
+
+const rule = { version: 1, long: { type: 'gt', left: { type: 'sma', period: 10 }, right: { type: 'sma', period: 30 } } };
+const backtest = { metrics: {}, equity: [], trades: [] };
+
+function ResultsStub() {
+  return <pre data-testid="results-state">{JSON.stringify(useLocation().state)}</pre>;
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={['/backtest/rule']}>
+      <Routes>
+        <Route path="/backtest/rule" element={<RuleBacktestPage />} />
+        <Route path="/results" element={<ResultsStub />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+
+async function translate(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText(/strategy/i), 'long when sma 10 is above sma 30');
+  await user.click(screen.getByRole('button', { name: /translate/i }));
+}
+
+describe('RuleBacktestPage', () => {
+  it('translates the text, shows the readable rule, then runs the rule backtest and opens /results', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json(200, { rule, attempts: 1 }))
+      .mockResolvedValueOnce(json(200, backtest));
+    const user = userEvent.setup();
+    renderPage();
+
+    await translate(user);
+    expect(await screen.findByText('SMA(10) > SMA(30)')).toBeInTheDocument();
+    expect(spy.mock.calls[0]?.[0]).toBe('/api/strategy/parse');
+    expect(JSON.parse(String(spy.mock.calls[0]?.[1]?.body))).toEqual({ text: 'long when sma 10 is above sma 30' });
+
+    await user.type(screen.getByLabelText(/initial capital/i), '10000');
+    await user.type(screen.getByLabelText(/fee bps/i), '10');
+    await user.click(screen.getByRole('button', { name: /run backtest/i }));
+
+    expect(await screen.findByTestId('results-state')).toHaveTextContent('"trades":[]');
+    expect(spy.mock.calls[1]?.[0]).toBe('/api/backtest/rule');
+    const sent = JSON.parse(String(spy.mock.calls[1]?.[1]?.body));
+    expect(JSON.parse(sent.ruleJson)).toEqual(rule);
+    expect(sent).toMatchObject({ coin: 'BTC', initialCapital: 10000, feeBps: 10 });
+    expect(Number.isInteger(sent.beginTime) && Number.isInteger(sent.endTime)).toBe(true);
+    expect(sent.beginTime).toBeLessThan(sent.endTime);
+  });
+
+  it('does not offer to run the backtest before a rule is translated', () => {
+    renderPage();
+    expect(screen.queryByRole('button', { name: /run backtest/i })).not.toBeInTheDocument();
+  });
+
+  it('shows a targeted message when the AI is unavailable', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(503, { status: 503, detail: 'Local AI unavailable', engineCode: -1 }));
+    const user = userEvent.setup();
+    renderPage();
+    await translate(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Service unavailable: Local AI unavailable');
+  });
+
+  it('shows the engine message when the backtest rejects the rule', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json(200, { rule, attempts: 1 }))
+      .mockResolvedValueOnce(json(400, { status: 400, detail: 'window too short', engineCode: 1 }));
+    const user = userEvent.setup();
+    renderPage();
+    await translate(user);
+    await user.click(await screen.findByRole('button', { name: /run backtest/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Impossible value: window too short');
+  });
+
+  it('hides the previous rule as soon as the text is edited', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(200, { rule, attempts: 1 }));
+    const user = userEvent.setup();
+    renderPage();
+    await translate(user);
+    await screen.findByText('SMA(10) > SMA(30)');
+    await user.type(screen.getByLabelText(/strategy/i), ' and rsi');
+    expect(screen.queryByText('SMA(10) > SMA(30)')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /run backtest/i })).not.toBeInTheDocument();
+  });
+
+  it('asks to rephrase when the AI produced no valid rule (422)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(422, { status: 422, detail: 'x', engineCode: -1 }));
+    const user = userEvent.setup();
+    renderPage();
+    await translate(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/rephrase/i);
+  });
+
+  it('reports a network failure', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const user = userEvent.setup();
+    renderPage();
+    await translate(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Network error: Failed to fetch');
+  });
+
+  it('disables Translate while the text is blank', () => {
+    renderPage();
+    expect(screen.getByRole('button', { name: /translate/i })).toBeDisabled();
+  });
+});
