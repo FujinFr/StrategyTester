@@ -76,14 +76,14 @@ export interface IEngineRunParams extends IEngineBaseParams {
   params: number[];
 }
 
-/** Signature of run_backtest once bound by koffi (12 params, order is sacred). */
+/** Signature of run_backtest once bound by koffi (12 params, order is sacred); runs on a worker thread. */
 export type RunBacktestFn = (
   candles: Float64Array, n: number, strategyId: number,
   params: Float64Array, nParams: number,
   outEquity: Float64Array, outTrades: Float64Array, maxTrades: number,
   outNTrades: Int32Array, outMetrics: Float64Array,
   initialCapital: number, fee: number,
-) => number;
+) => Promise<number>;
 
 /** What run_backtest_rule needs besides the candles (contract v2, Voie B). */
 export interface IEngineRuleParams extends IEngineBaseParams {
@@ -91,11 +91,11 @@ export interface IEngineRuleParams extends IEngineBaseParams {
   ruleJson: string;
 }
 
-/** Signature of run_backtest_rule once bound by koffi (12 params, order is sacred). */
+/** Signature of run_backtest_rule once bound by koffi (12 params, order is sacred); runs on a worker thread. */
 export type RunBacktestRuleFn = (
   candles: Float64Array, n: number, ruleJson: string,
   outEquity: Float64Array, outTrades: Float64Array, maxTrades: number,
   outNTrades: Int32Array, outMetrics: Float64Array,
   initialCapital: number, fee: number,
   outError: Uint8Array, errorCap: number,
-) => number;
+) => Promise<number>;

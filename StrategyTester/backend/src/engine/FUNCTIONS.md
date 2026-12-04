@@ -8,10 +8,10 @@
 No controller: reached only through backtest/.
 
 ## services/engine.service.ts
-- `EngineService.run(candles, run)` — Voie A (v1): one native backtest, returns IBacktestResult ✅
+- `EngineService.run(candles, run)` — Voie A (v1): one native backtest off the event loop, returns Promise<IBacktestResult> ✅
   - `candleCount(candles)` — length % 6 ≠ 0 or n > MAX_CANDLES (500 000) → InvalidCandleLayoutError (400) ✅
   - `allocateOutputs(n)` — the 4 output buffers (max_trades = n: no silent truncation, NUM-07) ✅
-  - `callNative(symbol, call)` — the single koffi call; wraps a crash in EngineInternalError ✅
+  - `callNative(symbol, call)` — awaits the single koffi async call; wraps a crash in EngineInternalError ✅
     - `NativeEngineProvider.runBacktest(...)` ✅ → providers/native-engine.provider.ts
   - `EngineError.forCode(rc)` — non-zero code → typed error ✅ → errors/engine.errors.ts
   - `readResult(candles, out)` — buffers → IBacktestResult ✅
@@ -23,7 +23,8 @@ No controller: reached only through backtest/.
   - `EngineError.forCode(rc, message)` — rc 5 → InvalidRuleError carrying out_error ✅
 
 ## providers/native-engine.provider.ts
-- `new NativeEngineProvider(env)` — koffi.load(ENGINE_LIB_PATH) once, binds `run_backtest` (12 params) and `run_backtest_rule` (12 params) ✅
+- `new NativeEngineProvider(env)` — koffi.load(ENGINE_LIB_PATH) once, binds `run_backtest` (12 params) and `run_backtest_rule` (12 params) as async (worker thread) ✅
+  - `toAsync(fn)` — koffi `fn.async(..., cb)` → `(...args) => Promise<rc>` ✅
 
 ## utils/engine-output.utils.ts — flat buffers → domain objects (pure)
 - `readMetrics(m)` — out_metrics[0..6] → IMetrics ✅
