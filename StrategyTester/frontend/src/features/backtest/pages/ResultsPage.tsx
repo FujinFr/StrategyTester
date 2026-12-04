@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { type BacktestResponse } from '../types';
+import EquityChart from '../components/EquityChart';
 import MetricsPanel from '../components/MetricsPanel';
 import TradeTable from '../components/TradesTable';
 
@@ -24,6 +25,7 @@ function ResultsPage() {
     <>
       <h1>Résultats</h1>
       <h3 className='finalCapital'>FINAL CAPITAL: {finalCapital}</h3>
+      <EquityChart equity={result.equity} />
       <MetricsPanel resultMetrics={result.metrics} />
       <TradeTable trades={result.trades} />
     </>

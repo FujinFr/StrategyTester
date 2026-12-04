@@ -31,7 +31,8 @@
   - `describeRule(rule)` ✅ → utils/describe-rule.ts
 - `MetricsPanel({ resultMetrics })` — the 7 metrics ✅
 - `TradeTable({ trades })` — trades list ✅
-- `EquityChart` ⬜ — empty file (could reuse shared/ui/TimeSeriesChart)
+- `EquityChart` ✅ — equity curve, via shared/ui/TimeSeriesChart
+  - `toTimeSeries(equity)` — EquityPoint[] → TimeSeriesPoint[] ✅
 
 ## api/client.ts (all through `postJson` → shared/api/http.ts, relative URLs)
 - `runBacktest(request)` — POST /api/backtest ✅
