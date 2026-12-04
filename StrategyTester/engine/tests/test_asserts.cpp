@@ -655,6 +655,23 @@ void testAuditFixes() {
         near(m.profitFactor, 0.0, 0.0, "(b) un seul trade gagnant +500 -> PF 0, pas 500");
     }
 
+    // (b2) a trade at exactly 0 net is NOT a winner: winRate = winners / ALL trades (decision 02/12/2026)
+    {
+        st::Metrics m{};
+        const std::vector<double> equity = {100.0, 101.0, 101.0, 100.0};
+        const auto candles = pricedCandles({1.0, 1.0, 1.0, 1.0});
+        std::vector<st::Trade> trades(3);
+        trades[0].resultOfTrade = 1.0;
+        trades[1].resultOfTrade = 0.0;
+        trades[2].resultOfTrade = -1.0;
+        st::makeMetrics(m, equity, candles, trades);
+        near(m.winRatePercent, 100.0 / 3.0, 1e-12, "(b2) +1 / 0 / -1 -> winRate 33,3 % (le trade nul compte)");
+
+        std::vector<st::Trade> onlyFlat(2);
+        st::makeMetrics(m, equity, candles, onlyFlat);
+        near(m.winRatePercent, 0.0, 0.0, "(b2) que des trades nuls -> winRate 0, jamais NaN");
+    }
+
     // (c) resultat du trade NET de frais : prix constant + 10 bps -> trade perdant de 2 frais
     const std::vector<st::Signal> roundTrip = {
         st::Signal::Long, st::Signal::Long, st::Signal::Flat, st::Signal::Flat, st::Signal::Flat};
