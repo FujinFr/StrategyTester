@@ -7,7 +7,7 @@
 
 ## filters/api-exception.filter.ts
 - `ApiExceptionFilter.catch(exception, host)` — turns any error into RFC 9457 problem details + engineCode ✅
-  - `classify(exception)` — status/detail/engineCode: engine 1, 5 → 400 (`isCallerFault`), 2-4 → 500, layout/validation → 400 (-1), no data → 503 ✅
+  - `classify(exception)` — status/detail/engineCode: engine 1, 5 → 400 (`isCallerFault`), 2-4 → 500, layout/validation → 400 (-1), no data / no AI → 503, no valid AI rule → 422 ✅
     - `httpDetail(exception)` — joins ValidationPipe messages into one string ✅
     - `isBodyParserError(exception)` — Express body-parser http-errors (413 too large, 400 bad JSON) keep their 4xx, engineCode -1 ✅
   - `setStandardRetryAfter(response)` — on a 429, copies the throttler's `Retry-After-<name>` into the standard `Retry-After` ✅

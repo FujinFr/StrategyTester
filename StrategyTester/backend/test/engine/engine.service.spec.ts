@@ -4,9 +4,9 @@ import { EngineService } from '../../src/engine/services/engine.service';
 import { InvalidCandleLayoutError, InvalidRuleError, InvalidUserValueError, UnknownStrategyError } from '../../src/engine/errors/engine.errors';
 import { EngineCode, ESide } from '../../src/engine/interfaces/engine.interface';
 import { NativeEngineProvider } from '../../src/engine/providers/native-engine.provider';
-import { libPath } from '../utils/lib-path';
+import { testEnv } from '../utils/test-env';
 
-const engine = new EngineService(new NativeEngineProvider({ PORT: 0, ENGINE_LIB_PATH: libPath(), CORS_ORIGIN: '', HYPERLIQUID_INFO_URL: 'https://hl.test/info', RATE_LIMIT_PER_MIN: 10_000, BACKTEST_RATE_LIMIT_PER_MIN: 10_000 }));
+const engine = new EngineService(new NativeEngineProvider(testEnv));
 const T0 = 1577836800; // 2020-01-01 UTC
 const sma = (params: number[], initialCapital = 10000) => ({ strategyId: 0, params, initialCapital, feeBps: 10 });
 

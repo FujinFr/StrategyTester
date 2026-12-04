@@ -6,12 +6,9 @@ import request from 'supertest';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
-import { libPath } from '../utils/lib-path';
+import { testEnv } from '../utils/test-env';
 
-const env = {
-  PORT: 0, ENGINE_LIB_PATH: libPath(), CORS_ORIGIN: '', HYPERLIQUID_INFO_URL: 'https://hl.test/info',
-  RATE_LIMIT_PER_MIN: 100, BACKTEST_RATE_LIMIT_PER_MIN: 2,
-};
+const env = { ...testEnv, RATE_LIMIT_PER_MIN: 100, BACKTEST_RATE_LIMIT_PER_MIN: 2 };
 const body = { coin: 'BTC', strategyId: 0, params: [10, 30], initialCapital: 10000, feeBps: 10, beginTime: 0, endTime: 2e9 };
 const candles = Array.from({ length: 100 }, (_, k) => {
   const p = 100 + k;
