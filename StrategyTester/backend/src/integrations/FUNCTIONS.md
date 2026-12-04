@@ -8,10 +8,12 @@
 
 ## common/ (shared by every API)
 - `readJson(response)` — JSON body or IntegrationRequestError ✅ → common/read-json.ts
+- `postJson(url, headers, body, timeoutMs, toError)` — fetch POST JSON, timeout, non-2xx → the API's own error ✅ → common/post-json.ts
 - `IntegrationRequestError` — base of every integration failure (market-data maps it to 503) → common/errors/integration.errors.ts
 
 ## hyperliquid/POST/post.ts (shared by every Hyperliquid POST; not an endpoint)
-- `post(url, headers, body)` — fetch POST, JSON.stringify(body), 10 s timeout, non-2xx → HyperliquidRequestError ✅
+- `post(url, headers, body)` — 10 s timeout, errors as HyperliquidRequestError ✅
+  - `postJson(...)` ✅ → common/post-json.ts
 
 ## hyperliquid/POST/info/candle-snapshot.ts
 - `candleSnapshot(infoUrl, req)` — one `POST <HYPERLIQUID_INFO_URL> {type:"candleSnapshot"}` call, response zod-validated ✅
@@ -22,3 +24,13 @@
 - `interfaces/hyperliquid.interface.ts` — IHyperliquidCandle, IHyperliquidCandleSnapshotRequest, THyperliquidInterval
 - `errors/hyperliquid.errors.ts` — HyperliquidRequestError (extends IntegrationRequestError)
 - `hyperliquid.constants.ts` — HYPERLIQUID_TIMEOUT_MS (the URL lives in the env, never in code)
+
+## ollama/POST/api/chat.ts
+- `chat(baseUrl, req, timeoutMs = OLLAMA_TIMEOUT_MS)` — one non-streaming `POST <OLLAMA_URL>/api/chat` (temperature 0, `format` = JSON Schema), returns the assistant text ✅
+  - `postJson(...)` ✅ → common/post-json.ts
+  - `readJson(response)` ✅ → common/read-json.ts
+
+## ollama/ (no functions)
+- `interfaces/ollama.interface.ts` — IOllamaMessage, IOllamaChatRequest, TOllamaRole
+- `errors/ollama.errors.ts` — OllamaRequestError (extends IntegrationRequestError)
+- `ollama.constants.ts` — OLLAMA_TIMEOUT_MS (URL and model live in the env)

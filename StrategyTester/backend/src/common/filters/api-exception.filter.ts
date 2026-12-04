@@ -2,8 +2,10 @@
 //   engine codes 1, 5             → 400
 //   engine codes 2, 3, 4, unknown → 500
 //   validation / bad argument     → 400, engineCode -1
-//   no market data source         → 503, engineCode -1
+//   no market data source / no AI → 503, engineCode -1
+//   AI produced no valid rule     → 422, engineCode -1
 //   body-parser (too large, bad JSON) → its 4xx, engineCode -1
+//   rate limit (throttler)        → 429, engineCode -1, standard Retry-After header
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { HttpArgumentsHost } from '@nestjs/common/interfaces';
 import { STATUS_CODES } from 'node:http';
@@ -11,6 +13,7 @@ import type { Request, Response } from 'express';
 import { EngineCode } from '../../engine/interfaces/engine.interface';
 import { EngineError, InvalidCandleLayoutError } from '../../engine/errors/engine.errors';
 import { MarketDataUnavailableError } from '../../market-data/errors/market-data.errors';
+import { AiUnavailableError, RuleGenerationError } from '../../strategy/errors/strategy.errors';
 import { IProblemDetails, NOT_FROM_ENGINE } from '../interfaces/problem-details.interface';
 
 @Catch()
@@ -32,7 +35,22 @@ export class ApiExceptionFilter implements ExceptionFilter {
       instance: request.url,
       engineCode,
     };
-    http.getResponse<Response>().status(status).type('application/problem+json').json(body);
+    const response: Response = http.getResponse<Response>();
+    if (status === HttpStatus.TOO_MANY_REQUESTS) {
+      setStandardRetryAfter(response);
+    }
+    response.status(status).type('application/problem+json').json(body);
+  }
+}
+
+/** A named throttler writes `Retry-After-<name>`; clients only read the standard `Retry-After` (seconds). */
+function setStandardRetryAfter(response: Response): void {
+  const waits: number[] = response.getHeaderNames()
+    .filter((name) => name.startsWith('retry-after'))
+    .map((name) => Number(response.getHeader(name)))
+    .filter(Number.isFinite);
+  if (waits.length > 0) {
+    response.setHeader('Retry-After', String(Math.max(...waits)));
   }
 }
 
@@ -41,8 +59,11 @@ function classify(exception: unknown): { status: number; detail: string; engineC
     const status = isCallerFault(exception.code) ? HttpStatus.BAD_REQUEST : HttpStatus.INTERNAL_SERVER_ERROR;
     return { status, detail: exception.message, engineCode: exception.code };
   }
-  if (exception instanceof MarketDataUnavailableError) {
+  if (exception instanceof MarketDataUnavailableError || exception instanceof AiUnavailableError) {
     return { status: HttpStatus.SERVICE_UNAVAILABLE, detail: exception.message, engineCode: NOT_FROM_ENGINE };
+  }
+  if (exception instanceof RuleGenerationError) {
+    return { status: HttpStatus.UNPROCESSABLE_ENTITY, detail: exception.message, engineCode: NOT_FROM_ENGINE };
   }
   if (exception instanceof InvalidCandleLayoutError) {
     return { status: HttpStatus.BAD_REQUEST, detail: exception.message, engineCode: NOT_FROM_ENGINE };

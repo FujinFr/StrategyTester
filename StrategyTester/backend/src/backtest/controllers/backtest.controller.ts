@@ -2,14 +2,18 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiInternalServerErrorResponse, ApiOkResponse, ApiServiceUnavailableResponse, ApiTags,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import type { IBacktestResult } from '../../engine/interfaces/engine.interface';
+import { HeavyRoute } from '../../common/decorators/heavy-route.decorator';
 import { BacktestService } from '../services/backtest.service';
 import { BacktestResponseDto } from '../dto/backtest-response.dto';
 import { CreateBacktestDto } from '../dto/create-backtest.dto';
 import { CreateRuleBacktestDto } from '../dto/create-rule-backtest.dto';
 
 @ApiTags('Backtest')
+@ApiTooManyRequestsResponse({ description: 'Per-IP backtest limit reached (BACKTEST_RATE_LIMIT_PER_MIN), see Retry-After' })
+@HeavyRoute()
 @Controller('backtest')
 export class BacktestController {
   constructor(private readonly backtestService: BacktestService) {}

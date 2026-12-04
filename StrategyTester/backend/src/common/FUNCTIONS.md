@@ -7,9 +7,17 @@
 
 ## filters/api-exception.filter.ts
 - `ApiExceptionFilter.catch(exception, host)` — turns any error into RFC 9457 problem details + engineCode ✅
-  - `classify(exception)` — status/detail/engineCode: engine 1, 5 → 400 (`isCallerFault`), 2-4 → 500, layout/validation → 400 (-1), no data → 503 ✅
+  - `classify(exception)` — status/detail/engineCode: engine 1, 5 → 400 (`isCallerFault`), 2-4 → 500, layout/validation → 400 (-1), no data / no AI → 503, no valid AI rule → 422 ✅
     - `httpDetail(exception)` — joins ValidationPipe messages into one string ✅
     - `isBodyParserError(exception)` — Express body-parser http-errors (413 too large, 400 bad JSON) keep their 4xx, engineCode -1 ✅
+  - `setStandardRetryAfter(response)` — on a 429, copies the throttler's `Retry-After-<name>` into the standard `Retry-After` ✅
+
+## decorators/heavy-route.decorator.ts
+- `HeavyRoute()` — marks a controller/handler as CPU-bound: the stricter `heavy` throttler applies ✅
+
+## utils/throttle.utils.ts
+- `isNotHeavyRoute(context)` — skipIf of the heavy throttler: true unless @HeavyRoute() is on the handler or class ✅
+- `heavyBudgetKey(context, tracker, name)` — one heavy budget per client shared by all heavy routes ✅
 
 ## validators/is-greater-than.validator.ts
 - `IsGreaterThan(other)` — class-validator property decorator: value > sibling property `other` (endTime > beginTime) ✅
@@ -22,3 +30,6 @@
 
 ## interfaces/problem-details.interface.ts
 - `IProblemDetails`, `NOT_FROM_ENGINE` (= -1) — types/constants only
+
+## interfaces/throttle.constants.ts
+- `ONE_MINUTE_MS`, `GLOBAL_THROTTLER`, `HEAVY_THROTTLER`, `HEAVY_ROUTE_KEY` — constants only

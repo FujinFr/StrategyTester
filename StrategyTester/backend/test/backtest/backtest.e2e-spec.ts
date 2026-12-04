@@ -7,9 +7,9 @@ import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import type { ICandle } from '../../src/market-data/interfaces/candle.interface';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
-import { libPath } from '../utils/lib-path';
+import { testEnv } from '../utils/test-env';
 
-const env = { PORT: 0, ENGINE_LIB_PATH: libPath(), CORS_ORIGIN: '', HYPERLIQUID_INFO_URL: 'https://hl.test/info' };
+const env = testEnv;
 const ruleBody = {
   coin: 'BTC', initialCapital: 10000, feeBps: 10, beginTime: 0, endTime: 2e9,
   ruleJson: JSON.stringify({ version: 1, long: { type: 'gt', left: { type: 'field', name: 'close' }, right: { type: 'const', value: 0 } } }),
