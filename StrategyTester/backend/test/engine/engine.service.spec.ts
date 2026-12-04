@@ -127,4 +127,25 @@ describe('EngineService.runRule — contract v2 (run_backtest_rule)', () => {
     expect(run).toThrow(InvalidRuleError);
     expect(run).toThrow(/long\.left\.period/);
   });
+
+  // NUM-07: a strategy flipping side on every bar closes ~n trades; with max_trades = n/2
+  // half of them were dropped while the engine still answered ST_OK.
+  it('flip on every bar: no trade is dropped (NUM-07)', () => {
+    const n = 400;
+    const c = new Float64Array(6 * n);
+    for (let k = 0; k < n; k++) {
+      const p = k % 2 === 0 ? 100 : 101;
+      c.set([T0 + k * 86400, p, p, p, p, 1000], 6 * k);
+    }
+    const threshold = { type: 'const', value: 100.5 };
+    const close = { type: 'field', name: 'close' };
+    const flip = JSON.stringify({
+      version: 1,
+      long: { type: 'crosses_above', left: close, right: threshold },
+      short: { type: 'crosses_below', left: close, right: threshold },
+    });
+    const r = engine.runRule(c, rule(flip));
+    expect(r.metrics.numTrades).toBeGreaterThan(n / 2);
+    expect(r.trades).toHaveLength(r.metrics.numTrades);
+  });
 });
