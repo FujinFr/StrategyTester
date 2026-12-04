@@ -66,10 +66,9 @@ void st::makeMetrics(st::Metrics &metrics, const std::vector<double> &equity, co
     }
     metrics.maxDDPercent = mddRatio * 100;
 
-    // win rate = cbn gagnes vs cbn perdus
-    // no decisive trade (none, or all exactly 0): convention 0, like the profit factor
-    const std::size_t decisiveTrades = winningTrades.size() + loosingTrades.size();
-    metrics.winRatePercent = decisiveTrades == 0 ? 0.00 : winningTrades.size() * 100.0 / decisiveTrades;
+    // win rate = winners / ALL trades: a trade at exactly 0 net is not a winner (decision 02/12/2026)
+    // no trade: convention 0, like the profit factor
+    metrics.winRatePercent = trades.empty() ? 0.00 : winningTrades.size() * 100.0 / trades.size();
 
     // calcule le risque lie = (rendement - taux sans risque 3 %/an) / volatilite, annualise
     double average = std::accumulate(returns.begin(), returns.end(), 0.00) / returns.size();

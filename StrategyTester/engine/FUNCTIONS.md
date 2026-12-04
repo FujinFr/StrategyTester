@@ -25,7 +25,7 @@
   - `makeMetrics(metrics, equity, candles, trades)` — fills the 7 metrics ✅ → metrics.cpp
 
 ## src/core/metrics.cpp
-- `makeMetrics(metrics, equity, candles, const trades&)` — total return, CAGR (365.25 d), max DD vs the running peak, win rate (0 if no decisive trade), profit factor (0 if no loss), Sharpe (365 periods/yr, rf 3 %) ✅
+- `makeMetrics(metrics, equity, candles, const trades&)` — total return, CAGR (365.25 d), max DD vs the running peak, win rate = winners / all trades (a 0-net trade is not a winner; 0 if no trade), profit factor (0 if no loss), Sharpe (365 periods/yr, rf 3 %) ✅
 
 ## src/indicators/ — one folder per indicator: Voie B ValueNodes computed by TA-Lib
 - talib/talib_series.cpp ✅
