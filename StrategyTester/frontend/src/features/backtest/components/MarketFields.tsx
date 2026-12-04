@@ -1,37 +1,41 @@
-// The market inputs shared by Voie A and Voie B: coin, period, capital, fees. Controlled.
+// MarketFields — the inputs shared by Voie A and Voie B: period, coin, capital, fees. Controlled, MUI.
+import { Stack, TextField } from '@mui/material';
 import type { MarketFieldsValue } from '../types';
+import type { MarketFieldErrors } from '../utils/market';
 
 type Props = {
   value: MarketFieldsValue;
   onChange: (value: MarketFieldsValue) => void;
+  errors?: MarketFieldErrors;
+  disabled?: boolean;
 };
 
-export default function MarketFields({ value, onChange }: Props) {
-  const set = (key: keyof MarketFieldsValue) =>
-    (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...value, [key]: e.target.value });
+const FIELDS: { name: keyof MarketFieldsValue; label: string; type: string }[] = [
+  { name: 'beginDate', label: 'Début', type: 'date' },
+  { name: 'endDate', label: 'Fin', type: 'date' },
+  { name: 'coin', label: 'Actif (perp Hyperliquid)', type: 'text' },
+  { name: 'initialCapital', label: 'Capital initial', type: 'number' },
+  { name: 'feeBps', label: 'Frais (bps)', type: 'number' },
+];
 
+export default function MarketFields({ value, onChange, errors = {}, disabled = false }: Props) {
   return (
-    <>
-      <label>
-        Begin Time:
-        <input id="beginTime" type="date" value={value.beginDate} onChange={set('beginDate')} />
-      </label>
-      <label>
-        End Time:
-        <input id="endTime" type="date" value={value.endDate} onChange={set('endDate')} />
-      </label>
-      <label>
-        Coin:
-        <input id="coin" type="text" value={value.coin} onChange={set('coin')} />
-      </label>
-      <label>
-        Initial Capital:
-        <input id="initialCapital" type="number" value={value.initialCapital} onChange={set('initialCapital')} />
-      </label>
-      <label>
-        Fee BPS:
-        <input id="feeBps" type="number" value={value.feeBps} onChange={set('feeBps')} />
-      </label>
-    </>
+    <Stack spacing={2}>
+      {FIELDS.map(({ name, label, type }) => (
+        <TextField
+          key={name}
+          id={name}
+          label={label}
+          type={type}
+          value={value[name]}
+          onChange={(e) => onChange({ ...value, [name]: e.target.value })}
+          error={Boolean(errors[name])}
+          helperText={errors[name]}
+          disabled={disabled}
+          required
+          slotProps={{ inputLabel: { shrink: true } }}
+        />
+      ))}
+    </Stack>
   );
 }

@@ -29,6 +29,11 @@ async function translate(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: /translate/i }));
 }
 
+async function fillMarket(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText(/capital initial/i), '10000');
+  await user.type(screen.getByLabelText(/frais/i), '10');
+}
+
 describe('RuleBacktestPage', () => {
   it('translates the text, shows the readable rule, then runs the rule backtest and opens /results', async () => {
     const spy = vi.spyOn(globalThis, 'fetch')
@@ -42,8 +47,7 @@ describe('RuleBacktestPage', () => {
     expect(spy.mock.calls[0]?.[0]).toBe('/api/strategy/parse');
     expect(JSON.parse(String(spy.mock.calls[0]?.[1]?.body))).toEqual({ text: 'long when sma 10 is above sma 30' });
 
-    await user.type(screen.getByLabelText(/initial capital/i), '10000');
-    await user.type(screen.getByLabelText(/fee bps/i), '10');
+    await fillMarket(user);
     await user.click(screen.getByRole('button', { name: /run backtest/i }));
 
     expect(await screen.findByTestId('results-state')).toHaveTextContent('"trades":[]');
@@ -75,7 +79,9 @@ describe('RuleBacktestPage', () => {
     const user = userEvent.setup();
     renderPage();
     await translate(user);
-    await user.click(await screen.findByRole('button', { name: /run backtest/i }));
+    await screen.findByText('SMA(10) > SMA(30)');
+    await fillMarket(user);
+    await user.click(screen.getByRole('button', { name: /run backtest/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Impossible value: window too short');
   });
 
@@ -109,5 +115,17 @@ describe('RuleBacktestPage', () => {
   it('disables Translate while the text is blank', () => {
     renderPage();
     expect(screen.getByRole('button', { name: /translate/i })).toBeDisabled();
+  });
+
+  it('an empty capital is shown on the field and nothing is sent', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(200, { rule, attempts: 1 }));
+    const user = userEvent.setup();
+    renderPage();
+    await translate(user);
+    await screen.findByText('SMA(10) > SMA(30)');
+    await user.type(screen.getByLabelText(/frais/i), '10');
+    await user.click(screen.getByRole('button', { name: /run backtest/i }));
+    expect(await screen.findByText(/capital strictement positif/i)).toBeInTheDocument();
+    expect(spy).toHaveBeenCalledTimes(1); // the parse only
   });
 });

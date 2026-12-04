@@ -6,7 +6,7 @@ import MarketFields from '../components/MarketFields';
 import RulePreview from '../components/RulePreview';
 import type { BacktestResponse, MarketFieldsValue, ParsedRule } from '../types';
 import { errorMessage } from '../utils/error-message';
-import { defaultMarketFields, toMarketRequest } from '../utils/market';
+import { defaultMarketFields, toMarketRequest, type MarketFieldErrors } from '../utils/market';
 
 // "/backtest/rule" — Voie B: text → rule (local AI) → the user checks it → backtest → /results
 function RuleBacktestPage() {
@@ -14,6 +14,7 @@ function RuleBacktestPage() {
   const [text, setText] = useState<string>('');
   const [parsed, setParsed] = useState<ParsedRule | null>(null);
   const [market, setMarket] = useState<MarketFieldsValue>(defaultMarketFields);
+  const [marketErrors, setMarketErrors] = useState<MarketFieldErrors>({});
   const [loading, setLoading] = useState<'parse' | 'run' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const navigate: NavigateFunction = useNavigate();
@@ -33,10 +34,16 @@ function RuleBacktestPage() {
 
   const handleRun = async () => {
     if (!parsed) return;
+    const marketCheck: ReturnType<typeof toMarketRequest> = toMarketRequest(market);
+    if (!marketCheck.ok) {
+      setMarketErrors(marketCheck.errors);
+      return;
+    }
+    setMarketErrors({});
     setLoading('run');
     setError(null);
     try {
-      const result: BacktestResponse = await runRuleBacktest({ ...toMarketRequest(market), ruleJson: JSON.stringify(parsed.rule) });
+      const result: BacktestResponse = await runRuleBacktest({ ...marketCheck.request, ruleJson: JSON.stringify(parsed.rule) });
       navigate('/results', { state: result });
     } catch (e) {
       setError(errorMessage(e));
@@ -70,7 +77,7 @@ function RuleBacktestPage() {
         <>
           <RulePreview rule={parsed.rule} attempts={parsed.attempts} />
           <div className="card">
-            <MarketFields value={market} onChange={setMarket} />
+            <MarketFields value={market} onChange={setMarket} errors={marketErrors} disabled={loading !== null} />
             <button onClick={handleRun} disabled={loading !== null}>
               {loading === 'run' ? 'Running…' : 'Run backtest'}
             </button>
