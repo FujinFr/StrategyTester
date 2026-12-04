@@ -1,5 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { BacktestModule } from './backtest/backtest.module';
+import { StrategyModule } from './strategy/strategy.module';
 import { ENV } from './config/config.constants';
 import type { Env } from './config/env';
 
@@ -10,6 +11,7 @@ import type { Env } from './config/env';
  *   market-data/  candles: source → domain Candle → flat C ABI layout
  *   integrations/ one file = one external API call (hyperliquid/POST/info/…)
  *   backtest/     POST /api/backtest — orchestrates market-data + engine
+ *   strategy/     POST /api/strategy/parse — text → local AI → schema-validated rule (Voie B)
  */
 @Module({})
 export class AppModule {
@@ -17,7 +19,7 @@ export class AppModule {
     return {
       module: AppModule,
       global: true,
-      imports: [BacktestModule],
+      imports: [BacktestModule, StrategyModule],
       providers: [{ provide: ENV, useValue: env }],
       exports: [ENV],
     };

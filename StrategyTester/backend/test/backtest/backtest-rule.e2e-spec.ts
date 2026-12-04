@@ -8,9 +8,9 @@ import { MAX_RULE_BYTES } from '../../src/engine/interfaces/engine.interface'; /
 import { configureApp } from '../../src/app.setup';
 import type { ICandle } from '../../src/market-data/interfaces/candle.interface';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
-import { libPath } from '../utils/lib-path';
+import { testEnv } from '../utils/test-env';
 
-const env = { PORT: 0, ENGINE_LIB_PATH: libPath(), CORS_ORIGIN: '', HYPERLIQUID_INFO_URL: 'https://hl.test/info' };
+const env = testEnv;
 
 // gt / lt (not crosses_*): SmaCrossover HOLDS Long while fast > slow, it does not fire on the cross bar only.
 // Same tree as the C++ oracle in engine/tests/test_equivalence.cpp.
