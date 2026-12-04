@@ -9,6 +9,7 @@
 - `BacktesterPage()` — form page; on submit runs the backtest and navigates to /results ✅
   - `handleRunBacktest(request)` — calls the API, passes the response through router state ✅
     - `runBacktest(request)` ✅ → api/client.ts
+    - `errorMessage(e)` ✅ → utils/error-message.ts
   - `<StrategyForm onRun>` ✅ → components/StrategyForm.tsx
 
 ## pages/ResultsPage.tsx
@@ -21,7 +22,14 @@
   - `handleSubmissionOfParams()` — dates → Unix seconds, calls onRun ✅
 - `MetricsPanel({ resultMetrics })` — the 7 metrics ✅
 - `TradeTable({ trades })` — trades list ✅
+- `RulePreview({ rule, attempts })` — readable LONG/SHORT lines + folded raw JSON ✅
+  - `describeRule(rule)` ✅ → utils/describe-rule.ts
 - `EquityChart` ⬜ — empty file (could reuse shared/ui/TimeSeriesChart)
 
 ## api/client.ts
-- `runBacktest(request)` — POST http://localhost:8080/api/backtest (hard-coded URL: move to shared/api/http.ts) ✅
+- `runBacktest(request)` — POST /api/backtest via `postJson` → shared/api/http.ts (relative URL) ✅
+
+## utils/ (pure, tested next to them: *.test.ts)
+- `describeRule(rule)` / `describeNode(node)` — rule AST → readable text; unknown type → TYPE(params) ✅
+  - `describeIndicator(node)` — TYPE(source, params…).output ✅
+- `errorMessage(error)` — HttpError status + engineCode → user sentence; else "Network error" ✅

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { type BacktestRequest, type BacktestResponse } from '../types';
 import { runBacktest } from '../api/client';
+import { errorMessage } from '../utils/error-message';
 import StrategyForm from '../components/StrategyForm';
 import { useNavigate } from 'react-router-dom';
 
@@ -22,7 +23,7 @@ function BacktesterPage() {
       // envoie les resultats a la page dediee
       navigate('/results', { state: resOfBacktest });
     } catch (e) {
-      setError((e instanceof Error ? e.message : String(e)));
+      setError(errorMessage(e));
     } finally {
       setLoading(false);
     }
@@ -41,7 +42,7 @@ function BacktesterPage() {
       <div className="loading">
         {loading && <p>Loading...</p>}
       </div>
-      <div className="wieldError">
+      <div className="wieldError" role="alert">
         {error && error}
       </div>
     </>

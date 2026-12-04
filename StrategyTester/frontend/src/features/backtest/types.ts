@@ -53,3 +53,25 @@ export interface BacktestResponse {
   trades: TradeDto[]
 };
 
+
+// ── Voie B (rule built from text) ─────────────────────────────────────────────
+
+/** A node of the rule AST: always {"type": ..., ...params} (schema/strategy-rule.schema.json). */
+export interface RuleNode {
+  type: string,
+  [param: string]: unknown
+};
+
+export interface Rule {
+  version: number,
+  name?: string,
+  description?: string,
+  long: RuleNode,
+  short?: RuleNode
+};
+
+/** POST /api/strategy/parse response (mirror of ParsedRuleResponseDto). */
+export interface ParsedRule {
+  rule: Rule,
+  attempts: number
+};
