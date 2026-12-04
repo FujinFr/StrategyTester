@@ -5,6 +5,7 @@
 //   no market data source / no AI → 503, engineCode -1
 //   AI produced no valid rule     → 422, engineCode -1
 //   body-parser (too large, bad JSON) → its 4xx, engineCode -1
+//   rate limit (throttler)        → 429, engineCode -1, standard Retry-After header
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { HttpArgumentsHost } from '@nestjs/common/interfaces';
 import { STATUS_CODES } from 'node:http';
@@ -34,7 +35,22 @@ export class ApiExceptionFilter implements ExceptionFilter {
       instance: request.url,
       engineCode,
     };
-    http.getResponse<Response>().status(status).type('application/problem+json').json(body);
+    const response: Response = http.getResponse<Response>();
+    if (status === HttpStatus.TOO_MANY_REQUESTS) {
+      setStandardRetryAfter(response);
+    }
+    response.status(status).type('application/problem+json').json(body);
+  }
+}
+
+/** A named throttler writes `Retry-After-<name>`; clients only read the standard `Retry-After` (seconds). */
+function setStandardRetryAfter(response: Response): void {
+  const waits: number[] = response.getHeaderNames()
+    .filter((name) => name.startsWith('retry-after'))
+    .map((name) => Number(response.getHeader(name)))
+    .filter(Number.isFinite);
+  if (waits.length > 0) {
+    response.setHeader('Retry-After', String(Math.max(...waits)));
   }
 }
 

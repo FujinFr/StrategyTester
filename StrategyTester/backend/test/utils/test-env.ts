@@ -13,4 +13,7 @@ export const testEnv: Env = {
   OLLAMA_URL: 'http://ollama.test:11434',
   OLLAMA_MODEL: 'test-model',
   RULE_SCHEMA_PATH,
+  // high enough that no functional test is ever throttled (http-security.e2e-spec.ts tests the limits)
+  RATE_LIMIT_PER_MIN: 10_000,
+  BACKTEST_RATE_LIMIT_PER_MIN: 10_000,
 };
