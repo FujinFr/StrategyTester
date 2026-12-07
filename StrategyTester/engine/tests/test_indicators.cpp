@@ -7,6 +7,21 @@
 #include "core/common_types/types.hpp"
 #include "indicators/atr/atr_node.hpp"
 #include "indicators/ema/ema_node.hpp"
+#include "indicators/cmo/cmo_node.hpp"
+#include "indicators/dema/dema_node.hpp"
+#include "indicators/kama/kama_node.hpp"
+#include "indicators/linearreg/linearreg_node.hpp"
+#include "indicators/max/max_node.hpp"
+#include "indicators/min/min_node.hpp"
+#include "indicators/mom/mom_node.hpp"
+#include "indicators/roc/roc_node.hpp"
+#include "indicators/rocp/rocp_node.hpp"
+#include "indicators/stddev/stddev_node.hpp"
+#include "indicators/sum/sum_node.hpp"
+#include "indicators/tema/tema_node.hpp"
+#include "indicators/trima/trima_node.hpp"
+#include "indicators/trix/trix_node.hpp"
+#include "indicators/wma/wma_node.hpp"
 #include "indicators/rsi/rsi_node.hpp"
 #include "indicators/sma/sma_node.hpp"
 #include "rules/values/field/field_node.hpp"
@@ -233,6 +248,62 @@ void testAtrScale() {
     ok(scaled, "ATR of prices * 2^-40 = ATR * 2^-40, bit for bit");
 }
 
+
+// Linear closes 1..12 (close[i] = i + 1), period 3: every value has a closed form.
+template <typename Node>
+void checkLinear(const char *name, int lookback, double (*want)(double c)) {
+    std::vector<double> linear;
+    for (int k = 1; k <= 12; ++k) linear.push_back(k);
+    const std::vector<st::Candle> candles = candlesFromCloses(linear);
+    Node node(close(), 3);
+    char what[128];
+    std::snprintf(what, sizeof what, "%s(close,3): lookback %d", name, lookback);
+    ok(node.prepare(candles) == lookback, what);
+    std::snprintf(what, sizeof what, "%s(close,3): bar %d is NaN (warm-up)", name, lookback - 1);
+    ok(std::isnan(node.eval(candles, lookback - 1)), what);
+    bool match = true;
+    for (int i = lookback; i < 12; ++i) {
+        const double w = want(i + 1.0);
+        match = match && std::fabs(node.eval(candles, i) - w) <= 1e-9 * std::fmax(1.0, std::fabs(w));
+    }
+    std::snprintf(what, sizeof what, "%s(close,3): every bar matches the closed form", name);
+    ok(match, what);
+}
+
+void testPeriodFamily() {
+    std::printf("\n[8] single-series, single-period family on closes 1..12, period 3\n");
+    checkLinear<st::WmaNode>("WMA", 2, [](double c) { return c - 2.0 / 3.0; });           // (1,2,3)/6 weights
+    checkLinear<st::DemaNode>("DEMA", 4, [](double c) { return c; });                     // 2·EMA − EMA(EMA) cancels the lag
+    checkLinear<st::TemaNode>("TEMA", 6, [](double c) { return c; });                     // same, third order
+    checkLinear<st::TrimaNode>("TRIMA", 2, [](double c) { return c - 1.0; });             // (1,2,1)/4 weights
+    checkLinear<st::LinearregNode>("LINEARREG", 2, [](double c) { return c; });           // exact fit on a line
+    checkLinear<st::StddevNode>("STDDEV", 2, [](double) { return std::sqrt(2.0 / 3.0); }); // population stddev of 3 steps
+    checkLinear<st::MaxNode>("MAX", 2, [](double c) { return c; });
+    checkLinear<st::MinNode>("MIN", 2, [](double c) { return c - 2.0; });
+    checkLinear<st::SumNode>("SUM", 2, [](double c) { return 3.0 * c - 3.0; });
+    checkLinear<st::MomNode>("MOM", 3, [](double) { return 3.0; });
+    checkLinear<st::RocNode>("ROC", 3, [](double c) { return 300.0 / (c - 3.0); });
+    checkLinear<st::RocpNode>("ROCP", 3, [](double c) { return 3.0 / (c - 3.0); });
+    checkLinear<st::CmoNode>("CMO", 3, [](double) { return 100.0; });                     // gains only
+    checkLinear<st::TrixNode>("TRIX", 7, [](double c) { return 100.0 / (c - 4.0); });     // 1-bar ROC of EMA³ (lag 3)
+
+    // KAMA: efficiency ratio 1 on a line → sc = (2/3)², seeded on the previous close
+    std::vector<double> linear;
+    for (int k = 1; k <= 12; ++k) linear.push_back(k);
+    const std::vector<st::Candle> candles = candlesFromCloses(linear);
+    st::KamaNode kama(close(), 3);
+    ok(kama.prepare(candles) == 3, "KAMA(close,3): lookback 3");
+    ok(std::isnan(kama.eval(candles, 2)), "KAMA(close,3): bar 2 is NaN");
+    near(kama.eval(candles, 3), 3.0 + 4.0 / 9.0, "KAMA(close,3): bar 3 = 3 + 4/9");
+
+    // TA-Lib minimum periods are enforced by the ctor
+    bool threw = false;
+    try { st::LinearregNode bad(close(), 1); } catch (const std::invalid_argument &) { threw = true; }
+    ok(threw, "LINEARREG period 1 → invalid_argument (TA-Lib minimum 2)");
+    threw = false;
+    try { st::MomNode nullSource(nullptr, 3); } catch (const std::invalid_argument &) { threw = true; }
+    ok(threw, "null source → invalid_argument");
+}
 } // namespace
 
 int main() {
@@ -244,6 +315,7 @@ int main() {
     testRsiScaleInvariance();
     testAtrHandValues();
     testAtrScale();
+    testPeriodFamily();
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;

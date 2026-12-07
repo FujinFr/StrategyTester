@@ -160,8 +160,8 @@ void testErrors() {
     expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"sma","period":10}}})", "long: missing \"right\"");
     expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"bar"},"right":{"type":"const","value":1}}})",
                 "long.left.type: unknown 'bar'");
-    expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"wma","period":3},"right":{"type":"const","value":1}}})",
-                "long.left: type 'wma' not implemented yet");
+    expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"sar"},"right":{"type":"const","value":1}}})",
+                "long.left: type 'sar' not implemented yet");
     expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"sma","period":0},"right":{"type":"const","value":1}}})",
                 "long.left.period: must be in [1, 5000], got 0");
     expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"sma","period":6000},"right":{"type":"const","value":1}}})",
@@ -246,6 +246,22 @@ void testNanPropagation(const std::vector<st::Candle> &candles) {
 
 } // namespace
 
+void testPeriodFamily(const std::vector<st::Candle> &candles) {
+    std::printf("\n[7] every single-period type of the schema parses, with TA-Lib's lookback\n");
+    const std::pair<const char *, int> types[] = {
+        {"wma", 2}, {"dema", 4}, {"tema", 6}, {"trima", 2}, {"kama", 3}, {"linearreg", 2}, {"stddev", 2},
+        {"max", 2}, {"min", 2}, {"sum", 2}, {"roc", 3}, {"rocp", 3}, {"mom", 3}, {"cmo", 3}, {"trix", 7}};
+    for (const auto &[type, lookback] : types) {
+        st::ParsedRule rule = st::parseRule(std::string(R"({"version":1,"long":{"type":"gt","left":{"type":")") + type +
+                                            R"(","period":3},"right":{"type":"const","value":0}}})");
+        ok(rule.longRule->prepare(candles) == lookback, std::string(type) + ": parsed, lookback " + std::to_string(lookback));
+    }
+    expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"cmo","period":1},"right":{"type":"const","value":0}}})",
+                "long.left: CmoNode");
+    expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"wma","period":3,"lookback":2},"right":{"type":"const","value":0}}})",
+                "lookback");
+}
+
 int main() {
     const std::vector<st::Candle> candles = sineCandles(400);
     testOracle(candles);
@@ -254,6 +270,7 @@ int main() {
     testErrors();
     testHardening();
     testNanPropagation(candles);
+    testPeriodFamily(candles);
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;

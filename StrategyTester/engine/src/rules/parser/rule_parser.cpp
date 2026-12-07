@@ -3,6 +3,21 @@
 #include "indicators/atr/atr_node.hpp"
 #include "indicators/ema/ema_node.hpp"
 #include "indicators/rsi/rsi_node.hpp"
+#include "indicators/wma/wma_node.hpp"
+#include "indicators/dema/dema_node.hpp"
+#include "indicators/tema/tema_node.hpp"
+#include "indicators/trima/trima_node.hpp"
+#include "indicators/kama/kama_node.hpp"
+#include "indicators/linearreg/linearreg_node.hpp"
+#include "indicators/stddev/stddev_node.hpp"
+#include "indicators/max/max_node.hpp"
+#include "indicators/min/min_node.hpp"
+#include "indicators/sum/sum_node.hpp"
+#include "indicators/roc/roc_node.hpp"
+#include "indicators/rocp/rocp_node.hpp"
+#include "indicators/mom/mom_node.hpp"
+#include "indicators/cmo/cmo_node.hpp"
+#include "indicators/trix/trix_node.hpp"
 #include "indicators/sma/sma_node.hpp"
 #include "rules/conditions/between/between_node.hpp"
 #include "rules/conditions/compare/compare_node.hpp"
@@ -44,6 +59,10 @@ namespace st {
             {"const", {"value"}}, {"field", {"name"}},
             {"add", {"left", "right"}}, {"sub", {"left", "right"}}, {"mul", {"left", "right"}}, {"div", {"left", "right"}},
             {"sma", {"source", "period"}}, {"ema", {"source", "period"}}, {"rsi", {"source", "period"}},
+            {"wma", {"source", "period"}}, {"dema", {"source", "period"}}, {"tema", {"source", "period"}}, {"trima", {"source", "period"}},
+            {"kama", {"source", "period"}}, {"linearreg", {"source", "period"}}, {"stddev", {"source", "period"}}, {"max", {"source", "period"}},
+            {"min", {"source", "period"}}, {"sum", {"source", "period"}}, {"roc", {"source", "period"}}, {"rocp", {"source", "period"}},
+            {"mom", {"source", "period"}}, {"cmo", {"source", "period"}}, {"trix", {"source", "period"}},
             {"atr", {"period"}},
             {"gt", {"left", "right"}}, {"gte", {"left", "right"}}, {"lt", {"left", "right"}},
             {"lte", {"left", "right"}}, {"eq", {"left", "right"}}, {"neq", {"left", "right"}},
@@ -218,6 +237,8 @@ namespace st {
             return withPath(path, [&] { return std::make_unique<Node>(std::move(source), period); });
         }
 
+        using ValueBuilder = std::unique_ptr<ValueNode> (*)(const json &, const std::string &);
+
         std::unique_ptr<ValueNode> parseValue(const json &node, const std::string &path)
         {
             static const std::unordered_map<std::string, Op> arith = {
@@ -244,17 +265,30 @@ namespace st {
                                                    parseValue(member(node, "right", path), path + ".right"),
                                                    op->second);
             }
-            if (type == "sma")
+            // single-series, single-period indicators: one row per schema type
+            static const std::unordered_map<std::string, ValueBuilder> periodNodes = {
+                {"sma", &periodNode<SmaNode>},
+                {"ema", &periodNode<EmaNode>},
+                {"rsi", &periodNode<RsiNode>},
+                {"wma", &periodNode<WmaNode>},
+                {"dema", &periodNode<DemaNode>},
+                {"tema", &periodNode<TemaNode>},
+                {"trima", &periodNode<TrimaNode>},
+                {"kama", &periodNode<KamaNode>},
+                {"linearreg", &periodNode<LinearregNode>},
+                {"stddev", &periodNode<StddevNode>},
+                {"max", &periodNode<MaxNode>},
+                {"min", &periodNode<MinNode>},
+                {"sum", &periodNode<SumNode>},
+                {"roc", &periodNode<RocNode>},
+                {"rocp", &periodNode<RocpNode>},
+                {"mom", &periodNode<MomNode>},
+                {"cmo", &periodNode<CmoNode>},
+                {"trix", &periodNode<TrixNode>},
+            };
+            if (const auto build = periodNodes.find(type); build != periodNodes.end())
             {
-                return periodNode<SmaNode>(node, path);
-            }
-            if (type == "ema")
-            {
-                return periodNode<EmaNode>(node, path);
-            }
-            if (type == "rsi")
-            {
-                return periodNode<RsiNode>(node, path);
+                return build->second(node, path);
             }
             if (type == "atr")
             {
