@@ -9,11 +9,6 @@ on:
       - "StrategyTester/engine/**"
       - "StrategyTester/Makefile"
       - ".github/workflows/engine.yml"
-  pull_request:
-    paths:
-      - "StrategyTester/engine/**"
-      - "StrategyTester/Makefile"
-      - ".github/workflows/engine.yml"
 
 # Jeton en lecture seule : ce job ne pousse rien, ne publie rien.
 permissions:

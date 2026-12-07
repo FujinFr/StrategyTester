@@ -9,10 +9,6 @@ on:
     paths:
       - "StrategyTester/frontend/**"
       - ".github/workflows/frontend.yml"
-  pull_request:
-    paths:
-      - "StrategyTester/frontend/**"
-      - ".github/workflows/frontend.yml"
 
 permissions:
   contents: read
