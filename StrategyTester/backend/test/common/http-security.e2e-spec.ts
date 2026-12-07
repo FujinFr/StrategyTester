@@ -1,11 +1,12 @@
 // HTTP hardening: helmet headers on every answer, and a per-IP rate limit on the backtests
-// (a backtest is CPU-bound: without a limit one client can saturate the engine's thread pool).
+// (a backtest or an AI parse is CPU-bound: without a limit one client can saturate the machine).
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
+import { StrategyParseService } from '../../src/strategy/services/strategy-parse.service';
 import { testEnv } from '../utils/test-env';
 
 const env = { ...testEnv, RATE_LIMIT_PER_MIN: 100, BACKTEST_RATE_LIMIT_PER_MIN: 2 };
@@ -20,6 +21,7 @@ describe('HTTP security', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(env)] })
       .overrideProvider(MarketDataRepository).useValue({ findCandles: async () => candles })
+      .overrideProvider(StrategyParseService).useValue({ parse: async () => ({}) })
       .compile();
     app = moduleRef.createNestApplication({ logger: false });
     configureApp(app);
@@ -42,5 +44,11 @@ describe('HTTP security', () => {
     expect(res.status).toBe(429);
     expect(res.body.engineCode).toBe(-1);
     expect(res.headers['retry-after']).toBeDefined();
+  });
+
+  it('AI parsing shares the heavy budget: once the backtests spent it → 429, Ollama never called', async () => {
+    const res = await request(app.getHttpServer()).post('/api/strategy/parse').send({ text: 'buy when SMA 10 crosses SMA 30' });
+    expect(res.status).toBe(429);
+    expect(res.body.engineCode).toBe(-1);
   });
 });
