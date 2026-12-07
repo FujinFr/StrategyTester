@@ -2,7 +2,7 @@ name: Claude Code Review
 
 # On-demand only, to save tokens: never runs on push / PR open / sync.
 # Trigger it by either:
-#   - commenting `@claude-review` on a pull request (repo owner only), or
+#   - commenting `/claude-review` on a pull request (repo owner only), or
 #   - Actions tab → "Claude Code Review" → Run workflow, with the PR number.
 on:
   issue_comment:
@@ -20,7 +20,7 @@ jobs:
     if: |
       github.event_name == 'workflow_dispatch' ||
       (github.event.issue.pull_request &&
-       startsWith(github.event.comment.body, '@claude-review') &&
+       startsWith(github.event.comment.body, '/claude-review') &&
        github.event.comment.author_association == 'OWNER')
     runs-on: ubuntu-latest
     permissions:
