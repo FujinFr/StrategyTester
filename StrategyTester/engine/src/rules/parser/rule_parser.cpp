@@ -1,6 +1,12 @@
 #include "rules/parser/rule_parser.hpp"
 
 #include "indicators/atr/atr_node.hpp"
+#include "indicators/natr/natr_node.hpp"
+#include "indicators/adx/adx_node.hpp"
+#include "indicators/adxr/adxr_node.hpp"
+#include "indicators/cci/cci_node.hpp"
+#include "indicators/willr/willr_node.hpp"
+#include "indicators/dx/dx_node.hpp"
 #include "indicators/ema/ema_node.hpp"
 #include "indicators/rsi/rsi_node.hpp"
 #include "indicators/wma/wma_node.hpp"
@@ -63,7 +69,7 @@ namespace st {
             {"kama", {"source", "period"}}, {"linearreg", {"source", "period"}}, {"stddev", {"source", "period"}}, {"max", {"source", "period"}},
             {"min", {"source", "period"}}, {"sum", {"source", "period"}}, {"roc", {"source", "period"}}, {"rocp", {"source", "period"}},
             {"mom", {"source", "period"}}, {"cmo", {"source", "period"}}, {"trix", {"source", "period"}},
-            {"atr", {"period"}},
+            {"atr", {"period"}}, {"natr", {"period"}}, {"adx", {"period"}}, {"adxr", {"period"}}, {"cci", {"period"}}, {"willr", {"period"}}, {"dx", {"period"}},
             {"gt", {"left", "right"}}, {"gte", {"left", "right"}}, {"lt", {"left", "right"}},
             {"lte", {"left", "right"}}, {"eq", {"left", "right"}}, {"neq", {"left", "right"}},
             {"crosses_above", {"left", "right"}}, {"crosses_below", {"left", "right"}},
@@ -96,9 +102,7 @@ namespace st {
 
         // Indicators the schema lists but the engine does not compute yet.
         const char *const kNotImplemented[] = {
-            "wma", "dema", "tema", "trima", "kama", "linearreg", "stddev", "max", "min", "sum",
-            "roc", "rocp", "mom", "cmo", "trix", "natr", "trange", "adx", "adxr", "cci", "willr", "dx",
-            "macd", "bbands", "stoch", "stochrsi", "aroon", "obv", "ad", "adosc", "mfi",
+            "trange", "macd", "bbands", "stoch", "stochrsi", "aroon", "obv", "ad", "adosc", "mfi",
             "avgprice", "medprice", "typprice", "wclprice", "sar", "ultosc"};
 
         [[noreturn]] void fail(const std::string &path, const std::string &why)
@@ -237,6 +241,14 @@ namespace st {
             return withPath(path, [&] { return std::make_unique<Node>(std::move(source), period); });
         }
 
+        // high/low/close indicator: period only, no source
+        template <typename Node>
+        std::unique_ptr<ValueNode> hlcNode(const json &node, const std::string &path)
+        {
+            const int period = periodOf(node, "period", path);
+            return withPath(path, [&] { return std::make_unique<Node>(period); });
+        }
+
         using ValueBuilder = std::unique_ptr<ValueNode> (*)(const json &, const std::string &);
 
         std::unique_ptr<ValueNode> parseValue(const json &node, const std::string &path)
@@ -290,10 +302,19 @@ namespace st {
             {
                 return build->second(node, path);
             }
-            if (type == "atr")
+            // high/low/close indicators: no source, they read the candles directly
+            static const std::unordered_map<std::string, ValueBuilder> hlcNodes = {
+                {"atr", &hlcNode<AtrNode>},
+                {"natr", &hlcNode<NatrNode>},
+                {"adx", &hlcNode<AdxNode>},
+                {"adxr", &hlcNode<AdxrNode>},
+                {"cci", &hlcNode<CciNode>},
+                {"willr", &hlcNode<WillrNode>},
+                {"dx", &hlcNode<DxNode>},
+            };
+            if (const auto build = hlcNodes.find(type); build != hlcNodes.end())
             {
-                const int period = periodOf(node, "period", path);
-                return withPath(path, [&] { return std::make_unique<AtrNode>(period); });
+                return build->second(node, path);
             }
             unknownType(type, path);
         }

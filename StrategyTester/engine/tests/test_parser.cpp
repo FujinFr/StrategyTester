@@ -250,7 +250,8 @@ void testPeriodFamily(const std::vector<st::Candle> &candles) {
     std::printf("\n[7] every single-period type of the schema parses, with TA-Lib's lookback\n");
     const std::pair<const char *, int> types[] = {
         {"wma", 2}, {"dema", 4}, {"tema", 6}, {"trima", 2}, {"kama", 3}, {"linearreg", 2}, {"stddev", 2},
-        {"max", 2}, {"min", 2}, {"sum", 2}, {"roc", 3}, {"rocp", 3}, {"mom", 3}, {"cmo", 3}, {"trix", 7}};
+        {"max", 2}, {"min", 2}, {"sum", 2}, {"roc", 3}, {"rocp", 3}, {"mom", 3}, {"cmo", 3}, {"trix", 7},
+        {"natr", 3}, {"adx", 5}, {"adxr", 7}, {"cci", 2}, {"willr", 2}, {"dx", 3}};
     for (const auto &[type, lookback] : types) {
         st::ParsedRule rule = st::parseRule(std::string(R"({"version":1,"long":{"type":"gt","left":{"type":")") + type +
                                             R"(","period":3},"right":{"type":"const","value":0}}})");
@@ -258,6 +259,8 @@ void testPeriodFamily(const std::vector<st::Candle> &candles) {
     }
     expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"cmo","period":1},"right":{"type":"const","value":0}}})",
                 "long.left: CmoNode");
+    expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"adx","period":3,"source":{"type":"field","name":"close"}},"right":{"type":"const","value":0}}})",
+                "long.left.source: unknown key");
     expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"wma","period":3,"lookback":2},"right":{"type":"const","value":0}}})",
                 "lookback");
 }

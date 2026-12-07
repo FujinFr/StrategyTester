@@ -6,6 +6,12 @@
 
 #include "core/common_types/types.hpp"
 #include "indicators/atr/atr_node.hpp"
+#include "indicators/natr/natr_node.hpp"
+#include "indicators/adx/adx_node.hpp"
+#include "indicators/adxr/adxr_node.hpp"
+#include "indicators/cci/cci_node.hpp"
+#include "indicators/willr/willr_node.hpp"
+#include "indicators/dx/dx_node.hpp"
 #include "indicators/ema/ema_node.hpp"
 #include "indicators/cmo/cmo_node.hpp"
 #include "indicators/dema/dema_node.hpp"
@@ -304,6 +310,45 @@ void testPeriodFamily() {
     try { st::MomNode nullSource(nullptr, 3); } catch (const std::invalid_argument &) { threw = true; }
     ok(threw, "null source → invalid_argument");
 }
+
+// Steady uptrend: close = i + 10, high = close + 1, low = close - 1 (every bar: +1, range 2).
+template <typename Node>
+void checkTrend(const char *name, int lookback, double (*want)(double c)) {
+    std::vector<st::Candle> candles;
+    std::time_t t = 1577836800;
+    for (int k = 0; k < 20; ++k) {
+        const double c = k + 10.0;
+        candles.push_back(st::Candle{t, c, c + 1.0, c - 1.0, c, 1000.0});
+        t += 86400;
+    }
+    Node node(3);
+    char what[128];
+    std::snprintf(what, sizeof what, "%s(3): lookback %d", name, lookback);
+    ok(node.prepare(candles) == lookback, what);
+    std::snprintf(what, sizeof what, "%s(3): bar %d is NaN (warm-up)", name, lookback - 1);
+    ok(std::isnan(node.eval(candles, lookback - 1)), what);
+    bool match = true;
+    for (int i = lookback; i < 20; ++i) {
+        const double w = want(i + 10.0);
+        match = match && std::fabs(node.eval(candles, i) - w) <= 1e-9 * std::fmax(1.0, std::fabs(w));
+    }
+    std::snprintf(what, sizeof what, "%s(3): every bar matches the closed form", name);
+    ok(match, what);
+}
+
+void testHlcFamily() {
+    std::printf("\n[9] high/low/close family on a steady uptrend, period 3\n");
+    checkTrend<st::NatrNode>("NATR", 3, [](double c) { return 200.0 / c; });  // TR = 2 every bar
+    checkTrend<st::WillrNode>("WILLR", 2, [](double) { return -25.0; });      // HH = c+1, LL = c-3
+    checkTrend<st::CciNode>("CCI", 2, [](double) { return 100.0; });          // (tp - sma) / (0.015 * 2/3)
+    checkTrend<st::DxNode>("DX", 3, [](double) { return 100.0; });            // only +DM
+    checkTrend<st::AdxNode>("ADX", 5, [](double) { return 100.0; });
+    checkTrend<st::AdxrNode>("ADXR", 7, [](double) { return 100.0; });
+
+    bool threw = false;
+    try { st::AdxNode bad(1); } catch (const std::invalid_argument &) { threw = true; }
+    ok(threw, "ADX period 1 → invalid_argument (TA-Lib minimum 2)");
+}
 } // namespace
 
 int main() {
@@ -316,6 +361,7 @@ int main() {
     testAtrHandValues();
     testAtrScale();
     testPeriodFamily();
+    testHlcFamily();
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;
