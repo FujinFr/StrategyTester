@@ -1,6 +1,6 @@
 import type { Preview } from '@storybook/react-vite'
 // the app's identity, applied to every story
-import '../src/shared/styles/tokens.css'
+import '../src/common/styles/tokens.css'
 
 const preview: Preview = {
   parameters: {

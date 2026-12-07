@@ -25,8 +25,8 @@ function renderPage() {
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
 async function translate(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText(/strategy/i), 'long when sma 10 is above sma 30');
-  await user.click(screen.getByRole('button', { name: /translate/i }));
+  await user.type(screen.getByLabelText(/votre stratégie/i), 'long when sma 10 is above sma 30');
+  await user.click(screen.getByRole('button', { name: /traduire/i }));
 }
 
 async function fillMarket(user: ReturnType<typeof userEvent.setup>) {
@@ -48,20 +48,20 @@ describe('RuleBacktestPage', () => {
     expect(JSON.parse(String(spy.mock.calls[0]?.[1]?.body))).toEqual({ text: 'long when sma 10 is above sma 30' });
 
     await fillMarket(user);
-    await user.click(screen.getByRole('button', { name: /run backtest/i }));
+    await user.click(screen.getByRole('button', { name: /lancer le backtest/i }));
 
     expect(await screen.findByTestId('results-state')).toHaveTextContent('"trades":[]');
     expect(spy.mock.calls[1]?.[0]).toBe('/api/backtest/rule');
     const sent = JSON.parse(String(spy.mock.calls[1]?.[1]?.body));
     expect(JSON.parse(sent.ruleJson)).toEqual(rule);
-    expect(sent).toMatchObject({ coin: 'BTC', initialCapital: 10000, feeBps: 10 });
+    expect(sent).toMatchObject({ coin: 'BTC', interval: '1d', initialCapital: 10000, feeBps: 10 });
     expect(Number.isInteger(sent.beginTime) && Number.isInteger(sent.endTime)).toBe(true);
     expect(sent.beginTime).toBeLessThan(sent.endTime);
   });
 
   it('does not offer to run the backtest before a rule is translated', () => {
     renderPage();
-    expect(screen.queryByRole('button', { name: /run backtest/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /lancer le backtest/i })).not.toBeInTheDocument();
   });
 
   it('shows a targeted message when the AI is unavailable', async () => {
@@ -81,7 +81,7 @@ describe('RuleBacktestPage', () => {
     await translate(user);
     await screen.findByText('SMA(10) > SMA(30)');
     await fillMarket(user);
-    await user.click(screen.getByRole('button', { name: /run backtest/i }));
+    await user.click(screen.getByRole('button', { name: /lancer le backtest/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Impossible value: window too short');
   });
 
@@ -91,9 +91,9 @@ describe('RuleBacktestPage', () => {
     renderPage();
     await translate(user);
     await screen.findByText('SMA(10) > SMA(30)');
-    await user.type(screen.getByLabelText(/strategy/i), ' and rsi');
+    await user.type(screen.getByLabelText(/votre stratégie/i), ' and rsi');
     expect(screen.queryByText('SMA(10) > SMA(30)')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /run backtest/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /lancer le backtest/i })).not.toBeInTheDocument();
   });
 
   it('asks to rephrase when the AI produced no valid rule (422)', async () => {
@@ -114,7 +114,7 @@ describe('RuleBacktestPage', () => {
 
   it('disables Translate while the text is blank', () => {
     renderPage();
-    expect(screen.getByRole('button', { name: /translate/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /traduire/i })).toBeDisabled();
   });
 
   it('an empty capital is shown on the field and nothing is sent', async () => {
@@ -124,7 +124,7 @@ describe('RuleBacktestPage', () => {
     await translate(user);
     await screen.findByText('SMA(10) > SMA(30)');
     await user.type(screen.getByLabelText(/frais/i), '10');
-    await user.click(screen.getByRole('button', { name: /run backtest/i }));
+    await user.click(screen.getByRole('button', { name: /lancer le backtest/i }));
     expect(await screen.findByText(/capital strictement positif/i)).toBeInTheDocument();
     expect(spy).toHaveBeenCalledTimes(1); // the parse only
   });

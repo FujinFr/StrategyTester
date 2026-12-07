@@ -1,5 +1,5 @@
 // TokenTable — main view (spec §15): one row per token, built on <DataTable> (column defs memoised).
-import { DataTable } from '@/shared/ui';
+import { DataTable } from '@/common/components';
 import type { TokenSummary } from '../types';
 void DataTable;
 export interface TokenTableProps {

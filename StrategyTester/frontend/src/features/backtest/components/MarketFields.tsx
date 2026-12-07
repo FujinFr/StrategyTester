@@ -1,6 +1,6 @@
 // MarketFields — the inputs shared by Voie A and Voie B: period, coin, capital, fees. Controlled, MUI.
-import { Stack, TextField } from '@mui/material';
-import type { MarketFieldsValue } from '../types';
+import { MenuItem, Stack, TextField } from '@mui/material';
+import { CANDLE_INTERVALS, type CandleInterval, type MarketFieldsValue } from '../types';
 import type { MarketFieldErrors } from '../utils/market';
 
 type Props = {
@@ -10,7 +10,10 @@ type Props = {
   disabled?: boolean;
 };
 
-const FIELDS: { name: keyof MarketFieldsValue; label: string; type: string }[] = [
+const INTERVAL_LABELS: Record<CandleInterval, string> = { '15m': '15 minutes', '1h': '1 heure', '4h': '4 heures', '1d': '1 jour' };
+
+type TextFieldName = Exclude<keyof MarketFieldsValue, 'interval'>;
+const FIELDS: { name: TextFieldName; label: string; type: string }[] = [
   { name: 'beginDate', label: 'Début', type: 'date' },
   { name: 'endDate', label: 'Fin', type: 'date' },
   { name: 'coin', label: 'Actif (perp Hyperliquid)', type: 'text' },
@@ -21,6 +24,18 @@ const FIELDS: { name: keyof MarketFieldsValue; label: string; type: string }[] =
 export default function MarketFields({ value, onChange, errors = {}, disabled = false }: Props) {
   return (
     <Stack spacing={2}>
+      <TextField
+        select
+        id="interval"
+        label="Bougies"
+        value={value.interval}
+        onChange={(e) => onChange({ ...value, interval: e.target.value as CandleInterval })}
+        disabled={disabled}
+        helperText="Le Sharpe s'annualise selon l'intervalle."
+        slotProps={{ inputLabel: { shrink: true } }}
+      >
+        {CANDLE_INTERVALS.map((i) => <MenuItem key={i} value={i}>{INTERVAL_LABELS[i]}</MenuItem>)}
+      </TextField>
       {FIELDS.map(({ name, label, type }) => (
         <TextField
           key={name}

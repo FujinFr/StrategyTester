@@ -1,0 +1,6 @@
+/* Styles of <StatTile/>. Numbers in mono so tiles align. */
+.st-stat.MuiPaper-root { display: flex; flex-direction: column; gap: var(--st-space-2); padding: var(--st-space-4) var(--st-space-6); border-radius: var(--st-radius-md); }
+.st-stat__value { font-family: var(--st-font-mono); font-size: var(--st-text-lg); font-weight: 600; color: var(--st-text); }
+.st-stat__hint { font-size: var(--st-text-xs); color: var(--st-text-faint); }
+.st-stat--up .st-stat__value { color: var(--st-up); }
+.st-stat--down .st-stat__value { color: var(--st-down); }

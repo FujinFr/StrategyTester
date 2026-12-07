@@ -1,0 +1,3 @@
+/* Styles of <Card/>. */
+.st-card.MuiPaper-root { padding: var(--st-space-6); border-radius: var(--st-radius-lg); box-shadow: var(--st-shadow); }
+.st-card__title.MuiTypography-root { display: block; margin-bottom: var(--st-space-4); }

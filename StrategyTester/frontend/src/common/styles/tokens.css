@@ -1,0 +1,61 @@
+/*
+ * Design tokens — the visual identity of the whole app (backtest AND memecoin).
+ * Rule: a component never writes a raw colour or size, only a var(--…) from here.
+ * Shown in Storybook under "Design system / Tokens".
+ *
+ * Identity: clean and classy — warm white surfaces, espresso text, ONE accent (brown),
+ * and the three market colours reserved for meaning: up, down, warning (muted, not neon).
+ * MUI mirrors these values in mui-theme.ts: change both together.
+ */
+:root {
+  /* surfaces, from back to front */
+  --st-bg: #faf8f5;
+  --st-surface: #ffffff;
+  --st-surface-raised: #f4efe9;
+  --st-border: #e7dfd6;
+
+  /* text */
+  --st-text: #2a1f18;
+  --st-text-muted: #7a6a5d;
+  --st-text-faint: #a89888;
+
+  /* brand */
+  --st-accent: #8b5a2b;
+  --st-accent-strong: #5c3a1e;
+  --st-accent-soft: rgb(139 90 43 / 0.10);
+
+  /* meaning — never decorative */
+  --st-up: #2f7d4f;
+  --st-up-soft: rgb(47 125 79 / 0.10);
+  --st-down: #b4443a;
+  --st-down-soft: rgb(180 68 58 / 0.10);
+  --st-warn: #b7791f;
+  --st-warn-soft: rgb(183 121 31 / 0.12);
+  /* mock / stale data badge (spec §15) */
+  --st-mock: #7c6aa6;
+  --st-mock-soft: rgb(124 106 166 / 0.12);
+
+  /* type: sans for text, mono for EVERY number (columns align) */
+  --st-font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --st-font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --st-text-xs: 0.75rem;
+  --st-text-sm: 0.875rem;
+  --st-text-md: 1rem;
+  --st-text-lg: 1.25rem;
+  --st-text-xl: 1.75rem;
+  --st-text-2xl: 2.75rem;
+
+  /* spacing — 4 px scale */
+  --st-space-1: 4px;
+  --st-space-2: 8px;
+  --st-space-3: 12px;
+  --st-space-4: 16px;
+  --st-space-6: 24px;
+  --st-space-8: 32px;
+  --st-space-12: 48px;
+
+  --st-radius-sm: 6px;
+  --st-radius-md: 10px;
+  --st-radius-lg: 16px;
+  --st-shadow: 0 1px 2px rgb(42 31 24 / 0.04), 0 8px 24px rgb(42 31 24 / 0.06);
+}

@@ -1,5 +1,5 @@
 // Paper portfolio: capital, PnL, drawdown, positions, decision log.
-import { PageHeader, StatTile, DataTable } from '@/shared/ui';
+import { PageHeader, StatTile, DataTable } from '@/common/components';
 import { fetchPortfolio } from '../api/memecoin.api';
 void [PageHeader, StatTile, DataTable, fetchPortfolio];
 

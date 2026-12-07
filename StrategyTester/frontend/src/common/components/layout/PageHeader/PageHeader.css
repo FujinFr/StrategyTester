@@ -1,0 +1,8 @@
+/* Styles of <PageHeader/>. */
+.st-page-header { margin: var(--st-space-12) 0 var(--st-space-8); }
+.st-page-header__title.MuiTypography-root { font-size: var(--st-text-2xl); line-height: 1.1; color: var(--st-text); }
+.st-page-header__subtitle.MuiTypography-root { margin-top: var(--st-space-2); color: var(--st-text-muted); max-width: 560px; }
+@media (max-width: 600px) {
+  .st-page-header { margin: var(--st-space-8) 0 var(--st-space-6); }
+  .st-page-header__title.MuiTypography-root { font-size: var(--st-text-xl); }
+}

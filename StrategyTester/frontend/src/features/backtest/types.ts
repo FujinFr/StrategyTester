@@ -2,15 +2,10 @@
 Traduciton des types c++ ==> java ==> en typescript
 */
 
-//int strategyId, double[] params, double initialCapital, double feeBps, long beginTime, long endTime
-export interface BacktestRequest {
-  coin: string,
+/** POST /api/backtest (Voie A): the market part (shared with Voie B) + a predefined strategy. */
+export interface BacktestRequest extends MarketRequest {
   strategyId: number,
-  params: number[],
-  initialCapital: number,
-  feeBps: number,
-  beginTime: number,
-  endTime: number
+  params: number[]
 };
 
 // double totalReturnPct, double cagrPct, double sharpe, double maxDDPct, double winRatePct, double profitFactor, int numTrades
@@ -57,8 +52,13 @@ export interface BacktestResponse {
 // ── Voie B (rule built from text) ─────────────────────────────────────────────
 
 /** Market part shared by Voie A and Voie B requests (mirror of backend BacktestMarketDto). */
+/** Candle intervals accepted by the backend (mirror of CANDLE_INTERVALS in candle.interface.ts). */
+export const CANDLE_INTERVALS = ['15m', '1h', '4h', '1d'] as const;
+export type CandleInterval = (typeof CANDLE_INTERVALS)[number];
+
 export interface MarketRequest {
   coin: string,
+  interval: CandleInterval,
   initialCapital: number,
   feeBps: number,
   beginTime: number,
@@ -93,6 +93,7 @@ export interface ParsedRule {
 /** The market inputs as typed in the form (strings, dates YYYY-MM-DD). */
 export interface MarketFieldsValue {
   coin: string,
+  interval: CandleInterval,
   beginDate: string,
   endDate: string,
   initialCapital: string,

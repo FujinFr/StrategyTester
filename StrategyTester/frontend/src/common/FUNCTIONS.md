@@ -1,0 +1,37 @@
+# frontend/src/common — function map
+
+> Read this BEFORE writing a function: if it already exists (here or in another part's
+> FUNCTIONS.md), reuse it. Update this file in the same change as the code (add, rename, delete).
+> Format: caller first, the functions it calls indented below, one short line each.
+> ✅ written · ⬜ planned (stub or not created yet) · `→ path` = defined in another file.
+
+Shared by every feature: look here before writing a helper or a component in a feature.
+
+## components/<type>/<Name>/ — design system, imported via the barrel `@/common/components`
+Each: `<Name>.tsx` + `.stories.tsx` (+ `.css` using tokens.css). A new reusable component goes here, in its type.
+- **buttons/** `Button({ children, variant, disabled, onClick, type })` — MUI Button (primary/ghost/danger) ✅
+- **layout/** `PageHeader({ title, subtitle, overline, actions })` — title block of a page ✅
+- **data-display/** `Card({ title, children })` — MUI Paper + overline title ✅
+- **data-display/** `StatTile({ label, value, delta, hint })` — one metric, mono value, signed delta colour ✅
+- **data-display/** `Badge({ children, tone })` — tone = meaning (up/down/warn/mock/neutral/accent) ✅
+- **data-display/** `DataTable({ rows, columns, empty })` — TanStack Table v9 `useTable`, sortable ⬜
+- **charts/** `TimeSeriesChart({ points, height })` — lightweight-charts line, created/removed in useEffect, themed from tokens ✅
+- **feedback/** `ErrorMessage({ message })` — page error banner (MUI Alert, role=alert, keeps \n); nothing if empty ✅
+- **feedback/** `Loader({ active, label })` — page progress bar (MUI LinearProgress); nothing if inactive ✅
+- **forms/** — generic inputs (none yet; feature forms stay in their feature)
+
+## api/http.ts
+- `getJson(path)` — GET relative URL, throws HttpError on !ok ✅
+- `postJson(path, body)` — POST JSON, throws HttpError on !ok ✅
+  - `readResponse(response)` — !ok → HttpError, else JSON ✅
+- `HttpError(status, body)` — status + raw body + problem+json `detail` / `engineCode` ✅
+  - `parseProblem(body)` — typed fields of a problem+json body, {} otherwise ✅
+
+## utils/format.ts — Intl fr-FR, dates in UTC (tested: format.test.ts)
+- `formatNumber(value, digits)` ✅ · `formatPercent(value, digits)` ✅ — non-finite → "—"
+- `formatUtc(ms)` ✅ — dd/MM/yyyy HH:mm UTC
+- `formatSol(lamports)` ⬜
+
+## styles/
+- `tokens.css` — the design tokens (no function) ✅ · `Tokens.mdx` — Storybook page ✅
+- `muiTheme` (styles/mui-theme.ts) — MUI dark theme mirroring tokens.css ✅

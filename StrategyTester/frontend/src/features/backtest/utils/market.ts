@@ -26,12 +26,12 @@ export function toMarketRequest(fields: MarketFieldsValue): MarketResult {
   else if (beginTime >= endTime) errors.endDate = 'La fin doit être après le début.';
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, request: { coin, initialCapital, feeBps, beginTime, endTime } };
+  return { ok: true, request: { coin, interval: fields.interval, initialCapital, feeBps, beginTime, endTime } };
 }
 
 /** Default values: BTC, from the epoch to today in the user's zone (the backend clips to the history). */
 export function defaultMarketFields(): MarketFieldsValue {
-  return { coin: 'BTC', beginDate: '1970-01-01', endDate: todayLocal(), initialCapital: '', feeBps: '' };
+  return { coin: 'BTC', interval: '1d', beginDate: '1970-01-01', endDate: todayLocal(), initialCapital: '', feeBps: '' };
 }
 
 /** '' or blanks → NaN (unlike Number('') which gives 0). */

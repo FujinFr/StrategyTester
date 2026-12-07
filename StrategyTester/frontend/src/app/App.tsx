@@ -1,21 +1,23 @@
-import { Link, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet } from 'react-router-dom';
 
-// la bar de navigation (liens vers accueil et backtest)
-
-// ICI TOUT EST VISIBLE QU'IMPORTE OU ON EST DANS L'APP ==> on ne modifie que l'outlet
+// Layout shown on every page: the top bar, then the routed page in the content column.
 function App() {
   return (
     <>
-      <nav className="navbar">
-        <Link to="/">Accueil</Link>
-        <br></br>
-        <Link to="/backtest">Backtest</Link>
-        <br></br>
-        <Link to="/backtest/rule">Backtest (texte)</Link>
-        <br></br>
-        <Link to="/memecoin">Memecoins</Link>
-      </nav>
-      <Outlet />
+      <header className="st-nav">
+        <nav className="st-nav__inner">
+          <Link to="/" className="st-brand">
+            <span className="st-brand__mark" aria-hidden="true" />
+            StrategyTester
+          </Link>
+          <NavLink to="/backtest" end className="st-nav__link">Backtest</NavLink>
+          <NavLink to="/backtest/rule" className="st-nav__link">Texte (IA)</NavLink>
+          <NavLink to="/memecoin" className="st-nav__link">Memecoins</NavLink>
+        </nav>
+      </header>
+      <main className="st-main">
+        <Outlet />
+      </main>
     </>
   );
 }
