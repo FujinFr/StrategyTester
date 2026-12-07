@@ -10,10 +10,6 @@ on:
     paths:
       - "StrategyTester/memecoin/**"
       - ".github/workflows/memecoin.yml"
-  pull_request:
-    paths:
-      - "StrategyTester/memecoin/**"
-      - ".github/workflows/memecoin.yml"
 
 permissions:
   contents: read

@@ -21,12 +21,6 @@ on:
       - "StrategyTester/engine/**"
       - "StrategyTester/Makefile"
       - ".github/workflows/backend.yml"
-  pull_request:
-    paths:
-      - "StrategyTester/backend/**"
-      - "StrategyTester/engine/**"
-      - "StrategyTester/Makefile"
-      - ".github/workflows/backend.yml"
 
 permissions:
   contents: read
