@@ -6,25 +6,50 @@ import type { Env } from '../../config/env';
 import { IntegrationRequestError } from '../../integrations/common/errors/integration.errors';
 import type { IHyperliquidCandle } from '../../integrations/hyperliquid/interfaces/hyperliquid.interface';
 import { candleSnapshot } from '../../integrations/hyperliquid/POST/info/candle-snapshot';
-import { MarketDataUnavailableError } from '../errors/market-data.errors';
+import { meta } from '../../integrations/hyperliquid/POST/info/meta';
+import { MarketDataRequestError, MarketDataUnavailableError } from '../errors/market-data.errors';
 import { CANDLE_INTERVAL_MS, type ICandle, type ICandleWindow } from '../interfaces/candle.interface';
-import { toCandle } from '../utils/candles.utils';
+import { toCandle, windowCoverageProblem } from '../utils/candles.utils';
 
 /** Safety net: reaching it is an error, never a silently truncated history. */
 const MAX_PAGES = 50;
+/** How long the list of Hyperliquid coins is trusted before being fetched again. */
+const COIN_LIST_TTL_MS = 3_600_000;
 
 @Injectable()
 export class MarketDataRepository {
+  /** Cached coin list (null = never fetched); a failed fetch is not cached. */
+  private coins: { names: Set<string>; expiresAt: number } | null = null;
+
   constructor(@Inject(ENV) private readonly env: Env) {}
 
-  /** Closed candles of the window at its interval, sorted by time ascending, bounds included. */
+  /**
+   * Closed candles of the window at its interval, sorted by time ascending, bounds included.
+   * Unknown coin, empty or truncated window → MarketDataRequestError (400); source down → 503.
+   */
   async findCandles(window: ICandleWindow): Promise<ICandle[]> {
+    let candles: ICandle[];
     try {
+      await this.assertKnownCoin(window.coin);
       const raw: IHyperliquidCandle[] = await this.fetchAllPages(window);
-      return this.toWindowCandles(raw, window);
+      candles = this.toWindowCandles(raw, window);
     } catch (error) {
       if (error instanceof IntegrationRequestError) throw new MarketDataUnavailableError(error.message);
       throw error;
+    }
+    const problem: string | null = windowCoverageProblem(candles, window);
+    if (problem !== null) throw new MarketDataRequestError(problem);
+    return candles;
+  }
+
+  /** Hyperliquid answers an unknown coin with HTTP 500 "null": check the listed coins first. */
+  private async assertKnownCoin(coin: string): Promise<void> {
+    if (this.coins === null || Date.now() >= this.coins.expiresAt) {
+      const names: string[] = await meta(this.env.HYPERLIQUID_INFO_URL);
+      this.coins = { names: new Set(names), expiresAt: Date.now() + COIN_LIST_TTL_MS };
+    }
+    if (!this.coins.names.has(coin)) {
+      throw new MarketDataRequestError(`unknown coin ${coin}: not listed by Hyperliquid`);
     }
   }
 

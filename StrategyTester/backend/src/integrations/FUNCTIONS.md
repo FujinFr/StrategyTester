@@ -20,6 +20,11 @@
   - `post(url, headers, body)` ✅ → ../post.ts
   - `readJson(response)` ✅ → common/read-json.ts
 
+## hyperliquid/POST/info/meta.ts
+- `meta(infoUrl)` — one `POST <HYPERLIQUID_INFO_URL> {type:"meta"}`, returns the coin names (delisted included), zod-validated ✅
+  - `post(url, headers, body)` ✅ → ../post.ts
+  - `readJson(response)` ✅ → common/read-json.ts
+
 ## hyperliquid/ (no functions)
 - `interfaces/hyperliquid.interface.ts` — IHyperliquidCandle, IHyperliquidCandleSnapshotRequest, THyperliquidInterval
 - `errors/hyperliquid.errors.ts` — HyperliquidRequestError (extends IntegrationRequestError)

@@ -1,7 +1,7 @@
 // ≈ ApiExceptionHandler.java: every error leaves as RFC 9457 problem details with `engineCode`.
 //   engine codes 1, 5             → 400
 //   engine codes 2, 3, 4, unknown → 500
-//   validation / bad argument     → 400, engineCode -1
+//   validation / bad argument / candles that do not exist → 400, engineCode -1
 //   no market data source / no AI → 503, engineCode -1
 //   AI produced no valid rule     → 422, engineCode -1
 //   body-parser (too large, bad JSON) → its 4xx, engineCode -1
@@ -12,7 +12,7 @@ import { STATUS_CODES } from 'node:http';
 import type { Request, Response } from 'express';
 import { EngineCode } from '../../engine/interfaces/engine.interface';
 import { EngineError, InvalidCandleLayoutError } from '../../engine/errors/engine.errors';
-import { MarketDataUnavailableError } from '../../market-data/errors/market-data.errors';
+import { MarketDataRequestError, MarketDataUnavailableError } from '../../market-data/errors/market-data.errors';
 import { AiUnavailableError, RuleGenerationError } from '../../strategy/errors/strategy.errors';
 import { IProblemDetails, NOT_FROM_ENGINE } from '../interfaces/problem-details.interface';
 
@@ -65,7 +65,7 @@ function classify(exception: unknown): { status: number; detail: string; engineC
   if (exception instanceof RuleGenerationError) {
     return { status: HttpStatus.UNPROCESSABLE_ENTITY, detail: exception.message, engineCode: NOT_FROM_ENGINE };
   }
-  if (exception instanceof InvalidCandleLayoutError) {
+  if (exception instanceof InvalidCandleLayoutError || exception instanceof MarketDataRequestError) {
     return { status: HttpStatus.BAD_REQUEST, detail: exception.message, engineCode: NOT_FROM_ENGINE };
   }
   if (exception instanceof HttpException) {
