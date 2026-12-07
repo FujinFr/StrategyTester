@@ -2,6 +2,7 @@ name: Claude Code
 
 # On-demand assistant, pull requests only: runs when the repo owner mentions
 # @claude in a PR comment, review comment or review. Never on issues.
+# `@claude-review` is excluded: it belongs to claude-code-review.yml.
 on:
   issue_comment:
     types: [created]
@@ -15,12 +16,15 @@ jobs:
     if: |
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
        contains(github.event.comment.body, '@claude') &&
+       !contains(github.event.comment.body, '@claude-review') &&
        github.event.comment.author_association == 'OWNER') ||
       (github.event_name == 'pull_request_review_comment' &&
        contains(github.event.comment.body, '@claude') &&
+       !contains(github.event.comment.body, '@claude-review') &&
        github.event.comment.author_association == 'OWNER') ||
       (github.event_name == 'pull_request_review' &&
        contains(github.event.review.body, '@claude') &&
+       !contains(github.event.review.body, '@claude-review') &&
        github.event.review.author_association == 'OWNER')
     runs-on: ubuntu-latest
     permissions:
