@@ -7,7 +7,7 @@ Voie B, text → rule. The backend is customs + orchestrator, never builder: the
 at POST /api/backtest/rule.
 
 ## controllers/strategy.controller.ts
-- `StrategyController.parse(body)` — POST /api/strategy/parse ✅
+- `StrategyController.parse(body)` — POST /api/strategy/parse, @HeavyRoute() (shares the per-IP backtest budget) ✅
   - `StrategyParseService.parse(text)` ✅ → services/strategy-parse.service.ts
 
 ## services/strategy-parse.service.ts

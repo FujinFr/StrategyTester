@@ -1,14 +1,18 @@
 // POST /api/strategy/parse (Voie B): text → validated rule, shown to the user before the backtest.
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import {
-  ApiBadRequestResponse, ApiOkResponse, ApiServiceUnavailableResponse, ApiTags, ApiUnprocessableEntityResponse,
+  ApiBadRequestResponse, ApiOkResponse, ApiServiceUnavailableResponse, ApiTags, ApiTooManyRequestsResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
+import { HeavyRoute } from '../../common/decorators/heavy-route.decorator';
 import { ParseStrategyDto } from '../dto/parse-strategy.dto';
 import { ParsedRuleResponseDto } from '../dto/parsed-rule-response.dto';
 import type { IParsedRule } from '../interfaces/strategy.interface';
 import { StrategyParseService } from '../services/strategy-parse.service';
 
 @ApiTags('Strategy')
+@ApiTooManyRequestsResponse({ description: 'Per-IP heavy-route limit reached (shared with backtests, BACKTEST_RATE_LIMIT_PER_MIN), see Retry-After' })
+@HeavyRoute()
 @Controller('strategy')
 export class StrategyController {
   constructor(private readonly strategyParseService: StrategyParseService) {}
