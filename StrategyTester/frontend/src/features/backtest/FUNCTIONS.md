@@ -35,6 +35,7 @@
 - `TradeTable({ trades })` — MUI Table, Badge for side/result, formatUtc ✅
 - `EquityChart` ✅ — equity curve, via common/components (charts/TimeSeriesChart)
   - `toTimeSeries(equity)` — EquityPoint[] → TimeSeriesPoint[] ✅
+  - `toTradeMarkers(trades)` — utils/trade-markers: entry arrow (L ▲ below / S ▼ above) + exit dot coloured by returnPct sign, sorted by time ✅
 
 ## api/client.ts (all through `postJson` → common/api/http.ts, relative URLs)
 - `runBacktest(request)` — POST /api/backtest ✅

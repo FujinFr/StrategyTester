@@ -2,7 +2,10 @@
 // Imperative lib: create the chart in a useEffect on a ref, and REMOVE it in the cleanup.
 // Doc: https://tradingview.github.io/lightweight-charts/tutorials/react/simple
 import { useEffect, useRef } from 'react';
-import { ColorType, createChart, LineSeries, type IChartApi, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts';
+import {
+  ColorType, createChart, createSeriesMarkers, LineSeries,
+  type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time, type UTCTimestamp,
+} from 'lightweight-charts';
 import './TimeSeriesChart.css';
 
 export interface TimeSeriesPoint {
@@ -10,15 +13,36 @@ export interface TimeSeriesPoint {
   value: number;
 }
 
+/** Colour of a marker, resolved from the design tokens by the chart (keeps theming in one place). */
+export type MarkerTone = 'accent' | 'muted' | 'up' | 'down';
+
+/** A point annotation (e.g. a trade entry/exit); markers must be sorted by time. */
+export interface TimeSeriesMarker {
+  time: UTCTimestamp;
+  position: 'aboveBar' | 'belowBar' | 'inBar';
+  shape: 'arrowUp' | 'arrowDown' | 'circle' | 'square';
+  tone: MarkerTone;
+  text?: string;
+}
+
 export interface TimeSeriesChartProps {
   points: TimeSeriesPoint[];
+  markers?: TimeSeriesMarker[];
   height?: number;
 }
 
-export function TimeSeriesChart({ points, height = 320 }: TimeSeriesChartProps) {
+const TONE_TOKENS: Record<MarkerTone, string> = {
+  accent: '--st-accent',
+  muted: '--st-text-muted',
+  up: '--st-up',
+  down: '--st-down',
+};
+
+export function TimeSeriesChart({ points, markers, height = 320 }: TimeSeriesChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
 
   // Create once; the size follows the container (autoSize).
 
@@ -42,11 +66,14 @@ export function TimeSeriesChart({ points, height = 320 }: TimeSeriesChartProps) 
       rightPriceScale: { borderColor: token('--st-border') },
     });
     chartRef.current = chart;
-    seriesRef.current = chart.addSeries(LineSeries, { color: token('--st-accent'), lineWidth: 2 });
+    const series = chart.addSeries(LineSeries, { color: token('--st-accent'), lineWidth: 2 });
+    seriesRef.current = series;
+    markersRef.current = createSeriesMarkers(series, []);
     return () => {
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
+      markersRef.current = null;
     };
   }, []);
 
@@ -56,5 +83,17 @@ export function TimeSeriesChart({ points, height = 320 }: TimeSeriesChartProps) 
     chartRef.current?.timeScale().fitContent();
   }, [points]);
 
+  // Markers follow the points' effect (declared after it), so they land on loaded data.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !markersRef.current) return;
+    const css = getComputedStyle(container);
+    markersRef.current.setMarkers((markers ?? []).map((m) => toSeriesMarker(m, css)));
+  }, [markers]);
+
   return <div ref={containerRef} className="st-timeseries" style={{ height }} />;
+}
+
+function toSeriesMarker({ tone, ...m }: TimeSeriesMarker, css: CSSStyleDeclaration): SeriesMarker<Time> {
+  return { ...m, color: css.getPropertyValue(TONE_TOKENS[tone]).trim() };
 }

@@ -17,3 +17,16 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Equity: Story = { args: { points, height: 320 } };
+
+export const WithMarkers: Story = {
+  args: {
+    points,
+    height: 320,
+    markers: [
+      { time: points[10].time, position: 'belowBar', shape: 'arrowUp', tone: 'accent', text: 'L' },
+      { time: points[30].time, position: 'inBar', shape: 'circle', tone: 'up' },
+      { time: points[50].time, position: 'aboveBar', shape: 'arrowDown', tone: 'muted', text: 'S' },
+      { time: points[70].time, position: 'inBar', shape: 'circle', tone: 'down' },
+    ],
+  },
+};
