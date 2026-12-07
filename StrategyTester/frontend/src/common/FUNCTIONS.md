@@ -15,7 +15,7 @@ Each: `<Name>.tsx` + `.stories.tsx` (+ `.css` using tokens.css). A new reusable 
 - **data-display/** `StatTile({ label, value, delta, hint })` — one metric, mono value, signed delta colour ✅
 - **data-display/** `Badge({ children, tone })` — tone = meaning (up/down/warn/mock/neutral/accent) ✅
 - **data-display/** `DataTable({ rows, columns, empty })` — TanStack Table v9 `useTable`, sortable ⬜
-- **charts/** `TimeSeriesChart({ points, height })` — lightweight-charts line, created/removed in useEffect, themed from tokens ✅
+- **charts/** `TimeSeriesChart({ points, markers?, height })` — lightweight-charts line + optional markers (tone → token), created/removed in useEffect, themed from tokens ✅
 - **feedback/** `ErrorMessage({ message })` — page error banner (MUI Alert, role=alert, keeps \n); nothing if empty ✅
 - **feedback/** `Loader({ active, label })` — page progress bar (MUI LinearProgress); nothing if inactive ✅
 - **forms/** — generic inputs (none yet; feature forms stay in their feature)

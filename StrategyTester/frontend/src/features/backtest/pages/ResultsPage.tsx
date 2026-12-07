@@ -32,7 +32,7 @@ function ResultsPage() {
         actions={<Button variant="ghost" onClick={() => navigate('/backtest')}>Nouveau backtest</Button>}
       />
       <Card title="Courbe d'equity">
-        <EquityChart equity={result.equity} />
+        <EquityChart equity={result.equity} trades={result.trades} />
       </Card>
       <MetricsPanel resultMetrics={result.metrics} />
       <Card title={`Trades (${result.trades.length})`}>

@@ -1,16 +1,19 @@
-// EquityChart — the backtest equity curve, drawn by the shared TimeSeriesChart.
+// EquityChart — the backtest equity curve, with each trade's entry/exit marked, drawn by the shared TimeSeriesChart.
 import { useMemo } from 'react';
 import type { UTCTimestamp } from 'lightweight-charts';
 import { TimeSeriesChart, type TimeSeriesPoint } from '@/common/components';
-import type { EquityPoint } from '../types';
+import type { EquityPoint, TradeDto } from '../types';
+import { toTradeMarkers } from '../utils/trade-markers';
 
 interface EquityChartProps {
   equity: EquityPoint[];
+  trades: TradeDto[];
 }
 
-export default function EquityChart({ equity }: EquityChartProps) {
+export default function EquityChart({ equity, trades }: EquityChartProps) {
   const points = useMemo(() => toTimeSeries(equity), [equity]);
-  return <TimeSeriesChart points={points} />;
+  const markers = useMemo(() => toTradeMarkers(trades), [trades]);
+  return <TimeSeriesChart points={points} markers={markers} />;
 }
 
 /** Engine time is already in UTC seconds, which is what lightweight-charts expects. */
