@@ -1,12 +1,15 @@
 import { candleSnapshot } from '../../src/integrations/hyperliquid/POST/info/candle-snapshot';
 import { HyperliquidRequestError } from '../../src/integrations/hyperliquid/errors/hyperliquid.errors';
 import type { IHyperliquidCandle } from '../../src/integrations/hyperliquid/interfaces/hyperliquid.interface';
-import { MarketDataUnavailableError } from '../../src/market-data/errors/market-data.errors';
+import { meta } from '../../src/integrations/hyperliquid/POST/info/meta';
+import { MarketDataRequestError, MarketDataUnavailableError } from '../../src/market-data/errors/market-data.errors';
 import type { Env } from '../../src/config/env';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
 
 jest.mock('../../src/integrations/hyperliquid/POST/info/candle-snapshot');
+jest.mock('../../src/integrations/hyperliquid/POST/info/meta');
 const mocked = candleSnapshot as jest.MockedFunction<typeof candleSnapshot>;
+const mockedMeta = meta as jest.MockedFunction<typeof meta>;
 
 const DAY = 86_400;
 const day = (n: number): IHyperliquidCandle => ({
@@ -14,11 +17,14 @@ const day = (n: number): IHyperliquidCandle => ({
   o: '1', h: '2', l: '0.5', c: '1.5', v: '10', n: 1,
 });
 const INFO_URL = 'https://hl.test/info';
-const repo = new MarketDataRepository({ HYPERLIQUID_INFO_URL: INFO_URL } as Env);
+let repo: MarketDataRepository;
 
 beforeEach(() => {
+  repo = new MarketDataRepository({ HYPERLIQUID_INFO_URL: INFO_URL } as Env); // fresh coin-list cache
   mocked.mockReset();
   mocked.mockResolvedValue([]); // default: nothing more to read
+  mockedMeta.mockReset();
+  mockedMeta.mockResolvedValue(['BTC', 'ETH']);
 });
 
 describe('MarketDataRepository.findCandles (Hyperliquid)', () => {
@@ -91,20 +97,21 @@ describe('MarketDataRepository.findCandles (Hyperliquid)', () => {
     jest.useFakeTimers().setSystemTime(1_000_000_000_000);
     try {
       mocked.mockResolvedValueOnce([
-        { ...day(100), T: 1_000_000_000_000 },
-        { ...day(101), T: 1_000_000_000_000 - 1 },
+        { ...day(100), T: 1_000_000_000_000 - 1 },
+        { ...day(101), T: 1_000_000_000_000 },
       ]);
       const out = await repo.findCandles({ coin: 'BTC', interval: '1d', begin: 100 * DAY, end: 101 * DAY });
-      expect(out.map((c) => c.time)).toEqual([101 * DAY]);
+      expect(out.map((c) => c.time)).toEqual([100 * DAY]);
     } finally {
       jest.useRealTimers();
     }
   });
 
-  it('drops a candle that is not closed yet', async () => {
+  it('drops a candle that is not closed yet (here the only one → empty window, 400)', async () => {
     const open = { ...day(100), T: Date.now() + 3_600_000 };
     mocked.mockResolvedValueOnce([open]);
-    await expect(repo.findCandles({ coin: 'BTC', interval: '1d', begin: 100 * DAY, end: 101 * DAY })).resolves.toEqual([]);
+    await expect(repo.findCandles({ coin: 'BTC', interval: '1d', begin: 100 * DAY, end: 101 * DAY }))
+      .rejects.toBeInstanceOf(MarketDataRequestError);
   });
 
   it('keeps only candles inside [begin, end]', async () => {
@@ -116,5 +123,62 @@ describe('MarketDataRepository.findCandles (Hyperliquid)', () => {
   it('translates a Hyperliquid failure into MarketDataUnavailableError (503)', async () => {
     mocked.mockRejectedValueOnce(new HyperliquidRequestError('down'));
     await expect(repo.findCandles({ coin: 'BTC', interval: '1d', begin: 0, end: 10 })).rejects.toBeInstanceOf(MarketDataUnavailableError);
+  });
+});
+
+describe('MarketDataRepository.findCandles — edge cases (07/12/2026)', () => {
+  it('unknown coin → MarketDataRequestError (400), candles never asked', async () => {
+    const err = await repo.findCandles({ coin: 'NOPE', interval: '1d', begin: 100 * DAY, end: 101 * DAY }).catch((e) => e);
+    expect(err).toBeInstanceOf(MarketDataRequestError);
+    expect(err.message).toContain('NOPE');
+    expect(mocked).not.toHaveBeenCalled();
+  });
+
+  it('the coin list is fetched once and cached across calls', async () => {
+    mocked.mockResolvedValue([day(100)]);
+    await repo.findCandles({ coin: 'BTC', interval: '1d', begin: 100 * DAY, end: 100 * DAY });
+    await repo.findCandles({ coin: 'ETH', interval: '1d', begin: 100 * DAY, end: 100 * DAY });
+    expect(mockedMeta).toHaveBeenCalledTimes(1);
+    expect(mockedMeta).toHaveBeenCalledWith(INFO_URL);
+  });
+
+  it('the coin list expires after an hour', async () => {
+    jest.useFakeTimers().setSystemTime(1_000_000_000_000);
+    try {
+      mocked.mockResolvedValue([day(100)]);
+      await repo.findCandles({ coin: 'BTC', interval: '1d', begin: 100 * DAY, end: 100 * DAY });
+      jest.setSystemTime(1_000_000_000_000 + 3_600_001);
+      await repo.findCandles({ coin: 'BTC', interval: '1d', begin: 100 * DAY, end: 100 * DAY });
+      expect(mockedMeta).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('coin list unavailable → MarketDataUnavailableError (503), and the failure is not cached', async () => {
+    mockedMeta.mockRejectedValueOnce(new HyperliquidRequestError('down'));
+    await expect(repo.findCandles({ coin: 'BTC', interval: '1d', begin: 100 * DAY, end: 100 * DAY }))
+      .rejects.toBeInstanceOf(MarketDataUnavailableError);
+    mocked.mockResolvedValue([day(100)]);
+    await expect(repo.findCandles({ coin: 'BTC', interval: '1d', begin: 100 * DAY, end: 100 * DAY })).resolves.toHaveLength(1);
+  });
+
+  it('empty window → MarketDataRequestError (400) naming coin and interval', async () => {
+    const err = await repo.findCandles({ coin: 'BTC', interval: '1d', begin: 100 * DAY, end: 110 * DAY }).catch((e) => e);
+    expect(err).toBeInstanceOf(MarketDataRequestError);
+    expect(err.message).toMatch(/BTC.*1d/);
+  });
+
+  it('history starting a full candle after begin (Hyperliquid keeps ~5000 candles) → 400 with the first available date', async () => {
+    mocked.mockResolvedValueOnce([day(105), day(106)]);
+    const err = await repo.findCandles({ coin: 'BTC', interval: '1d', begin: 100 * DAY, end: 106 * DAY }).catch((e) => e);
+    expect(err).toBeInstanceOf(MarketDataRequestError);
+    expect(err.message).toContain(new Date(105 * DAY * 1000).toISOString().slice(0, 10));
+  });
+
+  it('a begin that is not on a candle boundary is not a truncation (first candle < begin + one interval)', async () => {
+    mocked.mockResolvedValueOnce([day(101), day(102)]);
+    const out = await repo.findCandles({ coin: 'BTC', interval: '1d', begin: 100 * DAY + 1, end: 102 * DAY });
+    expect(out.map((c) => c.time)).toEqual([101 * DAY, 102 * DAY]);
   });
 });

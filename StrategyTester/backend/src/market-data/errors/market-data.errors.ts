@@ -5,3 +5,11 @@ export class MarketDataUnavailableError extends Error {
     this.name = 'MarketDataUnavailableError';
   }
 }
+
+/** The caller asked for candles that do not exist (unknown coin, empty or truncated window) → 400. */
+export class MarketDataRequestError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MarketDataRequestError';
+  }
+}

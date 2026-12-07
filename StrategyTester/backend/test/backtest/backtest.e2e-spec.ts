@@ -102,4 +102,18 @@ describe('POST /api/backtest', () => {
       await real.close();
     }
   });
+
+  it('answers 400 (engineCode -1) on a coin Hyperliquid does not list', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, status: 200, json: async () => ({ universe: [{ name: 'BTC' }] }) } as Response);
+    const real = await createApp();
+    try {
+      const res = await request(real.getHttpServer()).post('/api/backtest').send({ ...body, coin: 'NOPE' });
+      expect(res.status).toBe(400);
+      expect(res.body.engineCode).toBe(-1);
+      expect(res.body.detail).toContain('NOPE');
+    } finally {
+      jest.restoreAllMocks();
+      await real.close();
+    }
+  });
 });
