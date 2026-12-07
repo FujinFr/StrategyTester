@@ -4,6 +4,7 @@ import { runBacktest } from '../api/client';
 import { errorMessage } from '../utils/error-message';
 import StrategyForm from '../components/StrategyForm';
 import { useNavigate } from 'react-router-dom';
+import { Card, ErrorMessage, Loader, PageHeader } from '@/common/components';
 
 // "/backtest"
 // page avec le form ET le bouton pour run le submit
@@ -32,20 +33,18 @@ function BacktesterPage() {
   // si ca a marche ==> va vers la page des results
   // si ca a rate ==> va affichicher l'erreur (ou le loading si ca charge toujours)
   return (
-    <>
-      <h1>StrategyTester</h1>
-      <h3>test your crypto strategy in seconds to perform the BEST</h3>
-
-      {/* Je passe au form la fonction qu'il appellera == il va run le backtest avec les args du form */}
-      <StrategyForm onRun={handleRunBacktest} loading={loading}/>
-
-      <div className="loading">
-        {loading && <p>Loading...</p>}
-      </div>
-      <div className="wieldError" role="alert">
-        {error && error}
-      </div>
-    </>
+    <div className="st-stack">
+      <PageHeader
+        overline="Voie A · stratégie prédéfinie"
+        title="Nouveau backtest"
+        subtitle="Choisissez l'actif, la période et les réglages ; le moteur rejoue la stratégie barre par barre."
+      />
+      <Card title="Paramètres">
+        <StrategyForm onRun={handleRunBacktest} loading={loading} />
+      </Card>
+      <Loader active={loading} label="Backtest en cours" />
+      <ErrorMessage message={error} />
+    </div>
   )
 }
 

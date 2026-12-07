@@ -1,5 +1,5 @@
 // My buys: watched-wallet purchases, tweet verdicts, system decision vs mine, verify-before-buy form.
-import { PageHeader, DataTable } from '@/shared/ui';
+import { PageHeader, DataTable } from '@/common/components';
 import { VerifyTweetForm } from '../components/VerifyTweetForm';
 void [PageHeader, DataTable, VerifyTweetForm];
 

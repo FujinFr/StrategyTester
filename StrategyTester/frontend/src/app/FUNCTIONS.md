@@ -8,7 +8,7 @@
 Routes are declared in `src/main.tsx` (`createBrowserRouter`), memecoin routes in features/memecoin/routes.tsx.
 
 ## App.tsx
-- `App()` — layout: nav (Home, Backtest, Memecoins) + `<Outlet/>` ✅
+- `App()` — layout: sticky top bar (brand, NavLink Backtest / Texte (IA) / Memecoins) + `<main>` with `<Outlet/>` ✅
 
 ## HomePage.tsx
-- `HomePage()` — landing page with links ✅
+- `HomePage()` — landing: PageHeader + 2 Buttons ✅

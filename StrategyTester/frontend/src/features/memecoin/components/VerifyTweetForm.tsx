@@ -2,7 +2,7 @@
 // Docs: https://react-hook-form.com/get-started#SchemaValidation
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Button } from '@/shared/ui';
+import { Button } from '@/common/components';
 import { VerifyTweetSchema, type VerifyTweetValues } from './verifyTweet.schema';
 
 export interface VerifyTweetFormProps {

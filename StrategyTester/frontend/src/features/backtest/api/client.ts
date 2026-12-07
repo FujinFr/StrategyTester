@@ -1,5 +1,5 @@
-// The backtester's REST calls, all through shared/api/http.ts (relative URLs, typed HttpError).
-import { postJson } from '@/shared/api/http';
+// The backtester's REST calls, all through common/api/http.ts (relative URLs, typed HttpError).
+import { postJson } from '@/common/api/http';
 import type { BacktestRequest, BacktestResponse, ParsedRule, RuleBacktestRequest } from '../types';
 
 /** Voie A: predefined strategy by id. */

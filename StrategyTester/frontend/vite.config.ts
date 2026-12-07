@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      // '@/shared/ui' au lieu de '../../../shared/ui'
+      // '@/common/components' au lieu de '../../../common/components'
       '@': fileURLToPath(new URL('./src', import.meta.url)),
       // types générés depuis Rust (memecoin/: `cargo test`)
       '@bindings': fileURLToPath(new URL('../memecoin/bindings', import.meta.url)),

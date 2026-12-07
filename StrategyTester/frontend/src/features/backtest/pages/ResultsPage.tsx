@@ -1,34 +1,44 @@
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { type BacktestResponse } from '../types';
+import { Button, Card, PageHeader } from '@/common/components';
+import { formatNumber } from '@/common/utils/format';
 import EquityChart from '../components/EquityChart';
 import MetricsPanel from '../components/MetricsPanel';
 import TradeTable from '../components/TradesTable';
 
-// "/results" ==> affiche les resultats du backtest
+// "/results" — the report: final capital, equity curve, metrics, trades.
 function ResultsPage() {
   const location = useLocation();
+  const navigate = useNavigate();
   const result = location.state as BacktestResponse | null;
-
-  const finalCapital = result?.equity[result.equity.length - 1]?.equity.toFixed(2) ?? 0.0;
 
   if (!result) {
     return (
-      <>
-        <p>Aucun résultat à afficher.</p>
-        <Link to="/backtest">Lancer un backtest</Link>
-      </>
+      <PageHeader
+        title="Aucun résultat à afficher."
+        actions={<Link to="/backtest">Lancer un backtest</Link>}
+      />
     );
   }
 
-  // affiche ici
+  const finalCapital = result.equity[result.equity.length - 1]?.equity ?? NaN // no .at(): Safari < 15.4;
+
   return (
-    <>
-      <h1>Résultats</h1>
-      <h3 className='finalCapital'>FINAL CAPITAL: {finalCapital}</h3>
-      <EquityChart equity={result.equity} />
+    <div className="st-stack">
+      <PageHeader
+        overline="Résultats"
+        title={`Capital final : ${formatNumber(finalCapital)}`}
+        subtitle="Un backtest mesure un edge crédible sur le passé, pas une garantie future."
+        actions={<Button variant="ghost" onClick={() => navigate('/backtest')}>Nouveau backtest</Button>}
+      />
+      <Card title="Courbe d'equity">
+        <EquityChart equity={result.equity} />
+      </Card>
       <MetricsPanel resultMetrics={result.metrics} />
-      <TradeTable trades={result.trades} />
-    </>
+      <Card title={`Trades (${result.trades.length})`}>
+        <TradeTable trades={result.trades} />
+      </Card>
+    </div>
   );
 }
 

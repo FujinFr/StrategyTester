@@ -1,44 +1,22 @@
-import type { MetricsDto } from "../types";
+// MetricsPanel — the 7 engine metrics as StatTiles; sign of the return colours it.
+import { StatTile } from '@/common/components';
+import { formatNumber, formatPercent } from '@/common/utils/format';
+import type { MetricsDto } from '../types';
 
-type metricsType = {
-  resultMetrics: MetricsDto
-}
+type Props = {
+  resultMetrics: MetricsDto;
+};
 
-// affiche les metrics
-export default  function MetricsPanel( {resultMetrics}: metricsType ) {
+export default function MetricsPanel({ resultMetrics: m }: Props) {
   return (
-    <>
-      <div className="showResultsInner">
-
-        <div className="showTotalReturnPct"> Total return percent:
-          {resultMetrics.totalReturnPct.toFixed(2)} %
-        </div>
-
-        <div className="showNumTrades"> Number of trades:
-          {resultMetrics.numTrades}
-        </div>
-
-        <div className="showProfitFactor"> Profit Factor:
-          {resultMetrics.profitFactor.toFixed(2)}
-        </div>
-
-        <div className="showWinTradePct"> Winning trades percent: 
-          {resultMetrics.winRatePct.toFixed(2)} %
-        </div>
-
-        <div className="showMaxDDPct"> Max draw down percent: 
-          {resultMetrics.maxDDPct.toFixed(2)} %
-        </div>
-
-        <div className="showCAGR"> Compound annual growth rate:
-          {resultMetrics.cagrPct.toFixed(2)}
-        </div>
-
-        <div className="showSharpeRatio"> Sharpe ratio:
-          {resultMetrics.sharpe.toFixed(2)}
-        </div>
-
-      </div>
-    </>
-  )
+    <div className="st-grid">
+      <StatTile label="Rendement total" value={formatPercent(m.totalReturnPct)} delta={m.totalReturnPct} />
+      <StatTile label="CAGR" value={formatPercent(m.cagrPct)} delta={m.cagrPct} />
+      <StatTile label="Sharpe" value={formatNumber(m.sharpe)} />
+      <StatTile label="Max drawdown" value={formatPercent(m.maxDDPct)} />
+      <StatTile label="Trades gagnants" value={formatPercent(m.winRatePct)} />
+      <StatTile label="Profit factor" value={formatNumber(m.profitFactor)} />
+      <StatTile label="Trades" value={String(m.numTrades)} />
+    </div>
+  );
 }

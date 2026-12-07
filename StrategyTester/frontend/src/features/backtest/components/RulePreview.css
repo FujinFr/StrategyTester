@@ -1,0 +1,6 @@
+/* Styles of <RulePreview/>. */
+.st-rule-line { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--st-space-2); }
+.st-rule-line code { font-family: var(--st-font-mono); font-size: var(--st-text-sm); padding: 2px var(--st-space-2); border-radius: var(--st-radius-sm); background: var(--st-surface-raised); color: var(--st-text); }
+.st-rule-line--muted { color: var(--st-text-muted); font-size: var(--st-text-sm); }
+.st-rule-json summary { cursor: pointer; font-family: var(--st-font-mono); font-size: var(--st-text-xs); letter-spacing: 0.12em; text-transform: uppercase; color: var(--st-text-muted); }
+.st-rule-json pre { margin: var(--st-space-2) 0 0; padding: var(--st-space-4); overflow-x: auto; border-radius: var(--st-radius-md); background: var(--st-surface-raised); font-family: var(--st-font-mono); font-size: var(--st-text-xs); color: var(--st-text); }

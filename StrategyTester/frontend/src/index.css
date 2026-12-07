@@ -1,453 +1,104 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+/*
+ * Global layer: page background, layout column, a few shared helpers.
+ * Colours and sizes come ONLY from tokens.css (white + brown identity).
+ * No color-mix() / :has() — old Safari/iOS must render the same page.
+ */
+html { -webkit-text-size-adjust: 100%; }
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--st-font-sans);
+  font-size: var(--st-text-md);
+  line-height: 1.5;
+  color: var(--st-text);
+  background: var(--st-bg);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-}
-
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
-}
-
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
-}
-
-/* ------------------------------------------------------------------ */
-/* ÉCHAFAUDAGE — styles de l'app StrategyTester (form + résultats).    */
-/* Réutilise les tokens ci-dessus → dark mode géré automatiquement.   */
-/* Ne cible que des éléments/classes déjà présents : aucun JSX à      */
-/* modifier.                                                          */
-/* ------------------------------------------------------------------ */
-
-:root {
-  --danger: #dc2626;
-  --danger-bg: rgba(220, 38, 38, 0.1);
-  --danger-border: rgba(220, 38, 38, 0.4);
-  --ok-bg: rgba(34, 197, 94, 0.1);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --danger: #f87171;
-    --danger-bg: rgba(248, 113, 113, 0.12);
-    --danger-border: rgba(248, 113, 113, 0.4);
-    --ok-bg: rgba(74, 222, 128, 0.12);
-  }
-}
-
-/* --- Fond dégradé "aurore" (attaché au viewport) --- */
-body {
-  margin: 0;
-  min-height: 100svh;
-  background:
-    radial-gradient(58% 44% at 16% 0%, rgba(170, 59, 255, 0.16), transparent 62%),
-    radial-gradient(48% 38% at 92% 6%, rgba(99, 102, 241, 0.14), transparent 60%),
-    radial-gradient(52% 42% at 72% 100%, rgba(236, 72, 153, 0.08), transparent 62%),
-    linear-gradient(165deg, #faf7ff 0%, #f3f1fe 45%, #eef1ff 100%);
-  background-attachment: fixed;
-}
-@media (prefers-color-scheme: dark) {
-  body {
-    background:
-      radial-gradient(58% 44% at 16% 0%, rgba(170, 59, 255, 0.22), transparent 62%),
-      radial-gradient(48% 38% at 92% 6%, rgba(99, 102, 241, 0.20), transparent 60%),
-      radial-gradient(52% 42% at 72% 100%, rgba(236, 72, 153, 0.12), transparent 62%),
-      linear-gradient(165deg, #131219 0%, #171529 50%, #0f0e17 100%);
-    background-attachment: fixed;
-  }
-}
-
-/* on laisse le fond de la page traverser : plus de colonne bordée */
-#root {
-  border-inline: none;
-  background: transparent;
-}
-
-/* --- Titre : texte en dégradé, incrusté dans la page --- */
-h1 {
-  font-size: 34px;
-  line-height: 1.18;
-  font-weight: 700;
-  letter-spacing: -0.8px;
-  margin: 46px auto 28px;
-  max-width: 620px;
-  padding: 0 24px;
-  overflow-wrap: break-word;
-  background: linear-gradient(100deg, var(--accent) 0%, #6366f1 52%, #ec4899 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  @media (max-width: 1024px) {
-    font-size: 25px;
-    margin: 30px auto 20px;
-    padding: 0 18px;
-  }
-}
-
-/* --- La carte qui encadre le formulaire --- */
-.card {
-  max-width: 440px;
-  margin: 0 auto;
-  padding: 26px 30px 20px;
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  border-radius: 16px;
-  box-shadow: var(--shadow);
-  text-align: left;
-}
-.card button {
+/* the content column: narrow, generous margins */
+.st-main {
   width: 100%;
-  margin: 22px 0 4px;
-}
-
-/* --- Formulaire : chaque <label> enveloppe son <input> --- */
-label {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  margin: 0 0 14px;
-  color: var(--text-h);
-  font-size: 15px;
-  text-align: left;
-}
-
-input {
-  flex: 0 0 210px;
-  box-sizing: border-box;
-  padding: 9px 12px;
-  font: inherit;
-  font-size: 15px;
-  color: var(--text-h);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
-}
-input:hover {
-  border-color: var(--accent-border);
-}
-input:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-bg);
-}
-
-/* --- Bouton Submit --- */
-button {
-  display: block;
-  margin: 24px auto 8px;
-  padding: 11px 28px;
-  font: inherit;
-  font-size: 15px;
-  font-weight: 500;
-  color: #fff;
-  background: var(--accent);
-  border: none;
-  border-radius: 10px;
-  cursor: pointer;
-  transition:
-    filter 0.15s,
-    box-shadow 0.15s;
-}
-button:hover {
-  filter: brightness(1.08);
-  box-shadow: var(--shadow);
-}
-button:active {
-  filter: brightness(0.95);
-}
-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* --- Zones d'état : ne s'affichent que si remplies (:not(:empty)) --- */
-.loading:not(:empty) {
-  max-width: 420px;
-  margin: 16px auto;
-  color: var(--text);
-  font-style: italic;
-}
-
-/* role="alert" on both backtest pages; pre-line keeps the line breaks of multi-line messages */
-.wieldError:not(:empty) {
-  white-space: pre-line;
-  max-width: 560px;
-  margin: 16px auto;
-  padding: 14px 18px;
-  text-align: left;
-  font-family: var(--mono);
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--danger);
-  background: var(--danger-bg);
-  border: 1px solid var(--danger-border);
-  border-radius: 10px;
-  word-break: break-word;
-}
-
-/* conteneur du rapport de métriques (ne s'affiche que rempli) */
-.showResults:not(:empty) {
-  width: 100%;
-  max-width: 660px;
-  margin: 24px auto;
-  padding: 0 16px;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 var(--st-space-6) var(--st-space-12);
   box-sizing: border-box;
 }
-
-/* grille responsive de tuiles : se réarrange/stacke selon la largeur */
-.showResultsInner {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 14px;
+@media (max-width: 600px) {
+  .st-main { padding: 0 var(--st-space-4) var(--st-space-8); }
 }
 
-/* une tuile par métrique */
-.showResultsInner > div {
-  padding: 16px 18px;
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  border-radius: 14px;
-  box-shadow: var(--shadow);
-  text-align: left;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--text);
-}
-
-/* le rendement total = métrique vedette : pleine largeur, en accent */
-.showResultsInner > .showTotalReturnPct {
-  grid-column: 1 / -1;
-  font-size: 22px;
-  font-weight: 600;
-  color: var(--accent);
-  background: var(--accent-bg);
-  border-color: var(--accent-border);
-}
-
-/* ------------------------------------------------------------------ */
-/* ÉCHAFAUDAGE — styles ajoutés pour le ROUTING (navbar, liens, page   */
-/* résultats, tableau des trades). Tokens & dark-mode déjà définis     */
-/* plus haut → réutilisés. Aucun JSX modifié : on ne cible que des     */
-/* classes/éléments déjà présents.                                     */
-/* ------------------------------------------------------------------ */
-
-/* --- Barre de navigation (App.tsx = layout, visible sur toutes les pages) --- */
-.navbar {
+/* top bar */
+.st-nav {
   position: sticky;
   top: 0;
   z-index: 10;
+  background: rgb(250 248 245 / 0.88); /* --st-bg, translucent */
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--st-border);
+}
+.st-nav__inner {
   display: flex;
-  justify-content: center;
   align-items: center;
-  gap: 10px;
-  padding: 12px 20px;
-  margin-bottom: 8px;
-  background: color-mix(in srgb, var(--bg) 72%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-}
-/* le <br> présent dans la nav est neutralisé pour garder une nav horizontale */
-.navbar br {
-  display: none;
-}
-.navbar a {
-  padding: 7px 16px;
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--text-h);
-  text-decoration: none;
-  border-radius: 9px;
-  border: 1px solid transparent;
-  transition:
-    background 0.15s,
-    border-color 0.15s,
-    color 0.15s;
-}
-.navbar a:hover {
-  color: var(--accent);
-  background: var(--accent-bg);
-  border-color: var(--accent-border);
-}
-
-/* --- Liens "CTA" hors nav (accueil → backtest, retour) : couleur accent --- */
-a {
-  color: var(--accent);
-}
-
-/* --- Page résultats : la grille de métriques a perdu son conteneur   */
-/*     .showResults (resté sur le form) → on la rend autonome/centrée.  */
-.showResultsInner {
-  max-width: 660px;
-  margin: 24px auto;
-  padding: 0 16px;
+  gap: var(--st-space-6);
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: var(--st-space-3) var(--st-space-6);
   box-sizing: border-box;
 }
-
-/* --- Tableau des trades → cartes lisibles (les dates sont longues :  */
-/*     en colonnes serrées ça déborderait ; en cartes ça respire).     */
-table {
-  display: block;
-  width: 100%;
-  max-width: 660px;
-  margin: 20px auto;
-  padding: 0 16px;
-  box-sizing: border-box;
-}
-tbody {
-  display: grid;
-  gap: 12px;
-}
-tbody tr {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 6px 18px;
-  padding: 14px 18px;
-  text-align: left;
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  border-radius: 14px;
-  box-shadow: var(--shadow);
-}
-tbody td {
-  font-size: 13.5px;
-  line-height: 1.45;
-  color: var(--text);
-  word-break: break-word;
-}
-tbody td b {
-  color: var(--text-h);
-}
-
-/* --- Sous-titre générique (Home / Backtester) : discret sous le h1 --- */
-h3 {
-  font-weight: 400;
-  font-size: 17px;
-  line-height: 1.4;
-  color: var(--text);
-  margin: 0 auto 22px;
-  max-width: 560px;
-  padding: 0 20px;
-}
-
-/* --- Capital final = chiffre VEDETTE. Nécessite className="finalCapital"  */
-/*     sur le <h3> concerné (sinon il hérite du style sous-titre ci-dessus). */
-.finalCapital {
-  display: inline-block;
-  margin: 4px auto 28px;
-  padding: 14px 30px;
-  font-size: 27px;
+.st-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--st-space-2);
+  margin-right: auto;
   font-weight: 700;
-  letter-spacing: -0.6px;
-  color: var(--accent);
-  background: var(--accent-bg);
-  border: 1px solid var(--accent-border);
-  border-radius: 14px;
+  letter-spacing: -0.02em;
+  color: var(--st-text);
+  text-decoration: none;
 }
+.st-brand__mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--st-accent);
+  box-shadow: 0 0 0 4px var(--st-accent-soft);
+}
+.st-nav__link {
+  font-size: var(--st-text-sm);
+  font-weight: 500;
+  color: var(--st-text-muted);
+  text-decoration: none;
+  padding: var(--st-space-1) 0;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+.st-nav__link:hover { color: var(--st-text); }
+.st-nav__link.active { color: var(--st-accent); border-bottom-color: var(--st-accent); }
+
+/* small uppercase mono label — section names, tile labels */
+.st-overline {
+  display: block;
+  font-family: var(--st-font-mono);
+  font-size: var(--st-text-xs);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--st-text-muted);
+}
+
+/* vertical rhythm between page sections */
+.st-stack > * + * { margin-top: var(--st-space-6); }
+
+/* metric tiles grid */
+.st-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--st-space-3);
+}
+
+.st-num { font-family: var(--st-font-mono); }
+
+a { color: var(--st-accent); }
+a:hover { color: var(--st-accent-strong); }

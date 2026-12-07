@@ -1,5 +1,5 @@
 // Calls of /api/memecoin/*. One function per route of spec §14 / §10.6.
-import { getJson, postJson } from '@/shared/api/http';
+import { getJson, postJson } from '@/common/api/http';
 import type { TokenSummary, TokenStatus } from '../types';
 
 const BASE = '/api/memecoin';

@@ -1,7 +1,8 @@
 // StrategyForm — Voie A: the shared market fields + the predefined strategy and its params (MUI).
 // Validation lives in utils/backtest-form.ts: an empty or invalid field shows its error, nothing is sent.
 import { useState, type FormEvent } from 'react';
-import { Button, Stack, TextField } from '@mui/material';
+import { Stack, TextField } from '@mui/material';
+import { Button } from '@/common/components';
 import type { BacktestRequest, MarketFieldsValue } from '../types';
 import { toBacktestRequest, type BacktestFormErrors } from '../utils/backtest-form';
 import { defaultMarketFields } from '../utils/market';
@@ -42,7 +43,7 @@ export default function StrategyForm({ onRun, loading = false }: Props) {
           onChange={(e) => setParams(e.target.value)} disabled={loading}
           error={Boolean(errors.params)} helperText={errors.params ?? 'ex. 10, 30'}
           slotProps={{ inputLabel: { shrink: true } }} />
-        <Button type="submit" variant="contained" disabled={loading}>Lancer le backtest</Button>
+        <Button type="submit" disabled={loading}>Lancer le backtest</Button>
       </Stack>
     </form>
   );

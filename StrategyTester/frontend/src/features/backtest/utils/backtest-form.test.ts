@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { toBacktestRequest, type BacktestFormValues } from './backtest-form';
 
 const valid: BacktestFormValues = {
-  market: { coin: 'BTC', beginDate: '2024-01-01', endDate: '2024-06-01', initialCapital: '10000', feeBps: '10' },
+  market: { coin: 'BTC', interval: '1d', beginDate: '2024-01-01', endDate: '2024-06-01', initialCapital: '10000', feeBps: '10' },
   strategyId: '0',
   params: '10, 30',
 };
@@ -12,7 +12,7 @@ describe('toBacktestRequest', () => {
     expect(toBacktestRequest(valid)).toEqual({
       ok: true,
       request: {
-        coin: 'BTC', strategyId: 0, params: [10, 30], initialCapital: 10000, feeBps: 10,
+        coin: 'BTC', interval: '1d', strategyId: 0, params: [10, 30], initialCapital: 10000, feeBps: 10,
         beginTime: Date.UTC(2024, 0, 1) / 1000, endTime: Date.UTC(2024, 5, 1) / 1000,
       },
     });

@@ -1,7 +1,7 @@
 // EquityChart — the backtest equity curve, drawn by the shared TimeSeriesChart.
 import { useMemo } from 'react';
 import type { UTCTimestamp } from 'lightweight-charts';
-import { TimeSeriesChart, type TimeSeriesPoint } from '@/shared/ui';
+import { TimeSeriesChart, type TimeSeriesPoint } from '@/common/components';
 import type { EquityPoint } from '../types';
 
 interface EquityChartProps {
