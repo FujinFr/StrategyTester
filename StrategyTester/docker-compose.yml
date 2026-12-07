@@ -1,5 +1,6 @@
 services:
   backend:
+    pull_policy: build
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -8,6 +9,7 @@ services:
       - "8080:8080"
 
   frontend:
+    pull_policy: build
     build:
       context: .
       dockerfile: frontend/Dockerfile
