@@ -42,6 +42,8 @@
 - atr/atr_node.hpp ✅ — `AtrNode(period)` (TA_ATR Wilder, ≥ 1, lookback = period; in price units)
 - {sma,ema,rsi}/*_node.hpp ✅ — header-only subclasses of TalibPeriodNode
   - `SmaNode` (TA_SMA, period ≥ 1, lookback + period - 1) · `EmaNode` (TA_EMA, SMA seed, ≥ 1) · `RsiNode` (TA_RSI Wilder, ≥ 2, lookback + period)
+- {wma,dema,tema,trima,kama,linearreg,stddev,max,min,sum,roc,rocp,mom,cmo,trix}/*_node.hpp ✅ — same shape, one TA_xxx each (min period = TA-Lib's)
+  - `StddevNode` fixes nbDev = 1 through `detail::stddevOneDev` / `stddevOneDevLookback` (TA_STDDEV has an extra parameter)
 
 ## src/strategies/
 - `Strategy::next(candles, i)` — pure virtual: the only contract the backtest sees ✅ (strategy.hpp)
@@ -74,9 +76,9 @@
 - parser/rule_parser.cpp ✅ (nlohmann-json)
   - `parseRule(json)` — rule JSON (schema v1) → `ParsedRule{longRule, shortRule}` (short null if absent); throws `invalid_argument` "<json path>: <why>"
     - `parseBool(node, path)` — gt…neq, crosses_above/below, between (inclusive default true), rising/falling (lookback default 1), and/or (2–16), not
-    - `parseValue(node, path)` — const, field, add/sub/mul/div, sma/ema/rsi (source default close), atr; schema types not built yet → "not implemented yet"
+    - `parseValue(node, path)` — const, field, add/sub/mul/div, sma/ema/rsi/wma/dema/tema/trima/kama/linearreg/stddev/max/min/sum/roc/rocp/mom/cmo/trix (source default close), atr; schema types not built yet → "not implemented yet"
     - `periodOf` (integer in [1, 5000]) · `sourceOf` · `fieldOf` · `typeOf` · `member` · `withPath` (re-throws node ctor errors with the path)
-    - `checkedTypeOf` + `requireOnlyKeys` — unknown key → error (schema additionalProperties false) · `DepthGuard` — nesting > 64 → error · `periodNode<Node>` — sma/ema/rsi builder
+    - `checkedTypeOf` + `requireOnlyKeys` — unknown key → error (schema additionalProperties false) · `DepthGuard` — nesting > 64 → error · `periodNode<Node>` — builder of every single-series, single-period indicator
 - rule_strategy.cpp ✅
   - `RuleStrategy(long, short, candles)` — prepares both rules once, lookback = max; throws on null long rule or lookback ≥ candles.size()
   - `RuleStrategy::next(candles, i)` — warm-up → Flat · long&short → Flat · long → Long · short → Short; throws `logic_error` on other candles
