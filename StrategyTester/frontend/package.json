@@ -16,7 +16,7 @@
     "@date-fns/utc": "^2.1.1",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
-    "@hookform/resolvers": "^6.0.2",
+    "@hookform/resolvers": "^7.0.5",
     "@mui/material": "^9.6.0",
     "@tanstack/react-query": "^5.105.0",
     "@tanstack/react-table": "^9.3.1",
