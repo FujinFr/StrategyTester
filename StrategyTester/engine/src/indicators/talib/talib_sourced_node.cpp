@@ -14,9 +14,4 @@ namespace st
             throw std::invalid_argument(name + ": source cannot be null");
         }
     }
-
-    double TalibSourcedNode::eval(const std::vector<Candle> &, int i) const
-    {
-        return cache_[i];
-    }
 } // namespace st

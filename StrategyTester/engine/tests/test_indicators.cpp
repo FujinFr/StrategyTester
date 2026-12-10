@@ -11,6 +11,7 @@
 #include "indicators/natr/natr_node.hpp"
 #include "indicators/adx/adx_node.hpp"
 #include "indicators/adxr/adxr_node.hpp"
+#include "indicators/aroon/aroon_node.hpp"
 #include "indicators/cci/cci_node.hpp"
 #include "indicators/willr/willr_node.hpp"
 #include "indicators/dx/dx_node.hpp"
@@ -32,8 +33,13 @@
 #include "indicators/wma/wma_node.hpp"
 #include "indicators/rsi/rsi_node.hpp"
 #include "indicators/sma/sma_node.hpp"
+#include "indicators/stoch/stoch_node.hpp"
+#include "indicators/stochrsi/stochrsi_node.hpp"
 #include "rules/values/field/field_node.hpp"
 
+#include <ta-lib/ta_libc.h>
+
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -686,6 +692,407 @@ void testBbands() {
     ok(oneMore.prepare(k20) == 19, "BBANDS with lookback + 1 bars: lookback 19");
     ok(std::isnan(oneMore.eval(k20, 18)) && std::isfinite(oneMore.eval(k20, 19)), "BBANDS with lookback + 1 bars: one output, on the last bar");
 }
+// ---- wave 2: stoch, aroon, stochrsi -----------------------------------------------------------
+// Helpers wavyCloses / checkNoLookAhead / throwsInvalid come from wave 1 (S10-1).
+
+// Candles from explicit {high, low, close} rows (open = close, constant volume).
+std::vector<st::Candle> candlesFromHlc(const std::vector<std::array<double, 3>> &rows) {
+    std::vector<st::Candle> candles;
+    std::time_t t = 1577836800;
+    for (const auto &r : rows) {
+        candles.push_back(st::Candle{t, r[2], r[0], r[1], r[2], 1000.0});
+        t += 86400;
+    }
+    return candles;
+}
+
+// Candles from {high, low} rows only: the close is the midpoint (AROON ignores it).
+std::vector<st::Candle> candlesFromHighLow(const std::vector<std::array<double, 2>> &rows) {
+    std::vector<std::array<double, 3>> hlc;
+    for (const auto &r : rows) hlc.push_back({r[0], r[1], (r[0] + r[1]) / 2.0});
+    return candlesFromHlc(hlc);
+}
+
+// Trend + sine closes with a varying, always positive high/low spread (offsets in [0.5, 2.5]).
+// `scale` multiplies every field: a power of two scales every value exactly.
+std::vector<st::Candle> wavyHlcCandles(int n, double scale) {
+    std::vector<st::Candle> candles;
+    for (int k = 0; k < n; ++k) {
+        const double c = scale * (100.0 + 0.2 * k + 8.0 * std::sin(k / 6.0));
+        const double h = c + scale * (1.5 + std::sin(k / 2.5));
+        const double l = c - scale * (1.5 + std::cos(k / 3.5));
+        candles.push_back(st::Candle{1577836800L + k * 86400L, c, h, l, c, 1000.0});
+    }
+    return candles;
+}
+
+// Like checkNoLookAhead, but the future bars change high, low AND close (the node reads all three).
+template <typename MakeNode>
+void checkNoLookAheadHlc(const char *name, MakeNode make) {
+    const std::vector<st::Candle> a = wavyHlcCandles(200, 1.0);
+    std::vector<st::Candle> b = a;
+    for (int k = 150; k < 200; ++k) {
+        b[k].highest *= 3.0;
+        b[k].lowest *= 3.0;
+        b[k].closePrice *= 3.0;
+    }
+    auto na = make(), nb = make();
+    (void)na->prepare(a);
+    (void)nb->prepare(b);
+    bool same = true;
+    for (int i = 0; i < 150; ++i) {
+        const double x = na->eval(a, i), y = nb->eval(b, i);
+        same = same && ((std::isnan(x) && std::isnan(y)) || x == y);
+    }
+    char what[128];
+    std::snprintf(what, sizeof what, "%s: changing bars 150+ leaves bars 0..149 unchanged", name);
+    ok(same, what);
+}
+
+// ---- STOCH oracle: raw %K, then SMA(slowk) = %K, then SMA(slowd) of that = %D ----
+
+// 100·(close − LL)/(HH − LL) over the `fastk` bars ending at i (0 on a flat window, as TA-Lib).
+double naiveRawK(const std::vector<st::Candle> &c, int i, int fastk) {
+    double hh = c[i].highest, ll = c[i].lowest;
+    for (int k = i - fastk + 1; k <= i; ++k) {
+        hh = std::fmax(hh, c[k].highest);
+        ll = std::fmin(ll, c[k].lowest);
+    }
+    return hh == ll ? 0.0 : 100.0 * (c[i].closePrice - ll) / (hh - ll);
+}
+
+double naiveSlowK(const std::vector<st::Candle> &c, int i, int fastk, int slowk) {
+    double total = 0.0;
+    for (int k = i - slowk + 1; k <= i; ++k) total += naiveRawK(c, k, fastk);
+    return total / slowk;
+}
+
+double naiveSlowD(const std::vector<st::Candle> &c, int i, int fastk, int slowk, int slowd) {
+    double total = 0.0;
+    for (int k = i - slowd + 1; k <= i; ++k) total += naiveSlowK(c, k, fastk, slowk);
+    return total / slowd;
+}
+
+void testStoch() {
+    std::printf("\n[12] StochNode (TA_STOCH, multi-output, high/low/close)\n");
+    using st::StochNode;
+    using st::StochOutput;
+
+    // 12 bars {high, low, close}. fastk 3, slowk 2, slowd 2.
+    // Raw %K = 100·(close − LL3)/(HH3 − LL3) over the last 3 bars:
+    //  bar  H   L   C   HH3 LL3   raw %K
+    //   2  11   6   7    11   6   100·1/5 = 20
+    //   3  11   7  10    11   6   100·4/5 = 80
+    //   4  10   6   6    11   6   0
+    //   5  11   7  11    11   6   100
+    //   6  10   6   9    11   6   60
+    //   7  11   7   8    11   6   40
+    //   8  10   6  10    11   6   80
+    //   9  14   9  13    14   6   100·7/8 = 87.5   ← the new high enters the window
+    //  10  13  10  10    14   6   100·4/8 = 50
+    //  11  12  10  11    14   9   100·2/5 = 40     ← the old low (6, bar 8) leaves the window
+    // %K = SMA2(raw): 4 → 40 · 5 → 50 · 6 → 80 · 7 → 50 · 8 → 60 · 9 → 83.75 · 10 → 68.75 · 11 → 45
+    // %D = SMA2(%K) : 4 → 45 · 5 → 45 · 6 → 65 · 7 → 65 · 8 → 55 · 9 → 71.875 · 10 → 76.25 · 11 → 56.875
+    // TA_STOCH aligns both outputs on the same first bar: lookback = 2 + 1 + 1 = 4.
+    const std::vector<st::Candle> hand = candlesFromHlc({{10, 6, 8}, {11, 7, 11}, {11, 6, 7}, {11, 7, 10}, {10, 6, 6}, {11, 7, 11},
+                                                         {10, 6, 9}, {11, 7, 8}, {10, 6, 10}, {14, 9, 13}, {13, 10, 10}, {12, 10, 11}});
+    StochNode k(3, 2, 2, StochOutput::K), d(3, 2, 2, StochOutput::D);
+    ok(k.prepare(hand) == 4 && d.prepare(hand) == 4, "STOCH(3,2,2): both outputs have lookback 4");
+    ok(k.prepare(hand) == TA_STOCH_Lookback(3, 2, TA_MAType_SMA, 2, TA_MAType_SMA), "STOCH(3,2,2): lookback = TA_STOCH_Lookback");
+    ok(std::isnan(k.eval(hand, 3)) && std::isnan(d.eval(hand, 3)), "STOCH: bar 3 is NaN (warm-up, K and D)");
+    const double wantK[] = {40.0, 50.0, 80.0, 50.0, 60.0, 83.75, 68.75, 45.0};
+    const double wantD[] = {45.0, 45.0, 65.0, 65.0, 55.0, 71.875, 76.25, 56.875};
+    bool handK = true, handD = true;
+    for (int i = 4; i < 12; ++i) {
+        handK = handK && std::fabs(k.eval(hand, i) - wantK[i - 4]) < 1e-12;
+        handD = handD && std::fabs(d.eval(hand, i) - wantD[i - 4]) < 1e-12;
+    }
+    ok(handK, "STOCH(3,2,2): %K matches the hand values on bars 4..11");
+    ok(handD, "STOCH(3,2,2): %D matches the hand values on bars 4..11");
+
+    // slowk = slowd = 1: no smoothing, %K = %D = the raw %K of the table above, from bar 2 (lookback 2)
+    const double wantRaw[] = {20.0, 80.0, 0.0, 100.0, 60.0, 40.0, 80.0, 87.5, 50.0, 40.0};
+    StochNode rawK(3, 1, 1, StochOutput::K), rawD(3, 1, 1, StochOutput::D);
+    ok(rawK.prepare(hand) == 2 && rawD.prepare(hand) == 2, "STOCH(3,1,1): lookback 2");
+    ok(std::isnan(rawK.eval(hand, 1)) && std::isnan(rawD.eval(hand, 1)), "STOCH(3,1,1): bar 1 is NaN (warm-up)");
+    bool rawOk = true;
+    for (int i = 2; i < 12; ++i) {
+        rawOk = rawOk && std::fabs(rawK.eval(hand, i) - wantRaw[i - 2]) < 1e-12 && std::fabs(rawD.eval(hand, i) - wantRaw[i - 2]) < 1e-12;
+    }
+    ok(rawOk, "STOCH(3,1,1): %K = %D = raw %K (20 80 0 100 60 40 80 87.5 50 40) from bar 2");
+
+    // flat window (high = low = close): HH - LL = 0, TA-Lib gives 0 (not NaN, not a crash) once warmed up
+    const std::vector<st::Candle> flat = candlesFromHlc({{5, 5, 5}, {5, 5, 5}, {5, 5, 5}, {5, 5, 5}, {5, 5, 5}, {5, 5, 5}});
+    StochNode fk(3, 2, 2, StochOutput::K), fd(3, 2, 2, StochOutput::D);
+    ok(fk.prepare(flat) == 4 && fd.prepare(flat) == 4, "STOCH(3,2,2) on flat bars: lookback 4");
+    ok(std::isnan(fk.eval(flat, 3)), "STOCH on flat bars: bar 3 is still NaN (warm-up)");
+    ok(fk.eval(flat, 4) == 0.0 && fk.eval(flat, 5) == 0.0 && fd.eval(flat, 4) == 0.0 && fd.eval(flat, 5) == 0.0,
+       "STOCH on flat bars: %K = %D = 0 from the end of the warm-up (not NaN)");
+
+    // naive oracle on a wavy series, three DIFFERENT periods (a swapped slowk/slowd shows up)
+    const std::vector<st::Candle> wavy = wavyHlcCandles(200, 1.0);
+    StochNode wk(5, 3, 4, StochOutput::K), wd(5, 3, 4, StochOutput::D);
+    ok(wk.prepare(wavy) == 4 + 2 + 3 && wd.prepare(wavy) == 9, "STOCH(5,3,4): lookback = 4 + 2 + 3 = 9");
+    ok(std::isnan(wk.eval(wavy, 8)) && !std::isnan(wk.eval(wavy, 9)), "STOCH(5,3,4): defined exactly from bar 9");
+    bool oracleK = true, oracleD = true, bounded = true;
+    for (int i = 9; i < 200; ++i) {
+        oracleK = oracleK && std::fabs(wk.eval(wavy, i) - naiveSlowK(wavy, i, 5, 3)) <= 1e-12;
+        oracleD = oracleD && std::fabs(wd.eval(wavy, i) - naiveSlowD(wavy, i, 5, 3, 4)) <= 1e-12;
+        bounded = bounded && wk.eval(wavy, i) >= 0.0 && wk.eval(wavy, i) <= 100.0;
+    }
+    ok(oracleK, "STOCH(5,3,4): %K = naive SMA3(raw %K) on every bar");
+    ok(oracleD, "STOCH(5,3,4): %D = naive SMA4(%K) on every bar");
+    ok(bounded, "STOCH: %K stays within [0, 100]");
+
+    StochNode defaults(14, 3, 3, StochOutput::K);
+    ok(defaults.prepare(wavy) == 13 + 2 + 2, "STOCH(14,3,3): lookback 17");
+
+    // price scale: %K/%D are ratios, so prices * 2^-40 must give the very same bits
+    const std::vector<st::Candle> tiny = wavyHlcCandles(200, std::ldexp(1.0, -40));
+    for (StochOutput o : {StochOutput::K, StochOutput::D}) {
+        StochNode a(5, 3, 4, o), b(5, 3, 4, o);
+        (void)a.prepare(wavy);
+        (void)b.prepare(tiny);
+        bool same = true;
+        for (int i = 9; i < 200; ++i) same = same && a.eval(wavy, i) == b.eval(tiny, i);
+        ok(same, o == StochOutput::K ? "STOCH %K of prices * 2^-40 = %K of prices, bit for bit"
+                                     : "STOCH %D of prices * 2^-40 = %D of prices, bit for bit");
+    }
+
+    checkNoLookAheadHlc("STOCH %K", [] { return std::make_unique<StochNode>(5, 3, 4, StochOutput::K); });
+    checkNoLookAheadHlc("STOCH %D", [] { return std::make_unique<StochNode>(5, 3, 4, StochOutput::D); });
+
+    ok(throwsInvalid([] { StochNode bad(0, 3, 3, StochOutput::K); }), "fastk 0 → invalid_argument");
+    ok(throwsInvalid([] { StochNode bad(14, 0, 3, StochOutput::K); }), "slowk 0 → invalid_argument");
+    ok(throwsInvalid([] { StochNode bad(14, 3, 0, StochOutput::D); }), "slowd 0 → invalid_argument");
+    ok(throwsInvalid([] { StochNode bad(14, -3, 3, StochOutput::D); }), "negative slowk → invalid_argument");
+    StochNode few(14, 3, 3, StochOutput::K);
+    const std::vector<st::Candle> fewBars = candlesFromHlc({{2, 1, 1.5}, {3, 1, 2}, {3, 2, 3}});
+    ok(few.prepare(fewBars) == 17 && std::isnan(few.eval(fewBars, 2)), "too few candles: lookback still 17, bar 2 is NaN, no crash");
+}
+
+// ---- AROON oracle: bars since the extreme over the `period`+1 bars ending at i ----
+
+// A tie goes to the most recent bar (TA-Lib compares with >= for highs and <= for lows).
+double naiveAroonUp(const std::vector<st::Candle> &c, int i, int period) {
+    int idx = i - period;
+    for (int k = i - period; k <= i; ++k) {
+        if (c[k].highest >= c[idx].highest) idx = k;
+    }
+    return 100.0 * (period - (i - idx)) / period;
+}
+
+double naiveAroonDown(const std::vector<st::Candle> &c, int i, int period) {
+    int idx = i - period;
+    for (int k = i - period; k <= i; ++k) {
+        if (c[k].lowest <= c[idx].lowest) idx = k;
+    }
+    return 100.0 * (period - (i - idx)) / period;
+}
+
+void testAroon() {
+    std::printf("\n[13] AroonNode (TA_AROON, multi-output, high/low)\n");
+    using st::AroonNode;
+    using st::AroonOutput;
+
+    // 12 bars {high, low}, period 4 → window = 5 bars. up = 25·(4 − bars since the highest high), same for down.
+    //  bar  H   L | window   highest (bar)  up | lowest (bar)  down | osc = up − down
+    //   4  12   8 | 0..4     13 (3)         75 | 4 (2)          50  |  25
+    //   5   9   3 | 1..5     13 (3)         50 | 3 (5)         100  | -50
+    //   6  10   6 | 2..6     13 (3)         25 | 3 (5)          75  | -50
+    //   7  14   7 | 3..7     14 (7)        100 | 3 (5)          50  |  50
+    //   8   8   5 | 4..8     14 (7)         75 | 3 (5)          25  |  50
+    //   9   8   5 | 5..9     14 (7)         50 | 3 (5)           0  |  50   ← the low sits on the oldest bar
+    //  10  11   2 | 6..10    14 (7)         25 | 2 (10)        100  | -75
+    //  11   7   4 | 7..11    14 (7)          0 | 2 (10)         75  | -75   ← the high sits on the oldest bar
+    // TA_AROON fills (down, up) in that order: up and down differ on almost every bar, so a swap is caught.
+    const std::vector<st::Candle> hand = candlesFromHighLow({{10, 5}, {12, 6}, {11, 4}, {13, 7}, {12, 8}, {9, 3},
+                                                             {10, 6}, {14, 7}, {8, 5}, {8, 5}, {11, 2}, {7, 4}});
+    AroonNode up(4, AroonOutput::Up), down(4, AroonOutput::Down), osc(4, AroonOutput::Osc);
+    ok(up.prepare(hand) == 4 && down.prepare(hand) == 4 && osc.prepare(hand) == 4, "AROON(4): the three outputs have lookback 4");
+    ok(up.prepare(hand) == TA_AROON_Lookback(4) && osc.prepare(hand) == TA_AROONOSC_Lookback(4), "AROON(4): lookback = TA_AROON_Lookback = TA_AROONOSC_Lookback");
+    ok(std::isnan(up.eval(hand, 3)) && std::isnan(down.eval(hand, 3)) && std::isnan(osc.eval(hand, 3)), "AROON(4): bar 3 is NaN (warm-up)");
+    const double wantUp[] = {75, 50, 25, 100, 75, 50, 25, 0};
+    const double wantDown[] = {50, 100, 75, 50, 25, 0, 100, 75};
+    const double wantOsc[] = {25, -50, -50, 50, 50, 50, -75, -75};
+    bool handUp = true, handDown = true, handOsc = true;
+    for (int i = 4; i < 12; ++i) {
+        handUp = handUp && std::fabs(up.eval(hand, i) - wantUp[i - 4]) < 1e-12;
+        handDown = handDown && std::fabs(down.eval(hand, i) - wantDown[i - 4]) < 1e-12;
+        handOsc = handOsc && std::fabs(osc.eval(hand, i) - wantOsc[i - 4]) < 1e-12;
+    }
+    ok(handUp, "AROON(4): up matches the hand values on bars 4..11");
+    ok(handDown, "AROON(4): down matches the hand values on bars 4..11 (not swapped with up)");
+    ok(handOsc, "AROON(4): osc = up - down matches the hand values on bars 4..11");
+
+    // ties: highs 12,12 on bars 1,2 and lows 5,5 on bars 0,1 → the MOST RECENT bar wins (TA-Lib)
+    const std::vector<st::Candle> ties = candlesFromHighLow({{10, 5}, {12, 5}, {12, 6}, {9, 6}, {8, 7}});
+    AroonNode tu(4, AroonOutput::Up), td(4, AroonOutput::Down);
+    (void)tu.prepare(ties);
+    (void)td.prepare(ties);
+    near(tu.eval(ties, 4), 50.0, "AROON ties: highest 12 on bars 1 and 2 → bar 2 wins → up = 25·(4-2) = 50");
+    near(td.eval(ties, 4), 25.0, "AROON ties: lowest 5 on bars 0 and 1 → bar 1 wins → down = 25·(4-3) = 25");
+
+    // naive oracle on a wavy series, plus osc against TA-Lib's own TA_AROONOSC
+    const std::vector<st::Candle> wavy = wavyHlcCandles(200, 1.0);
+    AroonNode wu(14, AroonOutput::Up), wd(14, AroonOutput::Down), wo(14, AroonOutput::Osc);
+    ok(wu.prepare(wavy) == 14 && wd.prepare(wavy) == 14 && wo.prepare(wavy) == 14, "AROON(14): lookback 14");
+    bool oracleUp = true, oracleDown = true, oscIdentity = true;
+    for (int i = 14; i < 200; ++i) {
+        oracleUp = oracleUp && std::fabs(wu.eval(wavy, i) - naiveAroonUp(wavy, i, 14)) <= 1e-12;
+        oracleDown = oracleDown && std::fabs(wd.eval(wavy, i) - naiveAroonDown(wavy, i, 14)) <= 1e-12;
+        oscIdentity = oscIdentity && std::fabs(wo.eval(wavy, i) - (wu.eval(wavy, i) - wd.eval(wavy, i))) <= 1e-12;
+    }
+    ok(oracleUp, "AROON(14): up = naive position of the highest high on every bar");
+    ok(oracleDown, "AROON(14): down = naive position of the lowest low on every bar");
+    ok(oscIdentity, "AROON(14): osc = up - down on every bar");
+
+    std::vector<double> highs, lows, expectedOsc(wavy.size());
+    for (const st::Candle &c : wavy) {
+        highs.push_back(c.highest);
+        lows.push_back(c.lowest);
+    }
+    int begIdx = 0, nbElement = 0;
+    const TA_RetCode code = TA_AROONOSC(0, 199, highs.data(), lows.data(), 14, &begIdx, &nbElement, expectedOsc.data());
+    ok(code == TA_SUCCESS && begIdx == 14 && nbElement == 186, "TA_AROONOSC(14) itself starts at bar 14");
+    bool sameAsTalib = true;
+    for (int k = 0; k < nbElement; ++k) sameAsTalib = sameAsTalib && std::fabs(wo.eval(wavy, begIdx + k) - expectedOsc[k]) <= 1e-12;
+    ok(sameAsTalib, "AROON osc = TA_AROONOSC to 1e-12 on every bar");
+
+    // price scale: positions of extremes do not depend on it, bit for bit
+    const std::vector<st::Candle> tiny = wavyHlcCandles(200, std::ldexp(1.0, -40));
+    for (AroonOutput o : {AroonOutput::Up, AroonOutput::Down, AroonOutput::Osc}) {
+        AroonNode a(14, o), b(14, o);
+        (void)a.prepare(wavy);
+        (void)b.prepare(tiny);
+        bool same = true;
+        for (int i = 14; i < 200; ++i) same = same && a.eval(wavy, i) == b.eval(tiny, i);
+        ok(same, "AROON of prices * 2^-40 = AROON of prices, bit for bit");
+    }
+
+    checkNoLookAheadHlc("AROON up", [] { return std::make_unique<AroonNode>(14, AroonOutput::Up); });
+    checkNoLookAheadHlc("AROON down", [] { return std::make_unique<AroonNode>(14, AroonOutput::Down); });
+    checkNoLookAheadHlc("AROON osc", [] { return std::make_unique<AroonNode>(14, AroonOutput::Osc); });
+
+    ok(throwsInvalid([] { AroonNode bad(1, AroonOutput::Up); }), "period 1 → invalid_argument (TA-Lib minimum 2)");
+    ok(throwsInvalid([] { AroonNode bad(0, AroonOutput::Osc); }), "period 0 → invalid_argument");
+    ok(throwsInvalid([] { AroonNode bad(-5, AroonOutput::Down); }), "negative period → invalid_argument");
+    AroonNode few(14, AroonOutput::Up);
+    const std::vector<st::Candle> fewBars = candlesFromHighLow({{2, 1}, {3, 1}, {3, 2}});
+    ok(few.prepare(fewBars) == 14 && std::isnan(few.eval(fewBars, 2)), "too few candles: lookback still 14, bar 2 is NaN, no crash");
+}
+
+// ---- STOCHRSI oracle: the stochastic formula (fast %K, then SMA fastd) applied to an RSI series ----
+
+// rsi[k] is NaN during the RSI warm-up; the window must hold only defined values.
+double naiveStochRsiK(const std::vector<double> &rsi, int i, int fastk) {
+    double hh = rsi[i], ll = rsi[i];
+    for (int k = i - fastk + 1; k <= i; ++k) {
+        hh = std::fmax(hh, rsi[k]);
+        ll = std::fmin(ll, rsi[k]);
+    }
+    return hh == ll ? 0.0 : 100.0 * (rsi[i] - ll) / (hh - ll);
+}
+
+double naiveStochRsiD(const std::vector<double> &rsi, int i, int fastk, int fastd) {
+    double total = 0.0;
+    for (int k = i - fastd + 1; k <= i; ++k) total += naiveStochRsiK(rsi, k, fastk);
+    return total / fastd;
+}
+
+// RSI series of `source` over `candles`, as RsiNode computes it (NaN during warm-up).
+std::vector<double> rsiSeries(std::unique_ptr<st::ValueNode> source, int period, const std::vector<st::Candle> &candles) {
+    st::RsiNode rsi(std::move(source), period);
+    (void)rsi.prepare(candles);
+    std::vector<double> series;
+    for (int i = 0; i < static_cast<int>(candles.size()); ++i) series.push_back(rsi.eval(candles, i));
+    return series;
+}
+
+void testStochRsi() {
+    std::printf("\n[14] StochRsiNode (TA_STOCHRSI, multi-output, one series)\n");
+    using st::StochOutput;
+    using st::StochRsiNode;
+
+    // closes 1,2,3,2,3,4,3,2,4 · RSI(2) = [_, _, 100, 50, 75, 87.5, 43.75, 21.875, 73.958…]
+    //   (bar 6: gain .4375, loss .5625 → 43.75 · bar 7: gain .21875, loss .78125 → 21.875 · bar 8: +2 → gain 1.109375, loss .390625)
+    // fastk 3 → raw %K = 100·(rsi − min3)/(max3 − min3):
+    //   bar 4: window 100,50,75 → 50 · bar 5: 50,75,87.5 → 100 · bar 6: 75,87.5,43.75 → 0
+    //   bar 7: 87.5,43.75,21.875 → 0 · bar 8: 43.75,21.875,73.96 → 100
+    // fastd 2 → %D = SMA2(%K): bar 5 → (50+100)/2 = 75 · bar 6 → 50 · bar 7 → 0 · bar 8 → 50
+    // TA_STOCHRSI aligns both outputs on the first %D bar: lookback = 2 (rsi) + 2 (fastk-1) + 1 (fastd-1) = 5.
+    const std::vector<st::Candle> hand = candlesFromCloses({1, 2, 3, 2, 3, 4, 3, 2, 4});
+    StochRsiNode k(close(), 2, 3, 2, StochOutput::K), d(close(), 2, 3, 2, StochOutput::D);
+    ok(k.prepare(hand) == 5 && d.prepare(hand) == 5, "STOCHRSI(2,3,2): both outputs have lookback 5");
+    ok(k.prepare(hand) == TA_STOCHRSI_Lookback(2, 3, 2, TA_MAType_SMA), "STOCHRSI(2,3,2): lookback = TA_STOCHRSI_Lookback");
+    ok(std::isnan(k.eval(hand, 4)) && std::isnan(d.eval(hand, 4)), "STOCHRSI: bar 4 is NaN (warm-up, K and D)");
+    const double wantK[] = {100.0, 0.0, 0.0, 100.0};
+    const double wantD[] = {75.0, 50.0, 0.0, 50.0};
+    bool handK = true, handD = true;
+    for (int i = 5; i < 9; ++i) {
+        handK = handK && std::fabs(k.eval(hand, i) - wantK[i - 5]) < 1e-9;
+        handD = handD && std::fabs(d.eval(hand, i) - wantD[i - 5]) < 1e-9;
+    }
+    ok(handK, "STOCHRSI(2,3,2): %K matches the hand values on bars 5..8");
+    ok(handD, "STOCHRSI(2,3,2): %D matches the hand values on bars 5..8");
+
+    // flat RSI window: closes 1..10 only rise, RSI = 100 on every bar, so max = min and TA-Lib gives 0 (not NaN)
+    std::vector<double> rising;
+    for (int c = 1; c <= 10; ++c) rising.push_back(c);
+    const std::vector<st::Candle> rise = candlesFromCloses(rising);
+    StochRsiNode rk(close(), 2, 3, 2, StochOutput::K), rd(close(), 2, 3, 2, StochOutput::D);
+    ok(rk.prepare(rise) == 5 && rd.prepare(rise) == 5, "STOCHRSI(2,3,2) on rising closes: lookback 5");
+    bool flatZero = std::isnan(rk.eval(rise, 4)) && std::isnan(rd.eval(rise, 4));
+    for (int i = 5; i < 10; ++i) flatZero = flatZero && rk.eval(rise, i) == 0.0 && rd.eval(rise, i) == 0.0;
+    ok(flatZero, "STOCHRSI on a flat RSI: NaN up to bar 4, then %K = %D = 0 on bars 5..9");
+
+    // = the stochastic formula on the RSI series computed here (RsiNode), distinct periods 14 / 5 / 3
+    const std::vector<st::Candle> wavy = candlesFromCloses(wavyCloses(200, 1.0));
+    const std::vector<double> rsi = rsiSeries(close(), 14, wavy);
+    StochRsiNode wk(close(), 14, 5, 3, StochOutput::K), wd(close(), 14, 5, 3, StochOutput::D);
+    ok(wk.prepare(wavy) == 14 + 4 + 2 && wd.prepare(wavy) == 20, "STOCHRSI(14,5,3): lookback = 14 + 4 + 2 = 20");
+    ok(std::isnan(wk.eval(wavy, 19)) && !std::isnan(wk.eval(wavy, 20)), "STOCHRSI(14,5,3): defined exactly from bar 20");
+    bool formulaK = true, formulaD = true, bounded = true;
+    for (int i = 20; i < 200; ++i) {
+        formulaK = formulaK && std::fabs(wk.eval(wavy, i) - naiveStochRsiK(rsi, i, 5)) <= 1e-9;
+        formulaD = formulaD && std::fabs(wd.eval(wavy, i) - naiveStochRsiD(rsi, i, 5, 3)) <= 1e-9;
+        bounded = bounded && wk.eval(wavy, i) >= 0.0 && wk.eval(wavy, i) <= 100.0;
+    }
+    ok(formulaK, "STOCHRSI(14,5,3): %K = stochastic formula on RsiNode(14) on every bar");
+    ok(formulaD, "STOCHRSI(14,5,3): %D = SMA3 of %K on every bar");
+    ok(bounded, "STOCHRSI: %K stays within [0, 100]");
+
+    // source in series: STOCHRSI(SMA(close,3)) reads the RSI of the smoothed series, lookback = 2 + 20
+    const std::vector<double> smoothedRsi = rsiSeries(std::make_unique<st::SmaNode>(close(), 3), 14, wavy);
+    StochRsiNode nested(std::make_unique<st::SmaNode>(close(), 3), 14, 5, 3, StochOutput::K);
+    ok(nested.prepare(wavy) == 2 + 20, "STOCHRSI(SMA(close,3)) lookback is a SUM: 2 + 20");
+    ok(std::isnan(nested.eval(wavy, 21)) && !std::isnan(nested.eval(wavy, 22)), "nested: defined exactly from bar 22");
+    bool nestedOk = true;
+    for (int i = 22; i < 200; ++i) nestedOk = nestedOk && std::fabs(nested.eval(wavy, i) - naiveStochRsiK(smoothedRsi, i, 5)) <= 1e-9;
+    ok(nestedOk, "nested: %K = stochastic formula on RSI(SMA(close,3))");
+
+    // price scale: prices * 2^-40 are an exact scaling, RSI sees the same gains/losses ratios, so the bits are the same
+    const std::vector<st::Candle> tiny = candlesFromCloses(wavyCloses(200, std::ldexp(1.0, -40)));
+    StochRsiNode ta(close(), 14, 5, 3, StochOutput::K), tb(close(), 14, 5, 3, StochOutput::K);
+    ok(ta.prepare(wavy) == tb.prepare(tiny), "same lookback whatever the scale");
+    double worst = 0.0;
+    for (int i = 20; i < 200; ++i) worst = std::fmax(worst, std::fabs(ta.eval(wavy, i) - tb.eval(tiny, i)));
+    std::printf("  worst |STOCHRSI(normal) - STOCHRSI(prices * 2^-40)| = %g\n", worst);
+    ok(worst == 0.0, "STOCHRSI of prices * 2^-40 = STOCHRSI of prices, bit for bit");
+
+    checkNoLookAhead("STOCHRSI %K", [] { return std::make_unique<StochRsiNode>(close(), 14, 5, 3, StochOutput::K); });
+    checkNoLookAhead("STOCHRSI %D", [] { return std::make_unique<StochRsiNode>(close(), 14, 5, 3, StochOutput::D); });
+
+    ok(throwsInvalid([] { StochRsiNode bad(close(), 1, 5, 3, StochOutput::K); }), "period 1 → invalid_argument (the RSI needs >= 2)");
+    ok(throwsInvalid([] { StochRsiNode bad(close(), 0, 5, 3, StochOutput::K); }), "period 0 → invalid_argument");
+    ok(throwsInvalid([] { StochRsiNode bad(close(), 14, 0, 3, StochOutput::K); }), "fastk 0 → invalid_argument");
+    ok(throwsInvalid([] { StochRsiNode bad(close(), 14, 5, 0, StochOutput::D); }), "fastd 0 → invalid_argument");
+    ok(throwsInvalid([] { StochRsiNode bad(nullptr, 14, 5, 3, StochOutput::K); }), "null source → invalid_argument");
+    StochRsiNode few(close(), 14, 5, 3, StochOutput::K);
+    const std::vector<st::Candle> fewBars = candlesFromCloses({1, 2, 3});
+    ok(few.prepare(fewBars) == 20 && std::isnan(few.eval(fewBars, 2)), "too few candles: lookback still 20, bar 2 is NaN, no crash");
+}
+
 } // namespace
 
 int main() {
@@ -701,6 +1108,9 @@ int main() {
     testHlcFamily();
     testMacd();
     testBbands();
+    testStoch();
+    testAroon();
+    testStochRsi();
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;

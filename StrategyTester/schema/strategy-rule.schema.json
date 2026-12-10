@@ -61,6 +61,7 @@
         { "$ref": "#/$defs/v_macd" },
         { "$ref": "#/$defs/v_bbands" },
         { "$ref": "#/$defs/v_stoch" },
+        { "$ref": "#/$defs/v_stochrsi" },
         { "$ref": "#/$defs/v_aroon" },
         { "$ref": "#/$defs/v_volatility" },
         { "$ref": "#/$defs/v_volume" },
@@ -193,10 +194,26 @@
       "additionalProperties": false,
       "required": ["type", "output"],
       "properties": {
-        "type": { "enum": ["stoch", "stochrsi"] },
+        "type": { "const": "stoch" },
         "fastk_period": { "$ref": "#/$defs/period", "default": 14 },
         "slowk_period": { "$ref": "#/$defs/period", "default": 3 },
         "slowd_period": { "$ref": "#/$defs/period", "default": 3 },
+        "output": { "enum": ["k", "d"] }
+      }
+    },
+
+    "v_stochrsi": {
+      "title": "Stochastique du RSI (2 sorties, lit UNE serie)",
+      "description": "Contrairement a stoch, TA_STOCHRSI lit une seule serie (source, close par defaut) : pas de high/low.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "output"],
+      "properties": {
+        "type": { "const": "stochrsi" },
+        "source": { "$ref": "#/$defs/valueNode" },
+        "period": { "$ref": "#/$defs/period", "default": 14 },
+        "fastk_period": { "$ref": "#/$defs/period", "default": 5 },
+        "fastd_period": { "$ref": "#/$defs/period", "default": 3 },
         "output": { "enum": ["k", "d"] }
       }
     },

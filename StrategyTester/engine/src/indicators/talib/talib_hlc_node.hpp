@@ -1,5 +1,6 @@
 #pragma once
 
+#include "indicators/talib/talib_cached_node.hpp"
 #include "indicators/talib/talib_series.hpp"
 
 #include <string>
@@ -11,10 +12,9 @@ namespace st
     // Base of every indicator computed by one high/low/close, single-period
     // TA-Lib function (ATR, NATR, ADX, ADXR, CCI, WILLR, DX). A LEAF: it reads
     // the candles directly and has no `source` (see schema v_hlc).
-    class TalibHlcNode : public ValueNode
+    class TalibHlcNode : public TalibCachedNode
     {
     private:
-        std::vector<double> cache_;
         int period_;
         TalibHlcPeriodFn fn_;
         TalibLookbackFn lookbackFn_;
@@ -30,9 +30,6 @@ namespace st
         }
 
     public:
-        // returns the indicator at the ith candle, as computed by prepare()
-        double eval(const std::vector<Candle> &candles, int i) const override;
-
         // runs the TA-Lib function over high/low/close; lookback = TA_xxx_Lookback(period)
         [[nodiscard("Cannot ignore the returned value")]]
         int prepare(const std::vector<Candle> &candles) override;

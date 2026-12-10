@@ -21,11 +21,15 @@ add_library(strategytester SHARED
   src/rules/logic/and_or/and_or_node.cpp
   src/rules/logic/not/not_node.cpp
   src/indicators/talib/talib_series.cpp
+  src/indicators/talib/talib_cached_node.cpp
   src/indicators/talib/talib_sourced_node.cpp
   src/indicators/talib/talib_period_node.cpp
   src/indicators/talib/talib_hlc_node.cpp
   src/indicators/macd/macd_node.cpp
   src/indicators/bbands/bbands_node.cpp
+  src/indicators/stoch/stoch_node.cpp
+  src/indicators/aroon/aroon_node.cpp
+  src/indicators/stochrsi/stochrsi_node.cpp
   src/rules/parser/rule_parser.cpp
   src/rules/rule_strategy.cpp)
 

@@ -48,6 +48,38 @@ describe('compileRuleValidator (schema/strategy-rule.schema.json)', () => {
     expect(validate({ version: 1, long: node }).valid).toBe(false);
   });
 
+  describe('stochrsi / stoch split (single-series vs H/L/C)', () => {
+    const withLeft = (left: object) => ({ ...base, long: { ...base.long, left } });
+
+    it('accepts the stochrsi format (source, period, fastk_period, fastd_period, output)', () => {
+      const node = { type: 'stochrsi', source: { type: 'field', name: 'close' }, period: 14, fastk_period: 5, fastd_period: 3, output: 'k' };
+      expect(validate(withLeft(node))).toEqual({ valid: true });
+    });
+
+    it('accepts stochrsi with only the mandatory output (TA-Lib defaults apply)', () => {
+      expect(validate(withLeft({ type: 'stochrsi', output: 'd' }))).toEqual({ valid: true });
+    });
+
+    it('rejects the old stochrsi format (fastk/slowk/slowd, no period)', () => {
+      const old = { type: 'stochrsi', fastk_period: 14, slowk_period: 3, slowd_period: 3, output: 'k' };
+      expect(validate(withLeft(old)).valid).toBe(false);
+    });
+
+    it('rejects a stochrsi output other than k|d', () => {
+      expect(validate(withLeft({ type: 'stochrsi', output: 'osc' })).valid).toBe(false);
+    });
+
+    it('rejects a "source" on stoch (it reads high/low/close)', () => {
+      const node = { type: 'stoch', source: { type: 'field', name: 'close' }, output: 'k' };
+      expect(validate(withLeft(node)).valid).toBe(false);
+    });
+
+    it('still accepts a plain stoch', () => {
+      const node = { type: 'stoch', fastk_period: 14, slowk_period: 3, slowd_period: 3, output: 'd' };
+      expect(validate(withLeft(node))).toEqual({ valid: true });
+    });
+  });
+
   it('rejects a non-object', () => {
     expect(validate('gt').valid).toBe(false);
   });
