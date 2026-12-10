@@ -99,14 +99,25 @@ void testExamples(const std::vector<st::Candle> &candles) {
     for (const char *name : {"01-sma-crossover.json", "02-rsi-mean-reversion.json", "03-macd-filtre-tendance.json",
                              "04-bollinger-volume.json"}) {
         bool ran = false;
+        st::Result result{};
         try {
             st::ParsedRule rule = st::parseRule(readFile(dir + "/" + name));
             const st::RuleStrategy strat(std::move(rule.longRule), std::move(rule.shortRule), candles);
+            st::Backtest bt;
+            result = bt.run(candles, strat, 10000.0, 10.0);
             ran = true;
         } catch (const std::exception &e) {
             std::printf("  %s: %s\n", name, e.what());
         }
-        ok(ran, std::string(name) + " parses and builds a RuleStrategy");
+        ok(ran, std::string(name) + " parses, builds a RuleStrategy and backtests");
+        // winRate / Sharpe are left out on purpose: they are NaN by design on a run without trades
+        ok(ran && std::isfinite(result.metrics.totalReturnPercent) && std::isfinite(result.metrics.maxDDPercent) &&
+               !result.equity.empty() && std::isfinite(result.equity.back()),
+           std::string(name) + ": total return, max drawdown and final equity are finite");
+        std::printf("  %s: %.4f%%  %zu trades\n", name, result.metrics.totalReturnPercent, result.trades.size());
+        if (std::string(name) == "03-macd-filtre-tendance.json") {
+            ok(!result.trades.empty(), "03 (macd crossover + trend filter) trades at least once: the rule is alive");
+        }
     }
     // these use indicators the engine does not compute yet: clear refusal, no crash
     const struct { const char *file; const char *type; } pending[] = {
@@ -319,6 +330,98 @@ void testMultiOutput(const std::vector<st::Candle> &candles) {
     expectError(gtZero(R"({"type":"bbands","period":20,"stdev_up":2,"output":"upper"})"), "long.left.stdev_up: unknown key");
 }
 
+// rule "long = op(left, right)"
+static std::string cmpRule(const std::string &op, const std::string &left, const std::string &right) {
+    return R"({"version":1,"long":{"type":")" + op + R"(","left":)" + left + R"(,"right":)" + right + "}}";
+}
+
+static std::string macdOut(const std::string &params, const std::string &output) {
+    return R"({"type":"macd",)" + params + R"("output":")" + output + R"("})";
+}
+
+static std::string bbandsOut(const std::string &params, const std::string &output) {
+    return R"({"type":"bbands","period":20,)" + params + R"("output":")" + output + R"("})";
+}
+
+static const std::string kZero = R"({"type":"const","value":0})";
+
+static std::vector<st::Signal> signalsOf(const std::string &ruleJson, const std::vector<st::Candle> &candles) {
+    st::ParsedRule rule = st::parseRule(ruleJson);
+    const st::RuleStrategy strat(std::move(rule.longRule), nullptr, candles);
+    std::vector<st::Signal> out;
+    for (int i = 0; i < static_cast<int>(candles.size()); ++i) out.push_back(strat.next(candles, i));
+    return out;
+}
+
+static int longsIn(const std::vector<st::Signal> &signals) {
+    int n = 0;
+    for (st::Signal s : signals) n += s == st::Signal::Long;
+    return n;
+}
+
+// The parser must wire every key to the right constructor argument. Lookbacks cannot show that (MACD's does not depend
+// on fast, BBANDS' not on the widths), so these compare WHAT the rules decide, bar by bar.
+void testMultiOutputWiring(const std::vector<st::Candle> &candles) {
+    std::printf("\n[9] macd / bbands: every key and every output reaches the right node\n");
+    const int n = static_cast<int>(candles.size());
+
+    // defaults of the schema = the explicit values, and an explicit fast_period really changes the decision
+    const auto byDefault = signalsOf(cmpRule("gt", macdOut("", "hist"), kZero), candles);
+    ok(byDefault == signalsOf(cmpRule("gt", macdOut(R"("fast_period":12,"slow_period":26,"signal_period":9,)", "hist"), kZero), candles),
+       "macd without periods decides like macd 12/26/9 on every bar");
+    ok(longsIn(byDefault) > 0 && longsIn(byDefault) < n, "the macd hist > 0 rule is neither always nor never true (the comparison is meaningful)");
+    ok(byDefault != signalsOf(cmpRule("gt", macdOut(R"("fast_period":5,)", "hist"), kZero), candles), "fast_period 5 changes the decision (the key is read)");
+    ok(signalsOf(cmpRule("gt", macdOut(R"("fast_period":5,"slow_period":13,"signal_period":4,)", "signal"), kZero), candles) !=
+           signalsOf(cmpRule("gt", macdOut(R"("fast_period":12,"slow_period":13,"signal_period":4,)", "signal"), kZero), candles),
+       "macd 5/13/4 differs from 12/13/4 (fast_period reaches the node)");
+    ok(byDefault != signalsOf(cmpRule("gt", macdOut(R"("signal_period":3,)", "hist"), kZero), candles), "signal_period 3 changes the decision");
+
+    // outputs: hist = macd - signal, so hist > 0  <=>  macd > signal (exact: a - b > 0 iff a > b)
+    ok(byDefault == signalsOf(cmpRule("gt", macdOut("", "macd"), macdOut("", "signal")), candles),
+       "macd hist > 0 decides like macd > signal on every bar (pins macd, signal and hist)");
+    ok(byDefault != signalsOf(cmpRule("lt", macdOut("", "macd"), macdOut("", "signal")), candles), "...and not like macd < signal");
+
+    // source: a constant volume gives a flat MACD (hist = 0), the default (close) does not; a source adds its lookback
+    ok(longsIn(signalsOf(cmpRule("gt", macdOut(R"("source":{"type":"field","name":"volume"},)", "hist"), kZero), candles)) == 0,
+       "macd of the (constant) volume: hist is 0, never > 0 (the source key is read)");
+    st::ParsedRule nested = st::parseRule(cmpRule("gt", macdOut(R"("source":{"type":"sma","period":2},)", "hist"), kZero));
+    ok(nested.longRule->prepare(candles) == 34, "macd with an sma(2) source: lookback 33 + 1");
+
+    // bbands: output, widths, default widths
+    const std::string upper = bbandsOut("", "upper"), middle = bbandsOut("", "middle"), lower = bbandsOut("", "lower");
+    ok(longsIn(signalsOf(cmpRule("gt", upper, middle), candles)) == n - 19, "bbands upper > middle on every bar after the warm-up");
+    ok(longsIn(signalsOf(cmpRule("lt", lower, middle), candles)) == n - 19, "bbands lower < middle on every bar after the warm-up");
+    ok(longsIn(signalsOf(cmpRule("gt", lower, middle), candles)) == 0, "bbands lower > middle never (outputs are not swapped)");
+    const std::string sma20 = R"({"type":"sma","period":20})", closeNode = R"({"type":"field","name":"close"})";
+    ok(signalsOf(cmpRule("gt", closeNode, middle), candles) == signalsOf(cmpRule("gt", closeNode, sma20), candles),
+       "close > bbands middle decides like close > sma(20)");
+
+    const auto defaults = signalsOf(cmpRule("gt", closeNode, upper), candles);
+    ok(defaults == signalsOf(cmpRule("gt", closeNode, bbandsOut(R"("stddev_up":2,"stddev_down":2,)", "upper")), candles),
+       "bbands without widths decides like widths 2/2");
+    ok(defaults != signalsOf(cmpRule("gt", closeNode, bbandsOut(R"("stddev_up":0.5,)", "upper")), candles), "stddev_up 0.5 changes the decision");
+    // upper - middle = stddev_up * sigma, middle - lower = stddev_down * sigma: the two widths must not be swapped
+    const auto upperWider = [&](const std::string &widths) {
+        return longsIn(signalsOf(cmpRule("gt", R"({"type":"sub","left":)" + bbandsOut(widths, "upper") + R"(,"right":)" + middle + "}",
+                                         R"({"type":"sub","left":)" + middle + R"(,"right":)" + bbandsOut(widths, "lower") + "}"),
+                                 candles));
+    };
+    ok(upperWider(R"("stddev_up":3,"stddev_down":1,)") == n - 19, "stddev_up 3 / stddev_down 1: the upper band is wider than the lower one");
+    ok(upperWider(R"("stddev_up":1,"stddev_down":3,)") == 0, "stddev_up 1 / stddev_down 3: the upper band is narrower than the lower one");
+    st::ParsedRule nestedBands = st::parseRule(cmpRule("gt", closeNode, bbandsOut(R"("source":{"type":"sma","period":3},)", "upper")));
+    ok(nestedBands.longRule->prepare(candles) == 21, "bbands 20 with an sma(3) source: lookback 19 + 2");
+
+    // bounds
+    st::ParsedRule edge = st::parseRule(cmpRule("gt", closeNode, bbandsOut(R"("stddev_up":1000,"stddev_down":1000,)", "upper")));
+    ok(edge.longRule != nullptr, "stddev 1000 (inclusive bound) is accepted");
+    expectError(cmpRule("gt", bbandsOut(R"("stddev_down":-1,)", "lower"), kZero), "long.left.stddev_down: must be in ]0, 1000]");
+    expectError(cmpRule("gt", macdOut(R"("fast_period":1,)", "macd"), kZero), "long.left: MacdNode fast_period: period must be in [2");
+    expectError(cmpRule("gt", macdOut(R"("signal_period":0,)", "macd"), kZero), "long.left.signal_period: must be in [1, 5000], got 0");
+    ok(signalsOf(cmpRule("gt", macdOut(R"("fast_period":3,"slow_period":8,"signal_period":1,)", "hist"), kZero), candles) ==
+           std::vector<st::Signal>(n, st::Signal::Flat),
+       "macd with signal_period 1: hist is exactly 0, never > 0");
+}
+
 int main() {
     const std::vector<st::Candle> candles = sineCandles(400);
     testOracle(candles);
@@ -329,6 +432,7 @@ int main() {
     testNanPropagation(candles);
     testPeriodFamily(candles);
     testMultiOutput(candles);
+    testMultiOutputWiring(candles);
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;
