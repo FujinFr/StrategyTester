@@ -35,17 +35,25 @@ async function applyMigration(connectionUri: string): Promise<void> {
 }
 
 async function tableNames(connectionUri: string): Promise<string[]> {
+  const rows = await query<{ table_name: string }>(
+    connectionUri,
+    "select table_name from information_schema.tables where table_schema = 'public' order by table_name",
+  );
+  return rows.map((row) => row.table_name);
+}
+
+// runs one statement on a fresh connection and returns its rows
+async function query<Row extends pg.QueryResultRow>(connectionUri: string, text: string, values: unknown[] = []): Promise<Row[]> {
   const client = new pg.Client({ connectionString: connectionUri });
   await client.connect();
   try {
-    const result = await client.query<{ table_name: string }>(
-      "select table_name from information_schema.tables where table_schema = 'public' order by table_name",
-    );
-    return result.rows.map((row) => row.table_name);
+    return (await client.query<Row>(text, values)).rows;
   } finally {
     await client.end();
   }
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 describe('GET /api/memecoin/health with a database', () => {
   let container: StartedPostgreSqlContainer | undefined;
@@ -70,6 +78,48 @@ describe('GET /api/memecoin/health with a database', () => {
   it('creates the two tables of the first migration', async ({ skip }) => {
     skip(!container, 'Docker is not running');
     expect(await tableNames(container!.getConnectionUri())).toEqual(['curve_snapshots', 'tokens']);
+  });
+
+  it('gives a row an uuid id by itself, and links a snapshot by token_id', async ({ skip }) => {
+    skip(!container, 'Docker is not running');
+    const uri = container!.getConnectionUri();
+    const [token] = await query<{ id: string; status: string }>(
+      uri,
+      "insert into tokens (mint, name, symbol, creator, created_at) values ('Mint1', 'Name', 'SYM', 'Creator1', now()) returning id, status",
+    );
+    expect(token?.id).toMatch(UUID);
+    expect(token?.status).toBe('watched'); // the column default
+
+    const [snapshot] = await query<{ id: string; token_id: string }>(
+      uri,
+      `insert into curve_snapshots (token_id, ts, virtual_sol_reserves, virtual_token_reserves, real_sol_reserves, real_token_reserves, complete)
+       values ($1, now(), 30000000000, 1073000000000000, 0, 793100000000000, false) returning id, token_id`,
+      [token!.id],
+    );
+    expect(snapshot?.id).toMatch(UUID);
+    expect(snapshot?.token_id).toBe(token!.id);
+
+    const joined = await query<{ mint: string }>(
+      uri,
+      'select t.mint from curve_snapshots s join tokens t on t.id = s.token_id where s.id = $1',
+      [snapshot!.id],
+    );
+    expect(joined).toEqual([{ mint: 'Mint1' }]);
+  });
+
+  it('refuses a duplicate mint and a snapshot of an unknown token', async ({ skip }) => {
+    skip(!container, 'Docker is not running');
+    const uri = container!.getConnectionUri();
+    await expect(
+      query(uri, "insert into tokens (mint, name, symbol, creator, created_at) values ('Mint1', 'N', 'S', 'C', now())"),
+    ).rejects.toThrow(/unique/);
+    await expect(
+      query(
+        uri,
+        `insert into curve_snapshots (token_id, ts, virtual_sol_reserves, virtual_token_reserves, real_sol_reserves, real_token_reserves, complete)
+         values (gen_random_uuid(), now(), 1, 1, 1, 1, false)`,
+      ),
+    ).rejects.toThrow(/foreign key/);
   });
 
   it('answers 200 { ok: true, db: "up" } when the database answers', async ({ skip }) => {

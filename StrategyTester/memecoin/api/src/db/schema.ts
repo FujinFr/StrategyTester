@@ -15,9 +15,10 @@ export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export interface CurveSnapshots {
   complete: boolean;
-  mint: string;
+  id: Generated<string>;
   real_sol_reserves: Numeric;
   real_token_reserves: Numeric;
+  token_id: string;
   ts: Timestamp;
   virtual_sol_reserves: Numeric;
   virtual_token_reserves: Numeric;
@@ -26,6 +27,7 @@ export interface CurveSnapshots {
 export interface Tokens {
   created_at: Timestamp;
   creator: string;
+  id: Generated<string>;
   mint: string;
   name: string;
   status: Generated<string>;
