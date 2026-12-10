@@ -23,43 +23,35 @@ namespace st {
                                    });
     }
 
+    CandleColumns candleColumns(const std::vector<Candle> &candles)
+    {
+        CandleColumns columns;
+        columns.highs.reserve(candles.size());
+        columns.lows.reserve(candles.size());
+        columns.closes.reserve(candles.size());
+        for (const Candle &c : candles)
+        {
+            columns.highs.push_back(c.highest);
+            columns.lows.push_back(c.lowest);
+            columns.closes.push_back(c.closePrice);
+        }
+        return columns;
+    }
+
     int prepareTalibHlcNode(const std::vector<Candle> &candles, int period,
                             TalibHlcPeriodFn fn, TalibLookbackFn lookbackFn, std::vector<double> &cache)
     {
-        ensureTalibInitialized();
-
-        const int candlesSize = static_cast<int>(candles.size());
-        cache.assign(candlesSize, std::numeric_limits<double>::quiet_NaN());
-
         const std::string what = "period " + std::to_string(period);
-        const int lookback = checkedTalibLookback(lookbackFn(period), what);
-        if (lookback >= candlesSize)
-        {
-            // not enough bars: nothing computed, RuleStrategy rejects this lookback
-            return lookback;
-        }
-
-        // Candle is an array of structs; TA-Lib wants one array per field
-        std::vector<double> highs, lows, closes;
-        highs.reserve(candlesSize);
-        lows.reserve(candlesSize);
-        closes.reserve(candlesSize);
-        for (const Candle &c : candles)
-        {
-            highs.push_back(c.highest);
-            lows.push_back(c.lowest);
-            closes.push_back(c.closePrice);
-        }
-
-        std::vector<double> output(candlesSize);
-        int outBegIdx = 0;
-        int outNbElement = 0;
-        const TA_RetCode code = fn(0, candlesSize - 1, highs.data(), lows.data(), closes.data(), period,
-                                   &outBegIdx, &outNbElement, output.data());
-        requireTalibSuccess(code, what);
-        scatterTalibOutput(cache, 0, outBegIdx, outNbElement, output);
-
-        return lookback;
+        const int ownLookback = checkedTalibLookback(lookbackFn(period), what);
+        return prepareHlcTalib(candles, ownLookback, cache,
+                               [&](const CandleColumns &columns, int &outBegIdx, int &outNbElement,
+                                   std::vector<double> &output) {
+                                   const int last = columns.last();
+                                   requireTalibSuccess(fn(0, last, columns.highs.data(), columns.lows.data(),
+                                                          columns.closes.data(), period, &outBegIdx, &outNbElement,
+                                                          output.data()),
+                                                       what);
+                               });
     }
 
     void ensureTalibInitialized()

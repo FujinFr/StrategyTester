@@ -199,3 +199,45 @@ describe('POST /api/backtest/rule', () => {
     }
   });
 });
+
+// Multi-output indicators, wave 2 (S10-2): stoch / stochrsi / aroon. Separate describe to merge cleanly with S10-1.
+describe('POST /api/backtest/rule — stoch / stochrsi (S10-2)', () => {
+  let app: INestApplication;
+  beforeAll(async () => { app = await createApp(fixedCandles); });
+  afterAll(async () => { await app.close(); });
+
+  const post = (payload: object) => request(app.getHttpServer()).post('/api/backtest/rule').send(payload);
+  const longOnly = (left: object) => JSON.stringify({
+    version: 1,
+    long: { type: 'gt', left, right: { type: 'const', value: 50 } },
+  });
+
+  // Only the 200 + finite metrics are checked: the example may make no trade on fixedCandles (high = low = close).
+  it('runs the schema example 05-stoch-filtre-volatilite.json end to end (200, finite metrics)', async () => {
+    const ruleJson = fs.readFileSync(path.join(EXAMPLES_DIR, '05-stoch-filtre-volatilite.json'), 'utf8');
+    const res = await post({ ...market, ruleJson });
+    expect(res.status).toBe(200);
+    expect(res.body.equity).toHaveLength(fixedCandles.length);
+    for (const value of Object.values(res.body.metrics as Record<string, number>)) {
+      expect(Number.isFinite(value)).toBe(true);
+    }
+  });
+
+  it('accepts the new stochrsi format (source, period, fastk_period, fastd_period, output)', async () => {
+    const stochrsi = {
+      type: 'stochrsi', source: { type: 'field', name: 'close' },
+      period: 14, fastk_period: 5, fastd_period: 3, output: 'k',
+    };
+    const res = await post({ ...market, ruleJson: longOnly(stochrsi) });
+    expect(res.status).toBe(200);
+  });
+
+  it('answers 400 with engineCode 5 on the old stochrsi format (slowk_period, no period)', async () => {
+    // refused by the C++ parser (unknown key), not by ajv: ajv only guards /api/strategy/parse
+    const old = { type: 'stochrsi', fastk_period: 14, slowk_period: 3, slowd_period: 3, output: 'k' };
+    const res = await post({ ...market, ruleJson: longOnly(old) });
+    expect(res.status).toBe(400);
+    expect(res.body.engineCode).toBe(5);
+    expect(res.body.detail).toMatch(/long\.left/);
+  });
+});

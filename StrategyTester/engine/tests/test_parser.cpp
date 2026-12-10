@@ -10,13 +10,17 @@
 #include "core/backtest.hpp"
 #include "core/common_types/types.hpp"
 #include "rules/parser/rule_parser.hpp"
+#include "indicators/stoch/stoch_node.hpp"
+#include "indicators/stochrsi/stochrsi_node.hpp"
 #include "rules/rule_strategy.hpp"
+#include "rules/values/field/field_node.hpp"
 #include "strategies/sma_crossover/sma_crossover.hpp"
 
 #include <cmath>
 #include <cstdio>
 #include <ctime>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -97,7 +101,7 @@ void testExamples(const std::vector<st::Candle> &candles) {
     std::printf("\n[2] schema/examples\n");
     const std::string dir = SCHEMA_EXAMPLES_DIR;
     for (const char *name : {"01-sma-crossover.json", "02-rsi-mean-reversion.json", "03-macd-filtre-tendance.json",
-                             "04-bollinger-volume.json"}) {
+                             "04-bollinger-volume.json", "05-stoch-filtre-volatilite.json"}) {
         bool ran = false;
         st::Result result{};
         try {
@@ -119,10 +123,6 @@ void testExamples(const std::vector<st::Candle> &candles) {
             ok(!result.trades.empty(), "03 (macd crossover + trend filter) trades at least once: the rule is alive");
         }
     }
-    // these use indicators the engine does not compute yet: clear refusal, no crash
-    const struct { const char *file; const char *type; } pending[] = {
-        {"05-stoch-filtre-volatilite.json", "'stoch' not implemented yet"}};
-    for (const auto &p : pending) expectError(readFile(dir + "/" + p.file), p.type);
 }
 
 void testDefaults(const std::vector<st::Candle> &candles) {
@@ -422,10 +422,162 @@ void testMultiOutputWiring(const std::vector<st::Candle> &candles) {
        "macd with signal_period 1: hist is exactly 0, never > 0");
 }
 
+// number of bars where `rule` (a long-only rule) says Long
+int countLongs(const std::string &ruleJson, const std::vector<st::Candle> &candles) {
+    st::ParsedRule rule = st::parseRule(ruleJson);
+    const st::RuleStrategy strat(std::move(rule.longRule), nullptr, candles);
+    int longs = 0;
+    for (int i = 0; i < static_cast<int>(candles.size()); ++i) longs += strat.next(candles, i) == st::Signal::Long;
+    return longs;
+}
+
+// the same Signal on every bar for two long-only rules
+bool sameSignals(const std::string &a, const std::string &b, const std::vector<st::Candle> &candles) {
+    st::ParsedRule ra = st::parseRule(a), rb = st::parseRule(b);
+    const st::RuleStrategy sa(std::move(ra.longRule), nullptr, candles), sb(std::move(rb.longRule), nullptr, candles);
+    for (int i = 0; i < static_cast<int>(candles.size()); ++i) {
+        if (sa.next(candles, i) != sb.next(candles, i)) return false;
+    }
+    return true;
+}
+
+// long = (node > 50) / (node < 50): both sides of the 0..100 oscillators, so a swapped output or period shows
+std::string gtFifty(const std::string &valueNode) {
+    return R"({"version":1,"long":{"type":"gt","left":)" + valueNode + R"(,"right":{"type":"const","value":50}}})";
+}
+std::string ltFifty(const std::string &valueNode) {
+    return R"({"version":1,"long":{"type":"lt","left":)" + valueNode + R"(,"right":{"type":"const","value":50}}})";
+}
+
+// The rule "valueNode > 50" parsed from JSON must say Long exactly where a node built by hand (`make`) is > 50
+// after its warm-up. Anchors every default, every key → constructor argument, and k vs d. The guard first:
+// the rule must be true on some bars and below 50 on others, else the comparison proves nothing.
+template <typename MakeNode>
+void expectSameAsHandBuilt(const std::string &label, const std::string &valueNode, MakeNode make,
+                           const std::vector<st::Candle> &candles) {
+    ok(countLongs(gtFifty(valueNode), candles) > 0 && countLongs(ltFifty(valueNode), candles) > 0,
+       label + ": guard, '> 50' and '< 50' both happen on the sine series");
+    st::ParsedRule rule = st::parseRule(gtFifty(valueNode));
+    const st::RuleStrategy strat(std::move(rule.longRule), nullptr, candles);
+    std::unique_ptr<st::ValueNode> node = make();
+    const int lookback = node->prepare(candles);
+    bool same = true;
+    for (int i = 0; i < static_cast<int>(candles.size()); ++i) {
+        const bool byHand = i >= lookback && node->eval(candles, i) > 50.0;
+        same = same && (strat.next(candles, i) == st::Signal::Long) == byHand;
+    }
+    ok(same, label + ": parsed rule = node built by hand, on every bar");
+}
+
+// schema/examples/05 (stoch + SMA of ATR) runs end to end with finite numbers
+void testExample05Runs(const std::vector<st::Candle> &candles) {
+    std::printf("\n[2b] example 05 (stoch) runs a backtest\n");
+    st::ParsedRule rule = st::parseRule(readFile(std::string(SCHEMA_EXAMPLES_DIR) + "/05-stoch-filtre-volatilite.json"));
+    const st::RuleStrategy strat(std::move(rule.longRule), std::move(rule.shortRule), candles);
+    st::Backtest bt;
+    const st::Result r = bt.run(candles, strat, 10000.0, 10.0);
+    std::printf("  05: %.4f%% return, %zu trades, maxDD %.4f%%\n", r.metrics.totalReturnPercent, r.trades.size(), r.metrics.maxDDPercent);
+    ok(std::isfinite(r.metrics.totalReturnPercent) && std::isfinite(r.metrics.maxDDPercent), "example 05: total return and max drawdown are finite");
+    // its stoch zone alone fires on this series: the backtest above does not hang on an always-false rule
+    ok(countLongs(R"({"version":1,"long":{"type":"between","value":{"type":"stoch","fastk_period":14,"slowk_period":3,"slowd_period":3,"output":"k"},
+        "low":{"type":"const","value":0},"high":{"type":"const","value":25}}})", candles) > 0,
+       "example 05: between(stoch k, 0, 25) alone is true on some bars");
+}
+
+void testMultiOutputWave2(const std::vector<st::Candle> &candles) {
+    std::printf("\n[10] multi-output indicators, wave 2 (stoch, stochrsi, aroon): defaults, output, errors\n");
+    // stoch: defaults 14/3/3 → lookback 13 + 2 + 2 = 17, for both outputs
+    for (const char *output : {"k", "d"}) {
+        st::ParsedRule s = st::parseRule(gtZero(std::string(R"({"type":"stoch","output":")") + output + R"("})"));
+        ok(s.longRule->prepare(candles) == 17, std::string("stoch without periods: defaults 14/3/3, lookback 17 (output ") + output + ")");
+    }
+    st::ParsedRule stoch = st::parseRule(gtZero(R"({"type":"stoch","fastk_period":5,"slowk_period":3,"slowd_period":4,"output":"d"})"));
+    ok(stoch.longRule->prepare(candles) == 9, "stoch 5/3/4: lookback 4 + 2 + 3 = 9");
+
+    // stochrsi: defaults 14/5/3 → lookback 14 + 4 + 2 = 20 (TA-Lib's own defaults, decided 2026-12-10)
+    st::ParsedRule srsi = st::parseRule(gtZero(R"({"type":"stochrsi","output":"k"})"));
+    ok(srsi.longRule->prepare(candles) == 20, "stochrsi without periods: defaults 14/5/3, lookback 20");
+    st::ParsedRule srsiCustom = st::parseRule(gtZero(R"({"type":"stochrsi","period":7,"fastk_period":4,"fastd_period":2,"output":"d"})"));
+    ok(srsiCustom.longRule->prepare(candles) == 7 + 3 + 1, "stochrsi 7/4/2: lookback 11");
+    st::ParsedRule srsiSource = st::parseRule(gtZero(R"({"type":"stochrsi","source":{"type":"sma","period":3},"output":"k"})"));
+    ok(srsiSource.longRule->prepare(candles) == 2 + 20, "stochrsi on sma(3): the source's lookback is added (2 + 20)");
+
+    // aroon: period required, lookback = period, for the three outputs
+    for (const char *output : {"up", "down", "osc"}) {
+        st::ParsedRule a = st::parseRule(gtZero(std::string(R"({"type":"aroon","period":25,"output":")") + output + R"("})"));
+        ok(a.longRule->prepare(candles) == 25, std::string("aroon 25: lookback 25 (output ") + output + ")");
+    }
+
+    // defaults and keys compared by VALUE (a lookback sum cannot tell 14/3/3 from 14/2/4, nor slowk from slowd):
+    // each parsed rule "x > 50" must equal the same rule on a node built by hand, for k AND for d
+    using st::StochOutput;
+    const std::pair<const char *, StochOutput> outputs[] = {{"k", StochOutput::K}, {"d", StochOutput::D}};
+    for (const auto &[name, o] : outputs) {
+        const std::string out = std::string(R"(,"output":")") + name + R"("})";
+        const std::string tag = std::string(" (") + name + ")";
+        expectSameAsHandBuilt("stoch defaults 14/3/3" + tag, R"({"type":"stoch")" + out,
+                              [o] { return std::make_unique<st::StochNode>(14, 3, 3, o); }, candles);
+        expectSameAsHandBuilt("stoch 5/3/4" + tag, R"({"type":"stoch","fastk_period":5,"slowk_period":3,"slowd_period":4)" + out,
+                              [o] { return std::make_unique<st::StochNode>(5, 3, 4, o); }, candles);
+        expectSameAsHandBuilt("stochrsi defaults 14/5/3" + tag, R"({"type":"stochrsi")" + out,
+                              [o] { return std::make_unique<st::StochRsiNode>(std::make_unique<st::FieldNode>(st::Field::Close), 14, 5, 3, o); }, candles);
+        expectSameAsHandBuilt("stochrsi 7/4/2" + tag, R"({"type":"stochrsi","period":7,"fastk_period":4,"fastd_period":2)" + out,
+                              [o] { return std::make_unique<st::StochRsiNode>(std::make_unique<st::FieldNode>(st::Field::Close), 7, 4, 2, o); }, candles);
+        // defaults written out in full = defaults left out
+        ok(sameSignals(gtFifty(R"({"type":"stoch")" + out),
+                       gtFifty(R"({"type":"stoch","fastk_period":14,"slowk_period":3,"slowd_period":3)" + out), candles),
+           "stoch: explicit 14/3/3 gives the same signals as the defaults" + tag);
+        ok(sameSignals(gtFifty(R"({"type":"stochrsi")" + out),
+                       gtFifty(R"({"type":"stochrsi","period":14,"fastk_period":5,"fastd_period":3)" + out), candles),
+           "stochrsi: explicit 14/5/3 gives the same signals as the defaults" + tag);
+    }
+
+    // "output" really selects: k and d, up and down are different series, osc = up - down
+    ok(countLongs(R"({"version":1,"long":{"type":"crosses_above","left":{"type":"stoch","output":"k"},"right":{"type":"stoch","output":"d"}}})", candles) > 0,
+       "stoch k crosses_above stoch d at least once on the sine series (outputs differ)");
+    const std::string upAboveDown = R"({"version":1,"long":{"type":"gt","left":{"type":"aroon","period":25,"output":"up"},"right":{"type":"aroon","period":25,"output":"down"}}})";
+    const std::string downAboveUp = R"({"version":1,"long":{"type":"gt","left":{"type":"aroon","period":25,"output":"down"},"right":{"type":"aroon","period":25,"output":"up"}}})";
+    ok(countLongs(upAboveDown, candles) > 0 && countLongs(downAboveUp, candles) > 0, "aroon up > down and down > up both happen (sine series)");
+    ok(sameSignals(upAboveDown, gtZero(R"({"type":"aroon","period":25,"output":"osc"})"), candles), "aroon osc > 0 gives the same signals as up > down on every bar");
+    ok(countLongs(R"({"version":1,"long":{"type":"crosses_above","left":{"type":"stochrsi","output":"k"},"right":{"type":"stochrsi","output":"d"}}})", candles) > 0,
+       "stochrsi k crosses_above stochrsi d at least once (outputs differ)");
+
+    // output errors, with the JSON path
+    expectError(gtZero(R"({"type":"stoch"})"), "long.left: missing \"output\"");
+    expectError(gtZero(R"({"type":"stoch","output":"up"})"), "long.left.output: expected k|d");
+    expectError(gtZero(R"({"type":"stoch","output":1})"), "long.left.output: expected k|d");
+    expectError(gtZero(R"({"type":"stochrsi"})"), "long.left: missing \"output\"");
+    expectError(gtZero(R"({"type":"stochrsi","output":"macd"})"), "long.left.output: expected k|d");
+    expectError(gtZero(R"({"type":"aroon","period":14})"), "long.left: missing \"output\"");
+    expectError(gtZero(R"({"type":"aroon","period":14,"output":"k"})"), "long.left.output: expected up|down|osc");
+    expectError(gtZero(R"({"type":"aroon","period":14,"output":"oscillator"})"), "long.left.output: expected up|down|osc");
+
+    // period errors
+    expectError(gtZero(R"({"type":"aroon","output":"osc"})"), "long.left: missing \"period\"");
+    expectError(gtZero(R"({"type":"aroon","period":1,"output":"osc"})"), "long.left: AroonNode"); // TA-Lib's minimum 2, from the ctor
+    expectError(gtZero(R"({"type":"aroon","period":0,"output":"up"})"), "long.left.period: must be in [1, 5000], got 0");
+    expectError(gtZero(R"({"type":"stoch","fastk_period":0,"output":"k"})"), "long.left.fastk_period: must be in [1, 5000], got 0");
+    expectError(gtZero(R"({"type":"stoch","slowk_period":0,"output":"k"})"), "long.left.slowk_period: must be in [1, 5000], got 0");
+    expectError(gtZero(R"({"type":"stoch","slowd_period":6000,"output":"d"})"), "long.left.slowd_period: must be in [1, 5000], got 6000");
+    expectError(gtZero(R"({"type":"stoch","fastk_period":"14","output":"k"})"), "long.left.fastk_period: expected an integer");
+    expectError(gtZero(R"({"type":"stochrsi","period":1,"output":"k"})"), "long.left: StochRsiNode"); // the RSI needs >= 2, from the ctor
+    expectError(gtZero(R"({"type":"stochrsi","fastk_period":0,"output":"k"})"), "long.left.fastk_period: must be in [1, 5000], got 0");
+    expectError(gtZero(R"({"type":"stochrsi","fastd_period":14.5,"output":"d"})"), "long.left.fastd_period: expected an integer");
+
+    // unknown keys: stoch reads high/low/close (no source), stochrsi follows TA-Lib's names (no slowk/slowd)
+    expectError(gtZero(R"({"type":"stoch","source":{"type":"field","name":"close"},"output":"k"})"), "long.left.source: unknown key");
+    expectError(gtZero(R"({"type":"stoch","period":14,"output":"k"})"), "long.left.period: unknown key");
+    expectError(gtZero(R"({"type":"stochrsi","slowk_period":3,"output":"k"})"), "long.left.slowk_period: unknown key"); // the OLD schema format
+    expectError(gtZero(R"({"type":"stochrsi","slowd_period":3,"output":"d"})"), "long.left.slowd_period: unknown key");
+    expectError(gtZero(R"({"type":"aroon","period":14,"source":{"type":"field","name":"close"},"output":"up"})"), "long.left.source: unknown key");
+    expectError(gtZero(R"({"type":"aroon","period":14,"fastk_period":3,"output":"up"})"), "long.left.fastk_period: unknown key");
+}
+
 int main() {
     const std::vector<st::Candle> candles = sineCandles(400);
     testOracle(candles);
     testExamples(candles);
+    testExample05Runs(candles);
     testDefaults(candles);
     testErrors();
     testHardening();
@@ -433,6 +585,7 @@ int main() {
     testPeriodFamily(candles);
     testMultiOutput(candles);
     testMultiOutputWiring(candles);
+    testMultiOutputWave2(candles);
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;

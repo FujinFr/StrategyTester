@@ -82,8 +82,11 @@ Bibliothèque retenue : **[TA-Lib](https://ta-lib.github.io/)** — BSD-3-Clause
 | `rsi` `roc` `rocp` `mom` `cmo` `trix` | `TA_RSI` … | `period` |
 | `macd` | `TA_MACD` | `fast_period` `slow_period` `signal_period` · `output`: `macd`\|`signal`\|`hist` |
 | `bbands` | `TA_BBANDS` | `period` `stddev_up` `stddev_down` · `output`: `upper`\|`middle`\|`lower` |
+| `stochrsi` | `TA_STOCHRSI` | `period` (14) `fastk_period` (5) `fastd_period` (3) · `output`: `k`\|`d` |
 
 `source` étant un `valueNode`, `SMA(RSI(14), 5)` s'exprime naturellement — et `SMA(ATR(14), 50)` aussi (exemple 05).
+
+**Pourquoi `stochrsi` est ici et non avec `stoch` ?** `TA_STOCHRSI` lit **une seule série** (le RSI de `source`) : il n'a besoin ni de `high` ni de `low`, et ses paramètres sont `period`/`fastk_period`/`fastd_period` (défauts TA-Lib 14/5/3), pas `slowk`/`slowd`.
 
 ### Multi-séries (lisent OHLCV directement, **pas** de `source`)
 
@@ -91,7 +94,7 @@ Bibliothèque retenue : **[TA-Lib](https://ta-lib.github.io/)** — BSD-3-Clause
 |---|---|---|
 | `atr` `natr` `adx` `adxr` `cci` `willr` `dx` | `TA_ATR` … | `period` |
 | `trange` | `TA_TRANGE` | *aucun* (refusé si `period` est présent) |
-| `stoch` `stochrsi` | `TA_STOCH` | `fastk_period` `slowk_period` `slowd_period` · `output`: `k`\|`d` |
+| `stoch` | `TA_STOCH` | `fastk_period` `slowk_period` `slowd_period` · `output`: `k`\|`d` |
 | `aroon` | `TA_AROON` | `period` · `output`: `up`\|`down`\|`osc` |
 | `obv` `ad` `adosc` `mfi` | `TA_OBV` … | `period` ou `fast_period`/`slow_period` |
 | `avgprice` `medprice` `typprice` `wclprice` | `TA_AVGPRICE` … | *aucun* |
@@ -102,7 +105,7 @@ Bibliothèque retenue : **[TA-Lib](https://ta-lib.github.io/)** — BSD-3-Clause
 
 ### Indicateurs multi-sorties
 
-`macd`, `bbands`, `stoch`, `aroon` produisent plusieurs séries. Le champ `output` en sélectionne une — de sorte qu'ils restent **un seul `valueNode`**, comme tous les autres.
+`macd`, `bbands`, `stoch`, `stochrsi`, `aroon` produisent plusieurs séries. Le champ `output` en sélectionne une — de sorte qu'ils restent **un seul `valueNode`**, comme tous les autres.
 
 ```json
 {"type": "macd", "output": "macd"}      ← la ligne MACD
@@ -142,7 +145,8 @@ Ces règles ne sont pas exprimables en JSON Schema — elles doivent être tenue
 3. **`short` absent → la stratégie ne short jamais.**
 4. **`source` absent → `{"type":"field","name":"close"}`.**
 5. **MACD : `fast_period < slow_period`.** JSON Schema ne compare pas deux champs entre eux ; le C++ refuse `fast_period >= slow_period` (TA-Lib les inverserait en silence), erreur code 5 avec le chemin du nœud.
-6. **Anti-look-ahead.** Chaque nœud n'évalue qu'à partir des bougies jusqu'à `i`. C'est le contrat unique `eval(candles, i)` du `CLAUDE.md` — et `test_asserts.cpp` sait déjà le vérifier (test 3).
+6. **`aroon.output = osc` = `up − down`** (définition de `TA_AROONOSC`).
+7. **Anti-look-ahead.** Chaque nœud n'évalue qu'à partir des bougies jusqu'à `i`. C'est le contrat unique `eval(candles, i)` du `CLAUDE.md` — et `test_asserts.cpp` sait déjà le vérifier (test 3).
 
 ---
 

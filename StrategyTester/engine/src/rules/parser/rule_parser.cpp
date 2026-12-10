@@ -1,8 +1,12 @@
 #include "rules/parser/rule_parser.hpp"
 
+#include "indicators/aroon/aroon_node.hpp"
 #include "indicators/atr/atr_node.hpp"
 #include "indicators/bbands/bbands_node.hpp"
 #include "indicators/macd/macd_node.hpp"
+#include "indicators/stoch/stoch_node.hpp"
+#include "indicators/stoch/stoch_output.hpp"
+#include "indicators/stochrsi/stochrsi_node.hpp"
 #include "indicators/natr/natr_node.hpp"
 #include "indicators/adx/adx_node.hpp"
 #include "indicators/adxr/adxr_node.hpp"
@@ -75,6 +79,9 @@ namespace st {
             {"mom", {"source", "period"}}, {"cmo", {"source", "period"}}, {"trix", {"source", "period"}},
             {"macd", {"source", "fast_period", "slow_period", "signal_period", "output"}},
             {"bbands", {"source", "period", "stddev_up", "stddev_down", "output"}},
+            {"stoch", {"fastk_period", "slowk_period", "slowd_period", "output"}},
+            {"stochrsi", {"source", "period", "fastk_period", "fastd_period", "output"}},
+            {"aroon", {"period", "output"}},
             {"atr", {"period"}}, {"natr", {"period"}}, {"adx", {"period"}}, {"adxr", {"period"}}, {"cci", {"period"}}, {"willr", {"period"}}, {"dx", {"period"}},
             {"gt", {"left", "right"}}, {"gte", {"left", "right"}}, {"lt", {"left", "right"}},
             {"lte", {"left", "right"}}, {"eq", {"left", "right"}}, {"neq", {"left", "right"}},
@@ -108,7 +115,7 @@ namespace st {
 
         // Indicators the schema lists but the engine does not compute yet.
         const char *const kNotImplemented[] = {
-            "trange", "stoch", "stochrsi", "aroon", "obv", "ad", "adosc", "mfi",
+            "trange", "obv", "ad", "adosc", "mfi",
             "avgprice", "medprice", "typprice", "wclprice", "sar", "ultosc"};
 
         [[noreturn]] void fail(const std::string &path, const std::string &why)
@@ -329,6 +336,47 @@ namespace st {
             });
         }
 
+        // The "k" | "d" output shared by stoch and stochrsi
+        StochOutput stochOutputOf(const json &node, const std::string &path)
+        {
+            static const std::vector<std::pair<std::string, StochOutput>> outputs = {
+                {"k", StochOutput::K}, {"d", StochOutput::D}};
+            return enumOf(node, "output", path, outputs);
+        }
+
+        // Slow stochastic: 3 optional periods (schema defaults 14/3/3) + required output; reads high/low/close
+        std::unique_ptr<ValueNode> stochNode(const json &node, const std::string &path)
+        {
+            const int fastK = optionalPeriodOf(node, "fastk_period", path, 14);
+            const int slowK = optionalPeriodOf(node, "slowk_period", path, 3);
+            const int slowD = optionalPeriodOf(node, "slowd_period", path, 3);
+            const StochOutput output = stochOutputOf(node, path);
+            return withPath(path, [&] { return std::make_unique<StochNode>(fastK, slowK, slowD, output); });
+        }
+
+        // Stochastic of the RSI: optional source + 3 optional periods (TA-Lib defaults 14/5/3) + required output
+        std::unique_ptr<ValueNode> stochRsiNode(const json &node, const std::string &path)
+        {
+            std::unique_ptr<ValueNode> source = sourceOf(node, path);
+            const int period = optionalPeriodOf(node, "period", path, 14);
+            const int fastK = optionalPeriodOf(node, "fastk_period", path, 5);
+            const int fastD = optionalPeriodOf(node, "fastd_period", path, 3);
+            const StochOutput output = stochOutputOf(node, path);
+            return withPath(path, [&] {
+                return std::make_unique<StochRsiNode>(std::move(source), period, fastK, fastD, output);
+            });
+        }
+
+        // Aroon: required period (no default in the schema) + required output; reads high/low
+        std::unique_ptr<ValueNode> aroonNode(const json &node, const std::string &path)
+        {
+            static const std::vector<std::pair<std::string, AroonOutput>> outputs = {
+                {"up", AroonOutput::Up}, {"down", AroonOutput::Down}, {"osc", AroonOutput::Osc}};
+            const int period = periodOf(node, "period", path);
+            const AroonOutput output = enumOf(node, "output", path, outputs);
+            return withPath(path, [&] { return std::make_unique<AroonNode>(period, output); });
+        }
+
         using ValueBuilder = std::unique_ptr<ValueNode> (*)(const json &, const std::string &);
 
         std::unique_ptr<ValueNode> parseValue(const json &node, const std::string &path)
@@ -386,6 +434,9 @@ namespace st {
             static const std::unordered_map<std::string, ValueBuilder> multiOutputNodes = {
                 {"macd", &macdNode},
                 {"bbands", &bbandsNode},
+                {"stoch", &stochNode},
+                {"stochrsi", &stochRsiNode},
+                {"aroon", &aroonNode},
             };
             if (const auto build = multiOutputNodes.find(type); build != multiOutputNodes.end())
             {

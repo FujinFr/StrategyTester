@@ -96,8 +96,48 @@ namespace st {
                                             int optInTimePeriod, int *outBegIdx,
                                             int *outNBElement, double outReal[]);
 
-    // Runs `fn` over the candles' high/low/close and fills `cache` (NaN during
-    // warm-up). A leaf: no source, so the lookback is lookbackFn(period) alone.
+    // The candles' high/low/close as three arrays (TA-Lib wants one array per field, Candle is a struct).
+    struct CandleColumns
+    {
+        std::vector<double> highs;
+        std::vector<double> lows;
+        std::vector<double> closes;
+
+        // index of the last candle, the `endIdx` TA-Lib wants (-1 when empty)
+        int last() const { return static_cast<int>(highs.size()) - 1; }
+    };
+
+    CandleColumns candleColumns(const std::vector<Candle> &candles);
+
+    // Shared skeleton of every leaf that reads the candles' high/low/close (single- or multi-output):
+    // feeds TA-Lib the three columns and keeps ONE output series in `cache` (NaN during warm-up).
+    // `run(columns, outBegIdx, outNbElement, out)` calls the TA-Lib function and copies the wanted
+    // output into `out`. A leaf has no source, so the lookback is `ownLookback` alone.
+    template <typename Run>
+    int prepareHlcTalib(const std::vector<Candle> &candles, int ownLookback, std::vector<double> &cache, Run run)
+    {
+        ensureTalibInitialized();
+
+        const int candlesSize = static_cast<int>(candles.size());
+        cache.assign(candlesSize, std::numeric_limits<double>::quiet_NaN());
+        if (ownLookback >= candlesSize)
+        {
+            // not enough bars: nothing computed, RuleStrategy rejects this lookback
+            return ownLookback;
+        }
+
+        const CandleColumns columns = candleColumns(candles);
+        std::vector<double> output(candlesSize);
+        int outBegIdx = 0;
+        int outNbElement = 0;
+        run(columns, outBegIdx, outNbElement, output);
+        scatterTalibOutput(cache, 0, outBegIdx, outNbElement, output);
+
+        return ownLookback;
+    }
+
+    // Runs the single-period `fn` over the candles' high/low/close and fills `cache`
+    // (NaN during warm-up). A leaf: no source, so the lookback is lookbackFn(period) alone.
     int prepareTalibHlcNode(const std::vector<Candle> &candles, int period,
                             TalibHlcPeriodFn fn, TalibLookbackFn lookbackFn, std::vector<double> &cache);
 }
