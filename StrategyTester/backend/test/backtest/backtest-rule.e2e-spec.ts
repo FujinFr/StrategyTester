@@ -1,5 +1,7 @@
 // HTTP contract of POST /api/backtest/rule (Voie B, ADR-008 option A), through the real Nest
 // pipeline (validation + filter). Candles are fixed: there is no real market source yet.
+import fs from 'node:fs';
+import path from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -8,9 +10,10 @@ import { MAX_RULE_BYTES } from '../../src/engine/interfaces/engine.interface'; /
 import { configureApp } from '../../src/app.setup';
 import type { ICandle } from '../../src/market-data/interfaces/candle.interface';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
-import { testEnv } from '../utils/test-env';
+import { RULE_SCHEMA_PATH, testEnv } from '../utils/test-env';
 
 const env = testEnv;
+const EXAMPLES_DIR = path.join(path.dirname(RULE_SCHEMA_PATH), 'examples');
 
 // gt / lt (not crosses_*): SmaCrossover HOLDS Long while fast > slow, it does not fire on the cross bar only.
 // Same tree as the C++ oracle in engine/tests/test_equivalence.cpp.
@@ -76,6 +79,31 @@ describe('POST /api/backtest/rule', () => {
     expect(res.status).toBe(400);
     expect(res.body.engineCode).toBe(5);
     expect(res.body.detail).toMatch(/long\.left\.period/);
+  });
+
+  // Multi-output indicators (S10-1). Only the 200 is checked: fixedCandles has a constant volume,
+  // so the Bollinger volume condition never fires and the rule may well make no trade.
+  it.each(['03-macd-filtre-tendance.json', '04-bollinger-volume.json'])(
+    'runs the schema example %s end to end (200, finite metrics)', async (file) => {
+      const ruleJson: string = fs.readFileSync(path.join(EXAMPLES_DIR, file), 'utf8');
+      const res = await post({ ...market, ruleJson });
+      expect(res.status).toBe(200);
+      expect(res.body.equity).toHaveLength(fixedCandles.length);
+      for (const value of Object.values(res.body.metrics as Record<string, number>)) {
+        expect(Number.isFinite(value)).toBe(true);
+      }
+    });
+
+  it('answers 400 with engineCode 5 and the JSON path when MACD fast_period >= slow_period', async () => {
+    const macd = { type: 'macd', fast_period: 26, slow_period: 12, signal_period: 9, output: 'macd' };
+    const ruleJson = JSON.stringify({
+      version: 1,
+      long: { type: 'gt', left: macd, right: { type: 'const', value: 0 } },
+    });
+    const res = await post({ ...body, ruleJson });
+    expect(res.status).toBe(400);
+    expect(res.body.engineCode).toBe(5);
+    expect(res.body.detail).toMatch(/fast_period/);
   });
 
   it('refuses text that is not a JSON object/array at the door (DTO, engineCode -1)', async () => {

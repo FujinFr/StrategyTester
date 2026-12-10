@@ -1,6 +1,8 @@
 #include "rules/parser/rule_parser.hpp"
 
 #include "indicators/atr/atr_node.hpp"
+#include "indicators/bbands/bbands_node.hpp"
+#include "indicators/macd/macd_node.hpp"
 #include "indicators/natr/natr_node.hpp"
 #include "indicators/adx/adx_node.hpp"
 #include "indicators/adxr/adxr_node.hpp"
@@ -25,6 +27,7 @@
 #include "indicators/cmo/cmo_node.hpp"
 #include "indicators/trix/trix_node.hpp"
 #include "indicators/sma/sma_node.hpp"
+#include "indicators/talib/talib_series.hpp"
 #include "rules/conditions/between/between_node.hpp"
 #include "rules/conditions/compare/compare_node.hpp"
 #include "rules/conditions/cross/cross_node.hpp"
@@ -41,6 +44,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <initializer_list>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -69,6 +73,8 @@ namespace st {
             {"kama", {"source", "period"}}, {"linearreg", {"source", "period"}}, {"stddev", {"source", "period"}}, {"max", {"source", "period"}},
             {"min", {"source", "period"}}, {"sum", {"source", "period"}}, {"roc", {"source", "period"}}, {"rocp", {"source", "period"}},
             {"mom", {"source", "period"}}, {"cmo", {"source", "period"}}, {"trix", {"source", "period"}},
+            {"macd", {"source", "fast_period", "slow_period", "signal_period", "output"}},
+            {"bbands", {"source", "period", "stddev_up", "stddev_down", "output"}},
             {"atr", {"period"}}, {"natr", {"period"}}, {"adx", {"period"}}, {"adxr", {"period"}}, {"cci", {"period"}}, {"willr", {"period"}}, {"dx", {"period"}},
             {"gt", {"left", "right"}}, {"gte", {"left", "right"}}, {"lt", {"left", "right"}},
             {"lte", {"left", "right"}}, {"eq", {"left", "right"}}, {"neq", {"left", "right"}},
@@ -102,7 +108,7 @@ namespace st {
 
         // Indicators the schema lists but the engine does not compute yet.
         const char *const kNotImplemented[] = {
-            "trange", "macd", "bbands", "stoch", "stochrsi", "aroon", "obv", "ad", "adosc", "mfi",
+            "trange", "stoch", "stochrsi", "aroon", "obv", "ad", "adosc", "mfi",
             "avgprice", "medprice", "typprice", "wclprice", "sar", "ultosc"};
 
         [[noreturn]] void fail(const std::string &path, const std::string &why)
@@ -177,6 +183,58 @@ namespace st {
             return static_cast<int>(period);
         }
 
+        // like periodOf, but an absent key gives `defaultValue` (schema defaults)
+        int optionalPeriodOf(const json &node, const char *key, const std::string &path, int defaultValue)
+        {
+            return node.find(key) != node.end() ? periodOf(node, key, path) : defaultValue;
+        }
+
+        // finite number in ]0, 1000] (schema $defs/positiveNumber); an absent key gives `defaultValue`
+        double positiveNumberOf(const json &node, const char *key, const std::string &path, double defaultValue)
+        {
+            const auto it = node.find(key);
+            if (it == node.end())
+            {
+                return defaultValue;
+            }
+            const std::string at = path + "." + key;
+            if (!it->is_number())
+            {
+                fail(at, "expected a number");
+            }
+            const double value = it->get<double>();
+            if (!std::isfinite(value) || value <= 0.0 || value > kMaxPositiveNumber)
+            {
+                fail(at, "must be in ]0, " + std::to_string(static_cast<int>(kMaxPositiveNumber)) + "]");
+            }
+            return value;
+        }
+
+        // the string at `key` mapped to its enum; `choices` keeps the schema's order for the error message
+        template <typename Enum>
+        Enum enumOf(const json &node, const char *key, const std::string &path,
+                    const std::vector<std::pair<std::string, Enum>> &choices)
+        {
+            const json &value = member(node, key, path);
+            if (value.is_string())
+            {
+                const std::string &name = value.get_ref<const std::string &>();
+                for (const auto &choice : choices)
+                {
+                    if (choice.first == name)
+                    {
+                        return choice.second;
+                    }
+                }
+            }
+            std::string expected;
+            for (const auto &choice : choices)
+            {
+                expected += (expected.empty() ? "" : "|") + choice.first;
+            }
+            fail(path + "." + key, "expected " + expected);
+        }
+
         [[noreturn]] void unknownType(const std::string &type, const std::string &path)
         {
             for (const char *name : kNotImplemented)
@@ -205,16 +263,10 @@ namespace st {
 
         Field fieldOf(const json &node, const std::string &path)
         {
-            static const std::unordered_map<std::string, Field> fields = {
+            static const std::vector<std::pair<std::string, Field>> fields = {
                 {"open", Field::Open}, {"high", Field::High}, {"low", Field::Low},
                 {"close", Field::Close}, {"volume", Field::Volume}};
-            const json &name = member(node, "name", path);
-            const auto it = name.is_string() ? fields.find(name.get<std::string>()) : fields.end();
-            if (it == fields.end())
-            {
-                fail(path + ".name", "expected open|high|low|close|volume");
-            }
-            return it->second;
+            return enumOf(node, "name", path, fields);
         }
 
         // TA-Lib's own limits (RSI period >= 2...) are checked by the node ctors:
@@ -247,6 +299,34 @@ namespace st {
         {
             const int period = periodOf(node, "period", path);
             return withPath(path, [&] { return std::make_unique<Node>(period); });
+        }
+
+        // MACD: optional source + 3 optional periods (schema defaults 12/26/9) + required output
+        std::unique_ptr<ValueNode> macdNode(const json &node, const std::string &path)
+        {
+            static const std::vector<std::pair<std::string, MacdOutput>> outputs = {
+                {"macd", MacdOutput::Macd}, {"signal", MacdOutput::Signal}, {"hist", MacdOutput::Hist}};
+            std::unique_ptr<ValueNode> source = sourceOf(node, path);
+            const int fast = optionalPeriodOf(node, "fast_period", path, 12);
+            const int slow = optionalPeriodOf(node, "slow_period", path, 26);
+            const int signal = optionalPeriodOf(node, "signal_period", path, 9);
+            const MacdOutput output = enumOf(node, "output", path, outputs);
+            return withPath(path, [&] { return std::make_unique<MacdNode>(std::move(source), fast, slow, signal, output); });
+        }
+
+        // Bollinger bands: optional source, required period, band widths default to 2, required output
+        std::unique_ptr<ValueNode> bbandsNode(const json &node, const std::string &path)
+        {
+            static const std::vector<std::pair<std::string, BbandsOutput>> outputs = {
+                {"upper", BbandsOutput::Upper}, {"middle", BbandsOutput::Middle}, {"lower", BbandsOutput::Lower}};
+            std::unique_ptr<ValueNode> source = sourceOf(node, path);
+            const int period = periodOf(node, "period", path);
+            const double devUp = positiveNumberOf(node, "stddev_up", path, 2.0);
+            const double devDown = positiveNumberOf(node, "stddev_down", path, 2.0);
+            const BbandsOutput output = enumOf(node, "output", path, outputs);
+            return withPath(path, [&] {
+                return std::make_unique<BbandsNode>(std::move(source), period, devUp, devDown, output);
+            });
         }
 
         using ValueBuilder = std::unique_ptr<ValueNode> (*)(const json &, const std::string &);
@@ -299,6 +379,15 @@ namespace st {
                 {"trix", &periodNode<TrixNode>},
             };
             if (const auto build = periodNodes.find(type); build != periodNodes.end())
+            {
+                return build->second(node, path);
+            }
+            // multi-output indicators: one node, "output" picks the series
+            static const std::unordered_map<std::string, ValueBuilder> multiOutputNodes = {
+                {"macd", &macdNode},
+                {"bbands", &bbandsNode},
+            };
+            if (const auto build = multiOutputNodes.find(type); build != multiOutputNodes.end())
             {
                 return build->second(node, path);
             }
@@ -357,7 +446,7 @@ namespace st {
             }
             if (type == "rising" || type == "falling")
             {
-                const int lookback = node.find("lookback") != node.end() ? periodOf(node, "lookback", path) : 1;
+                const int lookback = optionalPeriodOf(node, "lookback", path, 1);
                 return std::make_unique<TrendNode>(parseValue(member(node, "source", path), path + ".source"),
                                                    type == "rising" ? TrendDir::Rising : TrendDir::Falling,
                                                    lookback);
