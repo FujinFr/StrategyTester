@@ -6,4 +6,16 @@
 > ✅ written · ⬜ planned (stub or not created yet) · `→ path` = defined in another file.
 
 ## health.controller.ts
-- `GET /health` — `{ ok }` ⬜
+- `healthController` — `GET /health` (under `/api/memecoin`): 200 `{ ok: true, db: 'up' }`, 503 `{ ok: false, db: 'down' }` ✅
+  - `HealthService.check()` ✅
+
+## health.service.ts
+- `HealthService.check()` — never throws: ping ok → up, any error or timeout → down (logged as a warning) ✅
+  - `HealthRepository.ping()` ✅
+
+## health.repository.ts
+- `HealthRepository.ping()` — `select 1` through Kysely, bounded by `PING_TIMEOUT_MS` (2 s) ✅
+  - `withTimeout` → utils/with-timeout.ts
+
+## health.dto.ts
+- `HealthUpResponse`, `HealthDownResponse` — Zod schemas of the 200 and 503 bodies; `HealthStatus` — their union

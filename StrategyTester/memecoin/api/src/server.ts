@@ -19,12 +19,16 @@ export async function buildServer(env: Env): Promise<FastifyInstance> {
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
-  const db = createDatabase(env.DATABASE_URL);
+  const db = createDatabase(env.DATABASE_URL, (error) => app.log.warn({ err: error }, 'database: idle connection lost'));
   app.addHook('onClose', async () => db.destroy());
 
-  // TODO register in this order: securityPlugin, adminAuthPlugin, then every controller
-  // under the /api/memecoin prefix (nginx routes that prefix here), passing { db, env }.
-  void [securityPlugin, adminAuthPlugin, healthController, tokensController, walletsController,
+  // Prefix nginx routes to this service. Only health exists so far; the plugins and the other
+  // controllers are still stubs (they throw when called), so they are not registered yet.
+  await app.register(healthController, { prefix: '/api/memecoin', db });
+
+  // TODO register in this order: securityPlugin, adminAuthPlugin, then every other controller
+  // under the same prefix, passing { db, env }.
+  void [securityPlugin, adminAuthPlugin, tokensController, walletsController,
     tweetsController, heliusWebhookController, paperController];
-  throw new Error('TODO buildServer');
+  return app;
 }
