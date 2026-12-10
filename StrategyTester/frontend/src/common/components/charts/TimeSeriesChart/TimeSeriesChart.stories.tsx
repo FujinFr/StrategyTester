@@ -8,6 +8,12 @@ const points: TimeSeriesPoint[] = Array.from({ length: 120 }, (_, i) => ({
   value: 10_000 * (1 + 0.002 * i + 0.05 * Math.sin(i / 7)),
 }));
 
+// 1h candles over 5 days: the time axis shows hours (daily points show dates only).
+const hourly: TimeSeriesPoint[] = Array.from({ length: 120 }, (_, i) => ({
+  time: (start + i * 3_600) as UTCTimestamp,
+  value: 10_000 * (1 + 0.0005 * i + 0.02 * Math.sin(i / 5)),
+}));
+
 const meta = {
   title: 'Design system/charts/TimeSeriesChart',
   component: TimeSeriesChart,
@@ -17,6 +23,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Equity: Story = { args: { points, height: 320 } };
+
+export const Intraday: Story = { args: { points: hourly, height: 320 } };
 
 export const WithMarkers: Story = {
   args: {

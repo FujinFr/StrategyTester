@@ -15,7 +15,7 @@ Each: `<Name>.tsx` + `.stories.tsx` (+ `.css` using tokens.css). A new reusable 
 - **data-display/** `StatTile({ label, value, delta, hint })` — one metric, mono value, signed delta colour ✅
 - **data-display/** `Badge({ children, tone })` — tone = meaning (up/down/warn/mock/neutral/accent) ✅
 - **data-display/** `DataTable({ rows, columns, empty })` — TanStack Table v9 `useTable`, sortable ⬜
-- **charts/** `TimeSeriesChart({ points, markers?, height })` — lightweight-charts line + optional markers (tone → token), created/removed in useEffect, themed from tokens ✅
+- **charts/** `TimeSeriesChart({ points, markers?, height })` — lightweight-charts line + optional markers (tone → token), created/removed in useEffect, themed from tokens; shows hours on the time axis when the points are < 1 day apart (`isIntradaySeries`) ✅
 - **feedback/** `ErrorMessage({ message })` — page error banner (MUI Alert, role=alert, keeps \n); nothing if empty ✅
 - **feedback/** `Loader({ active, label })` — page progress bar (MUI LinearProgress); nothing if inactive ✅
 - **forms/** — generic inputs (none yet; feature forms stay in their feature)
@@ -31,6 +31,9 @@ Each: `<Name>.tsx` + `.stories.tsx` (+ `.css` using tokens.css). A new reusable 
 - `formatNumber(value, digits)` ✅ · `formatPercent(value, digits)` ✅ — non-finite → "—"
 - `formatUtc(ms)` ✅ — dd/MM/yyyy HH:mm UTC
 - `formatSol(lamports)` ⬜
+
+## utils/time-scale.ts — chart time-axis helpers (tested: time-scale.test.ts)
+- `isIntradaySeries(points)` ✅ — true when two consecutive points are < 86 400 s apart → the chart shows hours; used by `TimeSeriesChart`
 
 ## styles/
 - `tokens.css` — the design tokens (no function) ✅ · `Tokens.mdx` — Storybook page ✅

@@ -6,6 +6,7 @@ import {
   ColorType, createChart, createSeriesMarkers, LineSeries,
   type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time, type UTCTimestamp,
 } from 'lightweight-charts';
+import { isIntradaySeries } from '@/common/utils/time-scale';
 import './TimeSeriesChart.css';
 
 export interface TimeSeriesPoint {
@@ -80,6 +81,8 @@ export function TimeSeriesChart({ points, markers, height = 320 }: TimeSeriesCha
   // New data: only the series changes, the chart is kept.
   useEffect(() => {
     seriesRef.current?.setData(points);
+    // Hours on the axis only for intraday candles (the response does not carry the interval).
+    chartRef.current?.timeScale().applyOptions({ timeVisible: isIntradaySeries(points) });
     chartRef.current?.timeScale().fitContent();
   }, [points]);
 
