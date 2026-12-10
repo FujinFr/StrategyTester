@@ -30,17 +30,29 @@
 
 ## src/indicators/ — one folder per indicator: Voie B ValueNodes computed by TA-Lib
 - talib/talib_series.cpp ✅
-  - `prepareTalibPeriodNode(source, candles, period, TA_fn, TA_fn_Lookback, cache)` — prepares the source, runs a single-series TA-Lib function on its defined bars, re-places output at outBegIdx; lookback = source + TA_xxx_Lookback(period)
+  - `prepareTalibPeriodNode(source, candles, period, TA_fn, TA_fn_Lookback, cache)` — prepares the source, runs a single-series TA-Lib function on its defined bars, re-places output at outBegIdx; lookback = source + TA_xxx_Lookback(period) → `prepareSourcedTalib`
+  - `prepareSourcedTalib(source, candles, ownLookback, cache, run)` — template skeleton of every sourced indicator (single- or multi-output): prepares the source, feeds TA-Lib its defined bars, keeps ONE output series; lookback = source + ownLookback
+    - `definedSourceValues(source, candles, sourceLookback)` — the source's values from its lookback on; throws on a NaN after the warm-up
+    - `scatterTalibOutput(cache, offset, outBegIdx, outNbElement, out)` — re-places TA-Lib's packed output at candle offset + outBegIdx + k
+    - `checkedTalibLookback(lookback, what)` — TA_xxx_Lookback returns -1 on bad parameters → throws · `requireTalibSuccess(code, what)` — throws unless TA_SUCCESS · `ensureTalibInitialized()` — TA_Initialize once per process
   - `validateTalibPeriod(name, period, minPeriod)` — throws if period ∉ [minPeriod, kTalibMaxPeriod = 100000]; shared by both bases
+  - `validateTalibWidth(name, value)` — throws if value is not finite or ∉ ]0, kMaxPositiveNumber = 1000] (schema positiveNumber; BbandsNode stddev, parser bound)
   - `prepareTalibHlcNode(candles, period, TA_fn, TA_fn_Lookback, cache)` — runs a high/low/close TA-Lib function on the candles (leaf, no source), re-places output at outBegIdx; lookback = TA_xxx_Lookback(period)
+- talib/talib_sourced_node.cpp ✅
+  - `TalibSourcedNode(name, source)` — base of every TA-Lib node with a source and a cache (TalibPeriodNode, MacdNode, BbandsNode): owns `source_` and `cache_`, throws "<name>: source cannot be null"
+  - `TalibSourcedNode::eval` — reads the cache at bar i · `prepare` stays pure virtual
 - talib/talib_period_node.cpp ✅
-  - `TalibPeriodNode(name, source, period, minPeriod, TA_fn, TA_fn_Lookback)` — base of single-series TA-Lib nodes; throws on null source, period checked by validateTalibPeriod
-  - `TalibPeriodNode::prepare` → prepareTalibPeriodNode · `TalibPeriodNode::eval` — reads the cache at bar i
+  - `TalibPeriodNode(name, source, period, minPeriod, TA_fn, TA_fn_Lookback)` — TalibSourcedNode for single-series TA-Lib nodes; period checked by validateTalibPeriod
+  - `TalibPeriodNode::prepare` → prepareTalibPeriodNode
 - talib/talib_hlc_node.cpp ✅
   - `TalibHlcNode(name, period, minPeriod, TA_fn, TA_fn_Lookback)` — base of high/low/close TA-Lib leaves (ATR, NATR, ADX, ADXR, CCI, WILLR, DX); period checked by validateTalibPeriod
   - `TalibHlcNode::prepare` → prepareTalibHlcNode · `TalibHlcNode::eval` — reads the cache at bar i
 - atr/atr_node.hpp ✅ — `AtrNode(period)` (TA_ATR Wilder, ≥ 1, lookback = period; in price units)
 - {natr,adx,adxr,cci,willr,dx}/*_node.hpp ✅ — same shape as AtrNode, subclasses of TalibHlcNode (no source)
+- macd/macd_node.cpp ✅ — `enum MacdOutput {Macd, Signal, Hist}` · `MacdNode(source, fast, slow, signal, output)` — TA_MACD, keeps the selected series; throws on null source, periods outside TA-Lib's range, or fast >= slow (TA-Lib would swap them silently); lookback = source + (slow-1) + (signal-1)
+  - `MacdNode::prepare` → prepareSourcedTalib (a TalibSourcedNode: source, cache and eval come from the base)
+- bbands/bbands_node.cpp ✅ — `enum BbandsOutput {Upper, Middle, Lower}` · `BbandsNode(source, period, devUp, devDown, output)` — TA_BBANDS (SMA, population stddev), keeps the selected band; throws on null source, period < 2, widths via validateTalibWidth; lookback = source + period - 1
+  - `BbandsNode::prepare` → prepareSourcedTalib (a TalibSourcedNode)
 - {sma,ema,rsi}/*_node.hpp ✅ — header-only subclasses of TalibPeriodNode
   - `SmaNode` (TA_SMA, period ≥ 1, lookback + period - 1) · `EmaNode` (TA_EMA, SMA seed, ≥ 1) · `RsiNode` (TA_RSI Wilder, ≥ 2, lookback + period)
 - {wma,dema,tema,trima,kama,linearreg,stddev,max,min,sum,roc,rocp,mom,cmo,trix}/*_node.hpp ✅ — same shape, one TA_xxx each (min period = TA-Lib's)
@@ -77,8 +89,8 @@
 - parser/rule_parser.cpp ✅ (nlohmann-json)
   - `parseRule(json)` — rule JSON (schema v1) → `ParsedRule{longRule, shortRule}` (short null if absent); throws `invalid_argument` "<json path>: <why>"
     - `parseBool(node, path)` — gt…neq, crosses_above/below, between (inclusive default true), rising/falling (lookback default 1), and/or (2–16), not
-    - `parseValue(node, path)` — const, field, add/sub/mul/div, sma/ema/rsi/wma/dema/tema/trima/kama/linearreg/stddev/max/min/sum/roc/rocp/mom/cmo/trix (source default close), atr/natr/adx/adxr/cci/willr/dx (`hlcNode<Node>`, period only); schema types not built yet → "not implemented yet"
-    - `periodOf` (integer in [1, 5000]) · `sourceOf` · `fieldOf` · `typeOf` · `member` · `withPath` (re-throws node ctor errors with the path)
+    - `parseValue(node, path)` — const, field, add/sub/mul/div, sma/ema/rsi/wma/dema/tema/trima/kama/linearreg/stddev/max/min/sum/roc/rocp/mom/cmo/trix (source default close), atr/natr/adx/adxr/cci/willr/dx (`hlcNode<Node>`, period only), macd/bbands (`multiOutputNodes`: `macdNode` defaults 12/26/9, `bbandsNode` period required, widths default 2, `output` required); schema types not built yet → "not implemented yet"
+    - `periodOf` (integer in [1, 5000]) · `optionalPeriodOf` (same, absent → default) · `positiveNumberOf` (finite number in ]0, kMaxPositiveNumber], absent → default) · `enumOf<E>(node, key, path, choices)` (a string member → enum, error lists the choices in schema order; used by `fieldOf` and the "output" of macd/bbands) · `sourceOf` · `fieldOf` · `typeOf` · `member` · `withPath` (re-throws node ctor errors with the path)
     - `checkedTypeOf` + `requireOnlyKeys` — unknown key → error (schema additionalProperties false) · `DepthGuard` — nesting > 64 → error · `periodNode<Node>` — builder of every single-series, single-period indicator
 - rule_strategy.cpp ✅
   - `RuleStrategy(long, short, candles)` — prepares both rules once, lookback = max; throws on null long rule or lookback ≥ candles.size()

@@ -23,8 +23,11 @@ set(VOIE_B_SRC
   ${ENGINE_SRC}/src/rules/rule_strategy.cpp
   ${ENGINE_SRC}/src/rules/parser/rule_parser.cpp
   ${ENGINE_SRC}/src/indicators/talib/talib_series.cpp
+  ${ENGINE_SRC}/src/indicators/talib/talib_sourced_node.cpp
   ${ENGINE_SRC}/src/indicators/talib/talib_period_node.cpp
-  ${ENGINE_SRC}/src/indicators/talib/talib_hlc_node.cpp)
+  ${ENGINE_SRC}/src/indicators/talib/talib_hlc_node.cpp
+  ${ENGINE_SRC}/src/indicators/macd/macd_node.cpp
+  ${ENGINE_SRC}/src/indicators/bbands/bbands_node.cpp)
 
 # tests for the engine itself (not the API)
 add_executable(test_sma_crossover
@@ -102,6 +105,7 @@ add_executable(test_equivalence EXCLUDE_FROM_ALL
   ${ENGINE_SRC}/src/strategies/sma_crossover/sma_crossover.cpp
   ${ENGINE_SRC}/src/rules/values/field/field_node.cpp
   ${ENGINE_SRC}/src/indicators/talib/talib_series.cpp
+  ${ENGINE_SRC}/src/indicators/talib/talib_sourced_node.cpp
   ${ENGINE_SRC}/src/indicators/talib/talib_period_node.cpp
   ${ENGINE_SRC}/src/indicators/talib/talib_hlc_node.cpp
   ${ENGINE_SRC}/src/rules/conditions/compare/compare_node.cpp
@@ -115,8 +119,11 @@ add_executable(test_indicators EXCLUDE_FROM_ALL
   test_indicators.cpp
   ${ENGINE_SRC}/src/rules/values/field/field_node.cpp
   ${ENGINE_SRC}/src/indicators/talib/talib_series.cpp
+  ${ENGINE_SRC}/src/indicators/talib/talib_sourced_node.cpp
   ${ENGINE_SRC}/src/indicators/talib/talib_period_node.cpp
-  ${ENGINE_SRC}/src/indicators/talib/talib_hlc_node.cpp)
+  ${ENGINE_SRC}/src/indicators/talib/talib_hlc_node.cpp
+  ${ENGINE_SRC}/src/indicators/macd/macd_node.cpp
+  ${ENGINE_SRC}/src/indicators/bbands/bbands_node.cpp)
 
 target_include_directories(test_indicators PRIVATE ${ENGINE_SRC}/src)
 target_link_libraries(test_indicators PRIVATE ta-lib::ta-lib)

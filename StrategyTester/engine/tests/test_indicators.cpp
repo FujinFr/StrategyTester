@@ -6,6 +6,8 @@
 
 #include "core/common_types/types.hpp"
 #include "indicators/atr/atr_node.hpp"
+#include "indicators/bbands/bbands_node.hpp"
+#include "indicators/macd/macd_node.hpp"
 #include "indicators/natr/natr_node.hpp"
 #include "indicators/adx/adx_node.hpp"
 #include "indicators/adxr/adxr_node.hpp"
@@ -35,6 +37,7 @@
 #include <cmath>
 #include <cstdio>
 #include <ctime>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -349,6 +352,340 @@ void testHlcFamily() {
     try { st::AdxNode bad(1); } catch (const std::invalid_argument &) { threw = true; }
     ok(threw, "ADX period 1 → invalid_argument (TA-Lib minimum 2)");
 }
+// Sine + trend closes: no closed form, used for identities, oracles and invariances.
+std::vector<double> wavyCloses(int n, double scale) {
+    std::vector<double> closes;
+    for (int k = 0; k < n; ++k) closes.push_back(scale * (100.0 + 0.2 * k + 8.0 * std::sin(k / 6.0)));
+    return closes;
+}
+
+// Altering the future must leave every past value unchanged (anti-look-ahead).
+template <typename MakeNode>
+void checkNoLookAhead(const char *name, MakeNode make) {
+    std::vector<double> closes = wavyCloses(200, 1.0);
+    const std::vector<st::Candle> a = candlesFromCloses(closes);
+    for (int k = 150; k < 200; ++k) closes[k] *= 3.0;
+    const std::vector<st::Candle> b = candlesFromCloses(closes);
+    auto na = make(), nb = make();
+    (void)na->prepare(a);
+    (void)nb->prepare(b);
+    bool same = true;
+    for (int i = 0; i < 150; ++i) {
+        const double x = na->eval(a, i), y = nb->eval(b, i);
+        same = same && ((std::isnan(x) && std::isnan(y)) || x == y);
+    }
+    char what[128];
+    std::snprintf(what, sizeof what, "%s: changing bars 150+ leaves bars 0..149 unchanged", name);
+    ok(same, what);
+}
+
+template <typename Fn>
+bool throwsInvalid(Fn fn) {
+    try { fn(); } catch (const std::invalid_argument &) { return true; }
+    return false;
+}
+
+using SourceMaker = std::unique_ptr<st::ValueNode> (*)();
+
+std::unique_ptr<st::ValueNode> sma2() { return std::make_unique<st::SmaNode>(close(), 2); }
+std::unique_ptr<st::ValueNode> sma3() { return std::make_unique<st::SmaNode>(close(), 3); }
+
+// The three outputs of one MACD configuration. prepare() prepares each one in its own statement (no short-circuit)
+// and returns their common lookback, or -1 when they disagree, so a failure is a clean [FAIL], never an eval on a cold cache.
+struct MacdTrio {
+    st::MacdNode macd, signal, hist;
+    MacdTrio(SourceMaker source, int fast, int slow, int sig)
+        : macd(source(), fast, slow, sig, st::MacdOutput::Macd), signal(source(), fast, slow, sig, st::MacdOutput::Signal),
+          hist(source(), fast, slow, sig, st::MacdOutput::Hist) {}
+    int prepare(const std::vector<st::Candle> &candles) {
+        const int a = macd.prepare(candles);
+        const int b = signal.prepare(candles);
+        const int c = hist.prepare(candles);
+        return a == b && b == c ? a : -1;
+    }
+};
+
+struct BbandsTrio {
+    st::BbandsNode upper, middle, lower;
+    BbandsTrio(SourceMaker source, int period, double up, double down)
+        : upper(source(), period, up, down, st::BbandsOutput::Upper), middle(source(), period, up, down, st::BbandsOutput::Middle),
+          lower(source(), period, up, down, st::BbandsOutput::Lower) {}
+    int prepare(const std::vector<st::Candle> &candles) {
+        const int a = upper.prepare(candles);
+        const int b = middle.prepare(candles);
+        const int c = lower.prepare(candles);
+        return a == b && b == c ? a : -1;
+    }
+};
+
+// False on NaN, unlike fmax-style accumulation.
+bool within(double got, double want, double tolerance) { return std::fabs(got - want) <= tolerance; }
+
+// Naive MACD, written from TA-Lib's definition: the slow EMA is seeded with the mean of bars [0, slow-1], the fast EMA with the
+// mean of its own last `fast` bars ending at bar slow-1, both then run with k = 2/(p+1); the signal line is seeded with the mean
+// of the first `signal` MACD values. NaN before the first defined bar of each series.
+struct MacdSeries {
+    std::vector<double> macd, signal, hist;
+};
+
+MacdSeries naiveMacd(const std::vector<double> &c, int fast, int slow, int sig) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const int n = static_cast<int>(c.size());
+    MacdSeries out{std::vector<double>(n, nan), std::vector<double>(n, nan), std::vector<double>(n, nan)};
+
+    double emaSlow = 0.0, emaFast = 0.0;
+    for (int k = 0; k < slow; ++k) emaSlow += c[k];
+    emaSlow /= slow;
+    for (int k = slow - fast; k < slow; ++k) emaFast += c[k];
+    emaFast /= fast;
+    std::vector<double> line(n, nan);
+    line[slow - 1] = emaFast - emaSlow;
+    for (int i = slow; i < n; ++i) {
+        emaSlow += 2.0 / (slow + 1) * (c[i] - emaSlow);
+        emaFast += 2.0 / (fast + 1) * (c[i] - emaFast);
+        line[i] = emaFast - emaSlow;
+    }
+
+    const int first = slow - 1, start = first + sig - 1;
+    double signal = 0.0;
+    for (int k = 0; k < sig; ++k) signal += line[first + k];
+    signal /= sig;
+    for (int i = start; i < n; ++i) {
+        if (i > start) signal += 2.0 / (sig + 1) * (line[i] - signal);
+        out.macd[i] = line[i];
+        out.signal[i] = signal;
+        out.hist[i] = line[i] - signal;
+    }
+    return out;
+}
+
+void checkMacdOracle(int fast, int slow, int sig) {
+    const std::vector<double> closes = wavyCloses(200, 1.0);
+    const std::vector<st::Candle> candles = candlesFromCloses(closes);
+    const MacdSeries want = naiveMacd(closes, fast, slow, sig);
+    MacdTrio got(close, fast, slow, sig);
+    const int lookback = got.prepare(candles);
+    char what[128];
+    std::snprintf(what, sizeof what, "MACD(%d,%d,%d): lookback = slow-1 + signal-1 = %d", fast, slow, sig, slow - 1 + sig - 1);
+    ok(lookback == slow - 1 + sig - 1, what);
+    bool match = true;
+    for (int i = 0; i < 200; ++i) {
+        if (i < lookback) {
+            match = match && std::isnan(got.macd.eval(candles, i)) && std::isnan(got.signal.eval(candles, i)) &&
+                    std::isnan(got.hist.eval(candles, i));
+        } else {
+            match = match && within(got.macd.eval(candles, i), want.macd[i], 1e-9) &&
+                    within(got.signal.eval(candles, i), want.signal[i], 1e-9) &&
+                    within(got.hist.eval(candles, i), want.hist[i], 1e-9);
+        }
+    }
+    std::snprintf(what, sizeof what, "MACD(%d,%d,%d) = naive EMA/SMA-seeded oracle on every bar (NaN before the lookback)", fast, slow, sig);
+    ok(match, what);
+}
+
+// Multiplying every price by a power of two multiplies a price-unit indicator by the same power, bit for bit
+// (2^-40 stresses tiny prices, 2^10 large ones). NaN never compares equal, so it fails.
+template <typename MakeNode>
+void checkPow2Scale(const char *name, MakeNode make) {
+    const std::vector<st::Candle> base = candlesFromCloses(wavyCloses(200, 1.0));
+    for (int exponent : {-40, 10}) {
+        const double k = std::ldexp(1.0, exponent);
+        const std::vector<st::Candle> scaled = candlesFromCloses(wavyCloses(200, k));
+        auto a = make(), b = make();
+        const int lookback = a->prepare(base);
+        (void)b->prepare(scaled);
+        bool same = lookback >= 0;
+        for (int i = lookback; i < 200; ++i) same = same && a->eval(base, i) * k == b->eval(scaled, i);
+        char what[128];
+        std::snprintf(what, sizeof what, "%s: prices * 2^%d = output * 2^%d, bit for bit", name, exponent, exponent);
+        ok(same, what);
+    }
+}
+
+// Same series as `closes`, smoothed by a plain mean of `window` bars: element j = mean(closes[j .. j+window-1]).
+// Feeding it to a node with a `close` source must equal feeding `closes` to the node with an SMA(window) source,
+// shifted by window-1 bars.
+std::vector<double> smoothed(const std::vector<double> &closes, int window) {
+    std::vector<double> out;
+    for (size_t j = 0; j + static_cast<size_t>(window) <= closes.size(); ++j) out.push_back(naiveSma(closes, static_cast<int>(j) + window - 1, window));
+    return out;
+}
+
+void testMacd() {
+    std::printf("\n[10] MacdNode (TA_MACD, multi-output)\n");
+    using st::MacdNode;
+    using st::MacdOutput;
+
+    // constant series: every EMA equals the price → all three outputs are exactly 0
+    const std::vector<st::Candle> flat = candlesFromCloses(std::vector<double>(80, 100.0));
+    for (MacdOutput o : {MacdOutput::Macd, MacdOutput::Signal, MacdOutput::Hist}) {
+        MacdNode node(close(), 12, 26, 9, o);
+        ok(node.prepare(flat) == 25 + 8, "MACD(12,26,9): lookback = slow-1 + signal-1 = 33");
+        ok(std::isnan(node.eval(flat, 32)), "MACD: bar 32 is NaN (warm-up)");
+        bool zero = true;
+        for (int i = 33; i < 80; ++i) zero = zero && node.eval(flat, i) == 0.0;
+        ok(zero, "MACD on a constant series: output is 0 on every bar");
+    }
+
+    // linear closes: EMA(p) lags by (p-1)/2 → macd = (slow-fast)/2, signal = same, hist = 0
+    std::vector<double> linear;
+    for (int k = 1; k <= 80; ++k) linear.push_back(k);
+    const std::vector<st::Candle> lc = candlesFromCloses(linear);
+    MacdTrio lin(close, 12, 26, 9);
+    ok(lin.prepare(lc) == 33, "linear closes: the three outputs share lookback 33");
+    bool closed = true;
+    for (int i = 33; i < 80; ++i) {
+        closed = closed && within(lin.macd.eval(lc, i), 7.0, 1e-9) && within(lin.signal.eval(lc, i), 7.0, 1e-9) &&
+                 within(lin.hist.eval(lc, i), 0.0, 1e-9);
+    }
+    ok(closed, "linear closes, MACD(12,26,9): macd = signal = 7, hist = 0");
+
+    // independent oracle on a non-trivial series: pins which buffer is which, the seeds and the parameter order
+    checkMacdOracle(12, 26, 9);
+    checkMacdOracle(5, 13, 4);
+    checkMacdOracle(3, 8, 1); // signal 1: TA-Lib's special branch, the signal line is the MACD line itself
+
+    // hist = macd - signal on a non-trivial series
+    const std::vector<st::Candle> wavy = candlesFromCloses(wavyCloses(200, 1.0));
+    MacdTrio trio(close, 5, 13, 4);
+    ok(trio.prepare(wavy) == 12 + 3, "MACD(5,13,4): the three outputs share lookback 15");
+    bool identity = true;
+    for (int i = 15; i < 200; ++i) {
+        identity = identity && within(trio.hist.eval(wavy, i), trio.macd.eval(wavy, i) - trio.signal.eval(wavy, i), 1e-12);
+    }
+    ok(identity, "hist = macd - signal on every bar");
+
+    // signal period 1: the signal line IS the MACD line, so hist is exactly 0
+    MacdTrio one(close, 12, 26, 1);
+    ok(one.prepare(wavy) == 25, "MACD(12,26,1): lookback 25");
+    bool degenerate = true;
+    for (int i = 25; i < 200; ++i) degenerate = degenerate && one.signal.eval(wavy, i) == one.macd.eval(wavy, i) && one.hist.eval(wavy, i) == 0.0;
+    ok(degenerate, "MACD with signal_period 1: signal == macd and hist == 0 exactly");
+
+    // source in series: MACD(SMA(close,2)) lookback = 1 + 15, and its VALUES are MACD of the smoothed series shifted by 1 bar
+    const std::vector<double> wavyClosesSeries = wavyCloses(200, 1.0);
+    MacdNode nested(sma2(), 5, 13, 4, MacdOutput::Signal);
+    ok(nested.prepare(wavy) == 16, "MACD(SMA(close,2)) lookback is a SUM: 1 + 15");
+    const std::vector<st::Candle> smooth2 = candlesFromCloses(smoothed(wavyClosesSeries, 2));
+    MacdNode plain(close(), 5, 13, 4, MacdOutput::Signal);
+    (void)plain.prepare(smooth2);
+    bool shifted = std::isnan(nested.eval(wavy, 15));
+    for (int i = 16; i < 200; ++i) shifted = shifted && within(nested.eval(wavy, i), plain.eval(smooth2, i - 1), 1e-9);
+    ok(shifted, "MACD(SMA(close,2)) = MACD(close) of the smoothed series, one bar later (offset = source lookback)");
+
+    // price scale: MACD is in price units, it scales WITH the price
+    checkPow2Scale("MACD signal", [] { return std::make_unique<MacdNode>(close(), 5, 13, 4, MacdOutput::Signal); });
+    checkPow2Scale("MACD hist", [] { return std::make_unique<MacdNode>(close(), 5, 13, 4, MacdOutput::Hist); });
+
+    checkNoLookAhead("MACD", [] { return std::make_unique<MacdNode>(close(), 5, 13, 4, MacdOutput::Signal); });
+    checkNoLookAhead("MACD(SMA(close,2))", [] { return std::make_unique<MacdNode>(sma2(), 5, 13, 4, MacdOutput::Signal); });
+
+    ok(throwsInvalid([] { MacdNode bad(close(), 26, 12, 9, MacdOutput::Macd); }),
+       "fast > slow → invalid_argument (TA-Lib would swap them silently)");
+    ok(throwsInvalid([] { MacdNode bad(close(), 12, 12, 9, MacdOutput::Macd); }), "fast == slow → invalid_argument");
+    ok(throwsInvalid([] { MacdNode bad(close(), 1, 26, 9, MacdOutput::Macd); }), "fast 1 → invalid_argument (TA-Lib minimum 2)");
+    ok(throwsInvalid([] { MacdNode bad(close(), 12, 26, 0, MacdOutput::Macd); }), "signal 0 → invalid_argument");
+    ok(throwsInvalid([] { MacdNode bad(nullptr, 12, 26, 9, MacdOutput::Macd); }), "null source → invalid_argument");
+
+    // boundaries: exactly `lookback` bars give no output, `lookback + 1` gives exactly one, on the last bar
+    const std::vector<double> c = wavyCloses(200, 1.0);
+    const std::vector<st::Candle> k33 = candlesFromCloses(std::vector<double>(c.begin(), c.begin() + 33));
+    const std::vector<st::Candle> k34 = candlesFromCloses(std::vector<double>(c.begin(), c.begin() + 34));
+    MacdNode atLookback(close(), 12, 26, 9, MacdOutput::Macd), oneMore(close(), 12, 26, 9, MacdOutput::Macd);
+    ok(atLookback.prepare(k33) == 33, "MACD on 3 bars: lookback still 33, no crash");
+    bool allNan = true;
+    for (int i = 0; i < 33; ++i) allNan = allNan && std::isnan(atLookback.eval(k33, i));
+    ok(allNan, "MACD with exactly `lookback` bars: no output, every bar NaN");
+    ok(oneMore.prepare(k34) == 33, "MACD with lookback + 1 bars: lookback 33");
+    ok(std::isnan(oneMore.eval(k34, 32)) && std::isfinite(oneMore.eval(k34, 33)), "MACD with lookback + 1 bars: one output, on the last bar");
+    MacdNode few(close(), 12, 26, 9, MacdOutput::Macd);
+    ok(few.prepare(candlesFromCloses({1, 2, 3})) == 33 && std::isnan(few.eval(candlesFromCloses({1, 2, 3}), 2)),
+       "too few candles: lookback still 33, every bar NaN, no crash");
+}
+
+// Population standard deviation of the `period` values ending at i (TA-Lib's BBANDS uses it).
+double naiveStddev(const std::vector<double> &v, int i, int period) {
+    const double mean = naiveSma(v, i, period);
+    double sq = 0.0;
+    for (int k = i - period + 1; k <= i; ++k) sq += (v[k] - mean) * (v[k] - mean);
+    return std::sqrt(sq / period);
+}
+
+void testBbands() {
+    std::printf("\n[11] BbandsNode (TA_BBANDS, multi-output)\n");
+    using st::BbandsNode;
+    using st::BbandsOutput;
+
+    // linear closes 1..12, period 3: middle = c - 1, sigma = sqrt(2/3); asymmetric widths 2 (up) / 1 (down)
+    std::vector<double> linear;
+    for (int k = 1; k <= 12; ++k) linear.push_back(k);
+    const std::vector<st::Candle> lc = candlesFromCloses(linear);
+    const double sigma = std::sqrt(2.0 / 3.0);
+    BbandsTrio lin(close, 3, 2.0, 1.0);
+    ok(lin.prepare(lc) == 2, "BBANDS(3): lookback period-1 = 2");
+    ok(std::isnan(lin.upper.eval(lc, 1)), "BBANDS(3): bar 1 is NaN (warm-up)");
+    bool closed = true;
+    for (int i = 2; i < 12; ++i) {
+        const double c = i + 1.0;
+        closed = closed && within(lin.middle.eval(lc, i), c - 1.0, 1e-9) && within(lin.upper.eval(lc, i), c - 1.0 + 2.0 * sigma, 1e-9) &&
+                 within(lin.lower.eval(lc, i), c - 1.0 - sigma, 1e-9);
+    }
+    ok(closed, "linear closes: middle = c-1, upper = middle + 2·sigma, lower = middle - 1·sigma");
+
+    // naive oracle on a non-trivial series
+    const std::vector<double> closes = wavyCloses(200, 1.0);
+    const std::vector<st::Candle> wavy = candlesFromCloses(closes);
+    BbandsTrio oracleNodes(close, 20, 2.0, 2.0);
+    ok(oracleNodes.prepare(wavy) == 19, "BBANDS(20): the three outputs share lookback 19");
+    bool oracle = true;
+    for (int i = 19; i < 200; ++i) {
+        const double sma = naiveSma(closes, i, 20), sd = naiveStddev(closes, i, 20);
+        oracle = oracle && within(oracleNodes.middle.eval(wavy, i), sma, 1e-9) && within(oracleNodes.upper.eval(wavy, i), sma + 2 * sd, 1e-9) &&
+                 within(oracleNodes.lower.eval(wavy, i), sma - 2 * sd, 1e-9);
+    }
+    ok(oracle, "BBANDS(20,2,2) = naive SMA ± 2 · population stddev on every bar");
+
+    // source in series: BBANDS(SMA(close,3), 20) lookback is a SUM, and its VALUES are BBANDS of the smoothed series, 2 bars later
+    BbandsTrio nested(sma3, 20, 2.0, 2.0);
+    ok(nested.prepare(wavy) == 2 + 19, "BBANDS(SMA(close,3),20) lookback is a SUM: 2 + 19");
+    const std::vector<st::Candle> smooth3 = candlesFromCloses(smoothed(closes, 3));
+    BbandsTrio plain(close, 20, 2.0, 2.0);
+    (void)plain.prepare(smooth3);
+    bool shifted = std::isnan(nested.lower.eval(wavy, 20));
+    for (int i = 21; i < 200; ++i) {
+        shifted = shifted && within(nested.upper.eval(wavy, i), plain.upper.eval(smooth3, i - 2), 1e-9) &&
+                  within(nested.middle.eval(wavy, i), plain.middle.eval(smooth3, i - 2), 1e-9) &&
+                  within(nested.lower.eval(wavy, i), plain.lower.eval(smooth3, i - 2), 1e-9);
+    }
+    ok(shifted, "BBANDS(SMA(close,3)) = BBANDS(close) of the smoothed series, 2 bars later (offset = source lookback)");
+
+    checkPow2Scale("BBANDS upper", [] { return std::make_unique<BbandsNode>(close(), 20, 2.0, 2.0, BbandsOutput::Upper); });
+    checkPow2Scale("BBANDS lower", [] { return std::make_unique<BbandsNode>(close(), 20, 2.0, 2.0, BbandsOutput::Lower); });
+
+    checkNoLookAhead("BBANDS", [] { return std::make_unique<BbandsNode>(close(), 20, 2.0, 2.0, BbandsOutput::Upper); });
+    checkNoLookAhead("BBANDS(SMA(close,3))", [] { return std::make_unique<BbandsNode>(sma3(), 20, 2.0, 2.0, BbandsOutput::Lower); });
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    ok(throwsInvalid([] { BbandsNode bad(close(), 1, 2.0, 2.0, BbandsOutput::Middle); }), "period 1 → invalid_argument (TA-Lib minimum 2)");
+    ok(throwsInvalid([] { BbandsNode bad(close(), 20, 0.0, 2.0, BbandsOutput::Upper); }), "stddev_up 0 → invalid_argument");
+    ok(throwsInvalid([] { BbandsNode bad(close(), 20, 2.0, -1.0, BbandsOutput::Lower); }), "stddev_down < 0 → invalid_argument");
+    ok(throwsInvalid([] { BbandsNode bad(close(), 20, 1001.0, 2.0, BbandsOutput::Upper); }), "stddev_up > 1000 → invalid_argument");
+    ok(throwsInvalid([nan] { BbandsNode bad(close(), 20, nan, 2.0, BbandsOutput::Upper); }), "stddev_up NaN → invalid_argument");
+    ok(throwsInvalid([] { BbandsNode bad(nullptr, 20, 2.0, 2.0, BbandsOutput::Upper); }), "null source → invalid_argument");
+    ok(!throwsInvalid([] { BbandsNode edge(close(), 20, 1000.0, 1000.0, BbandsOutput::Upper); }), "stddev 1000 (inclusive bound) is accepted");
+    ok(!throwsInvalid([] { BbandsNode edge(close(), 2, 1e-9, 1e-9, BbandsOutput::Lower); }), "period 2 and a tiny positive stddev are accepted");
+
+    // boundaries: exactly `lookback` bars give no output, `lookback + 1` gives exactly one, on the last bar
+    const std::vector<st::Candle> k19 = candlesFromCloses(std::vector<double>(closes.begin(), closes.begin() + 19));
+    const std::vector<st::Candle> k20 = candlesFromCloses(std::vector<double>(closes.begin(), closes.begin() + 20));
+    BbandsNode atLookback(close(), 20, 2.0, 2.0, BbandsOutput::Middle), oneMore(close(), 20, 2.0, 2.0, BbandsOutput::Middle);
+    ok(atLookback.prepare(k19) == 19, "BBANDS on 19 bars: lookback still 19, no crash");
+    bool allNan = true;
+    for (int i = 0; i < 19; ++i) allNan = allNan && std::isnan(atLookback.eval(k19, i));
+    ok(allNan, "BBANDS with exactly `lookback` bars: no output, every bar NaN");
+    ok(oneMore.prepare(k20) == 19, "BBANDS with lookback + 1 bars: lookback 19");
+    ok(std::isnan(oneMore.eval(k20, 18)) && std::isfinite(oneMore.eval(k20, 19)), "BBANDS with lookback + 1 bars: one output, on the last bar");
+}
 } // namespace
 
 int main() {
@@ -362,6 +699,8 @@ int main() {
     testAtrScale();
     testPeriodFamily();
     testHlcFamily();
+    testMacd();
+    testBbands();
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;

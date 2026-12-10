@@ -96,7 +96,8 @@ void testOracle(const std::vector<st::Candle> &candles) {
 void testExamples(const std::vector<st::Candle> &candles) {
     std::printf("\n[2] schema/examples\n");
     const std::string dir = SCHEMA_EXAMPLES_DIR;
-    for (const char *name : {"01-sma-crossover.json", "02-rsi-mean-reversion.json"}) {
+    for (const char *name : {"01-sma-crossover.json", "02-rsi-mean-reversion.json", "03-macd-filtre-tendance.json",
+                             "04-bollinger-volume.json"}) {
         bool ran = false;
         try {
             st::ParsedRule rule = st::parseRule(readFile(dir + "/" + name));
@@ -109,8 +110,6 @@ void testExamples(const std::vector<st::Candle> &candles) {
     }
     // these use indicators the engine does not compute yet: clear refusal, no crash
     const struct { const char *file; const char *type; } pending[] = {
-        {"03-macd-filtre-tendance.json", "'macd' not implemented yet"},
-        {"04-bollinger-volume.json", "'bbands' not implemented yet"},
         {"05-stoch-filtre-volatilite.json", "'stoch' not implemented yet"}};
     for (const auto &p : pending) expectError(readFile(dir + "/" + p.file), p.type);
 }
@@ -265,6 +264,61 @@ void testPeriodFamily(const std::vector<st::Candle> &candles) {
                 "lookback");
 }
 
+// wraps a value node in a minimal rule: long = (node > 0)
+std::string gtZero(const std::string &valueNode) {
+    return R"({"version":1,"long":{"type":"gt","left":)" + valueNode + R"(,"right":{"type":"const","value":0}}})";
+}
+
+void testMultiOutput(const std::vector<st::Candle> &candles) {
+    std::printf("\n[8] multi-output indicators (macd, bbands): defaults, output, errors\n");
+    // defaults of the schema: MACD 12/26/9 → lookback 25 + 8
+    st::ParsedRule macd = st::parseRule(gtZero(R"({"type":"macd","output":"hist"})"));
+    ok(macd.longRule->prepare(candles) == 33, "macd without periods: defaults 12/26/9, lookback 33");
+    st::ParsedRule custom = st::parseRule(gtZero(R"({"type":"macd","fast_period":5,"slow_period":13,"signal_period":4,"output":"signal"})"));
+    ok(custom.longRule->prepare(candles) == 15, "macd 5/13/4: lookback 15");
+
+    // the three outputs are three different series (output really selects)
+    st::ParsedRule m = st::parseRule(R"({"version":1,"long":{"type":"crosses_above",
+        "left":{"type":"macd","output":"macd"},"right":{"type":"macd","output":"signal"}}})");
+    const st::RuleStrategy cross(std::move(m.longRule), nullptr, candles);
+    int longs = 0;
+    for (int i = 0; i < static_cast<int>(candles.size()); ++i) longs += cross.next(candles, i) == st::Signal::Long;
+    ok(longs > 0, "macd crosses_above its signal at least once on the sine series (outputs differ)");
+
+    st::ParsedRule bb = st::parseRule(gtZero(R"({"type":"bbands","period":20,"output":"lower"})"));
+    ok(bb.longRule->prepare(candles) == 19, "bbands 20 (stddev defaults 2/2): lookback 19");
+    // close > upper band is rarer than close > lower band: the output changes the result
+    st::ParsedRule above = st::parseRule(R"({"version":1,"long":{"type":"gt","left":{"type":"field","name":"close"},
+        "right":{"type":"bbands","period":20,"output":"upper"}}})");
+    st::ParsedRule over = st::parseRule(R"({"version":1,"long":{"type":"gt","left":{"type":"field","name":"close"},
+        "right":{"type":"bbands","period":20,"output":"lower"}}})");
+    const st::RuleStrategy ua(std::move(above.longRule), nullptr, candles), lo(std::move(over.longRule), nullptr, candles);
+    int nUpper = 0, nLower = 0;
+    for (int i = 0; i < static_cast<int>(candles.size()); ++i) {
+        nUpper += ua.next(candles, i) == st::Signal::Long;
+        nLower += lo.next(candles, i) == st::Signal::Long;
+    }
+    ok(nUpper < nLower, "close > upper is rarer than close > lower");
+
+    expectError(gtZero(R"({"type":"macd"})"), "long.left: missing \"output\"");
+    expectError(gtZero(R"({"type":"macd","output":"upper"})"), "long.left.output: expected macd|signal|hist");
+    expectError(gtZero(R"({"type":"macd","output":1})"), "long.left.output: expected macd|signal|hist");
+    expectError(gtZero(R"({"type":"macd","fast_period":26,"slow_period":12,"output":"macd"})"),
+                "long.left: MacdNode: fast_period (26) must be < slow_period (12)");
+    expectError(gtZero(R"({"type":"macd","fast_period":0,"output":"macd"})"), "long.left.fast_period: must be in [1, 5000], got 0");
+    expectError(gtZero(R"({"type":"macd","period":12,"output":"macd"})"), "long.left.period: unknown key");
+    expectError(gtZero(R"({"type":"bbands","output":"upper"})"), "long.left: missing \"period\"");
+    expectError(gtZero(R"({"type":"bbands","period":20,"output":"macd"})"), "long.left.output: expected upper|middle|lower");
+    expectError(gtZero(R"({"type":"bbands","period":20,"stddev_up":0,"output":"upper"})"),
+                "long.left.stddev_up: must be in ]0, 1000]");
+    expectError(gtZero(R"({"type":"bbands","period":20,"stddev_down":1001,"output":"lower"})"),
+                "long.left.stddev_down: must be in ]0, 1000]");
+    expectError(gtZero(R"({"type":"bbands","period":20,"stddev_up":"2","output":"upper"})"),
+                "long.left.stddev_up: expected a number");
+    expectError(gtZero(R"({"type":"bbands","period":1,"output":"upper"})"), "long.left: BbandsNode: period must be in [2");
+    expectError(gtZero(R"({"type":"bbands","period":20,"stdev_up":2,"output":"upper"})"), "long.left.stdev_up: unknown key");
+}
+
 int main() {
     const std::vector<st::Candle> candles = sineCandles(400);
     testOracle(candles);
@@ -274,6 +328,7 @@ int main() {
     testHardening();
     testNanPropagation(candles);
     testPeriodFamily(candles);
+    testMultiOutput(candles);
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;

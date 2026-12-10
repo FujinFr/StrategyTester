@@ -141,7 +141,8 @@ Ces règles ne sont pas exprimables en JSON Schema — elles doivent être tenue
 2. **Long et short simultanés → Flat.** Si les deux sous-arbres sont vrais sur la même barre, le moteur renvoie `Flat`. Règle déterministe, aucun arbitrage implicite.
 3. **`short` absent → la stratégie ne short jamais.**
 4. **`source` absent → `{"type":"field","name":"close"}`.**
-5. **Anti-look-ahead.** Chaque nœud n'évalue qu'à partir des bougies jusqu'à `i`. C'est le contrat unique `eval(candles, i)` du `CLAUDE.md` — et `test_asserts.cpp` sait déjà le vérifier (test 3).
+5. **MACD : `fast_period < slow_period`.** JSON Schema ne compare pas deux champs entre eux ; le C++ refuse `fast_period >= slow_period` (TA-Lib les inverserait en silence), erreur code 5 avec le chemin du nœud.
+6. **Anti-look-ahead.** Chaque nœud n'évalue qu'à partir des bougies jusqu'à `i`. C'est le contrat unique `eval(candles, i)` du `CLAUDE.md` — et `test_asserts.cpp` sait déjà le vérifier (test 3).
 
 ---
 
