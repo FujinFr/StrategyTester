@@ -9,6 +9,12 @@ on:
       - "StrategyTester/engine/**"
       - "StrategyTester/Makefile"
       - ".github/workflows/engine.yml"
+  pull_request: # checked before the merge; never pull_request_target (a fork gets no secret, a read-only token)
+    branches: [main]
+    paths:
+      - "StrategyTester/engine/**"
+      - "StrategyTester/Makefile"
+      - ".github/workflows/engine.yml"
 
 # Jeton en lecture seule : ce job ne pousse rien, ne publie rien.
 permissions:

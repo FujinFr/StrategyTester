@@ -21,6 +21,13 @@ on:
       - "StrategyTester/engine/**"
       - "StrategyTester/Makefile"
       - ".github/workflows/backend.yml"
+  pull_request: # checked before the merge; never pull_request_target (a fork gets no secret, a read-only token)
+    branches: [main]
+    paths:
+      - "StrategyTester/backend/**"
+      - "StrategyTester/engine/**"
+      - "StrategyTester/Makefile"
+      - ".github/workflows/backend.yml"
 
 permissions:
   contents: read

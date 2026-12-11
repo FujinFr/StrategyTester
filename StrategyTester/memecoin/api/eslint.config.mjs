@@ -1,3 +1,5 @@
+// KEEP IN SYNC with backend/eslint.config.mjs: the two apps share one lint policy (same stack, same rules, same
+// documented exceptions) and a change to a common rule goes in both. Only the app-specific blocks differ.
 // Same stack as frontend/eslint.config.js (eslint 10, typescript-eslint 8, flat config), type-aware:
 // the rules that need the type checker (no-floating-promises, no-misused-promises…) read tsconfig.json,
 // which includes src/ and test/. No formatting rule: no prettier in this repo.
