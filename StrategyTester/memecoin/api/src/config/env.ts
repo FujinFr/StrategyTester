@@ -1,4 +1,5 @@
-// Env vars validated once at startup with Zod (spec §17): a missing key crashes now, not later.
+// Env vars, validated once at startup (ConfigModule `validate`): a missing key crashes now, not later.
+import type { LogLevel } from '@nestjs/common';
 import { z } from 'zod';
 
 const EnvSchema = z.object({
@@ -12,6 +13,19 @@ const EnvSchema = z.object({
 
 export type Env = z.infer<typeof EnvSchema>;
 
-export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+/** `validate` hook of ConfigModule: the returned object is what ConfigService serves. */
+export function validateEnv(source: Record<string, unknown>): Env {
   return EnvSchema.parse(source);
+}
+
+const LOG_LEVELS: Record<Env['LOG_LEVEL'], LogLevel[]> = {
+  debug: ['fatal', 'error', 'warn', 'log', 'debug', 'verbose'],
+  info: ['fatal', 'error', 'warn', 'log'],
+  warn: ['fatal', 'error', 'warn'],
+  error: ['fatal', 'error'],
+};
+
+/** Nest has its own level names ('log' is our 'info'): translate LOG_LEVEL for `app.useLogger`. */
+export function nestLogLevels(level: Env['LOG_LEVEL']): LogLevel[] {
+  return LOG_LEVELS[level];
 }

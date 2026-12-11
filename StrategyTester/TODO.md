@@ -6,7 +6,7 @@ Deux services dans la même appli, **crypto uniquement** :
                   React (frontend/ :5173)
           /backtest/*                 /memecoin/*
                │                           │
-   backend/ (Node/TS :8080)       memecoin/api (Node/TS :3001)
+   backend/ (NestJS :8080)        memecoin/api (NestJS :3001)
                │ koffi                     │ Mongoose
    engine/ (C++ lib .so/.dylib)   MongoDB ◄── memecoin/ worker (Rust)
 ```
@@ -140,8 +140,10 @@ Choix des bibliothèques (30/10/2026) — chercher une lib AVANT d'écrire :
 - **Rust** : `mongodb` (driver officiel), `tokio-tungstenite`, `reqwest`, `helius`, `pump-rust-client`
   (oracle des maths de courbe), `backon` (pas `backoff` : RUSTSEC), `governor`, `config`,
   `tracing`, `ts-rs`, `strsim` + `unicode-security`.
-- **API** : Fastify + Zod, Mongoose (les modèles `src/db/entities` sont le schéma, index par `syncIndexes` ; le worker Rust
-  les reflète en structs serde). MongoDB à la place de Postgres + Kysely + sqlx (décision du 11/12/2026 : Baptiste connaît mieux Mongoose).
+- **API** : **NestJS 11** (comme le backend : controllers / services / repositories / dto / entities, Jest + supertest),
+  Mongoose via `@nestjs/mongoose` (les entités `modules/tokens/entities` sont le schéma, index par `syncIndexes` ; le worker
+  Rust les reflète en structs serde). MongoDB à la place de Postgres + Kysely + sqlx, et Nest à la place de Fastify
+  (décisions du 11/12/2026 : Baptiste connaît Nest et Mongoose).
 - **Front** : TanStack Query / Table **v9**, lightweight-charts, react-hook-form + Zod, Storybook.
 
 Fichiers Rust : **créés au fur et à mesure**, pas de prototypes à l'avance.

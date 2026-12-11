@@ -1,36 +1,41 @@
-# memecoin/api/src (root, config, db, plugins, utils) — function map
+# memecoin/api/src (root, config, common, database, utils) — function map
 
-> Read this BEFORE writing a function: if it already exists (here or in another part's
-> FUNCTIONS.md), reuse it. Update this file in the same change as the code (add, rename, delete).
+> Read this BEFORE writing a function: if it already exists (here or in another part's FUNCTIONS.md), reuse it.
+> Update this file in the same change as the code (add, rename, delete).
 > Format: caller first, the functions it calls indented below, one short line each.
-> ✅ written · ⬜ planned (stub or not created yet) · `→ path` = defined in another file.
+> ✅ written · ⬜ planned (stub: throws 'TODO') · `→ path` = defined in another file.
 
-Each folder of `modules/` has its own FUNCTIONS.md. ✅ items are written; the rest is ⬜ (stubs).
+Layout mirrors `backend/src`: one Nest module per domain in `modules/`, each with its own FUNCTIONS.md
+(controllers/ · services/ · repositories/ · dto/ · entities/ · interfaces/). All routes live under `/api/memecoin`.
 
 ## main.ts
-- top-level — `loadEnv()` → `buildServer(env)` → `app.listen`
+- `bootstrap()` — builds the Nest app, log level, Swagger on /api/memecoin/docs, shutdown hooks, listens on PORT ✅
+  - `AppModule.forRoot()` → app.module.ts
+  - `configureApp(app)` → app.setup.ts
+  - `nestLogLevels(level)` → config/env.ts
 
-## server.ts
-- `buildServer(env)` — Fastify app, Zod compilers, DB, then one register per module under `/api/memecoin`; only `healthController` is registered so far ✅ (partial)
-  - `createConnection(uri, log)` → db/connection.ts ✅ (closed in the `onClose` hook, forced)
-  - `healthController` → modules/health ✅
-  - `securityPlugin` · `adminAuthPlugin` → plugins/ ⬜ (not registered yet)
-  - every other `*Controller` → modules/ ⬜ (not registered yet)
+## app.module.ts
+- `AppModule.forRoot()` — ConfigModule (global, `validateEnv`), DatabaseModule, then every domain module ✅
+
+## app.setup.ts
+- `configureApp(app)` — prefix `api/memecoin`, ValidationPipe, ApiExceptionFilter (shared with the e2e tests) ✅
 
 ## config/env.ts
-- `loadEnv(source)` — Zod-validated env ✅
+- `validateEnv(source)` — Zod-validated env: the `validate` hook of ConfigModule ✅
+- `nestLogLevels(level)` — LOG_LEVEL → Nest log levels ✅
 
-## db/connection.ts
-- `createConnection(uri, log)` — Mongoose connection (`serverSelectionTimeoutMS` 5 s, `autoIndex` off); registers the models, logs 'error' and 'disconnected' as warnings (an unhandled 'error' event would kill the process), then connects and runs `syncIndexes()` in the background. Never throws, never waits for the database: a database down at boot is answered by /health (503) ✅
+## database/database.module.ts
+- `DatabaseModule` — `MongooseModule.forRootAsync`: MONGODB_URI from ConfigService, `serverSelectionTimeoutMS` 5 s, `autoIndex` off,
+  lazy connection (the app starts with the database down) ✅
+  - `watchConnection(connection)` — connectionFactory: logs 'error' and 'disconnected' (an unhandled 'error' kills the process) ✅
+  - `onApplicationBootstrap()` — once connected, `syncIndexes()` builds every index declared by the entities; `indexesSynced` settles when done ✅
+  - `onModuleDestroy()` — forced close of the connection (does not wait for a silent server) ✅
+- Known limit: a first connection that fails is not retried (Mongoose does not reconnect after a failed initial connect) → /health stays 503 until a restart.
 
-## db/entities/ (the models ARE the schema: no migration, indexes come from `syncIndexes`)
-- `token.entity.ts` — `Token extends Document<any>` + `TokenSchema`: `mint` (unique), name, symbol, creator, created_at, `status` (default 'watched') ✅
-- `curve-snapshot.entity.ts` — `CurveSnapshot extends Document<any>` + `CurveSnapshotSchema`: `token` (ref Token `_id`), ts, 4 reserves in Decimal128, complete; unique index { token: 1, ts: 1 } ✅
-
-## plugins/
-- `securityPlugin(app)` — helmet, cors, rate limit ⬜
-- `adminAuthPlugin(app, token)` — `requireAdmin` preHandler (Bearer) ⬜
-  - `safeEqual` → utils/timing-safe.ts
+## common/
+- `filters/api-exception.filter.ts` — `ApiExceptionFilter`: every error → RFC 9457 problem details (`IProblemDetails`), 500 never leaks its message ✅
+- `guards/admin.guard.ts` — `AdminGuard`: Bearer ADMIN_API_TOKEN, compared with `safeEqual` ⬜ (not wired)
+- `guards/rate-limit.guard.ts` — `RateLimitGuard`: global per-IP rate limit ⬜ (not wired; helmet + cors also to add in app.setup.ts)
 
 ## utils/with-timeout.ts
 - `withTimeout(promise, ms, what)` — rejects when the promise has not settled after `ms` (abandons it, does not cancel it) ✅
