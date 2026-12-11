@@ -23,7 +23,7 @@ Role: pure: curve maths, filters, score, tweet checks — no I/O.
       - ✅ `to_u64` — back from u128 or `Overflow`
 - ✅ `CurveState::sell_quote(tokens_in, fees) -> SellQuote` — gross SOL out, fees taken from it
   - → `check_tradable`, `mul_div_floor`, `fee_ceil`
-- ✅ `CurveState::after_buy(&BuyQuote)` / `after_sell(&SellQuote)` — next state, to chain trades (refuse a complete curve)
+- ✅ `CurveState::buy(sol_in, fees)` / `sell(tokens_in, fees)` → `(quote, next state)` — quote and transition born together from `self` (a quote can never be applied to another curve); `apply_buy` / `apply_sell` are private
 - ✅ `CurveState::spot_price_lamports_per_token()` — the only f64 (display ratio)
 - ✅ `CurveState::buy_slippage_bps(sol_in, fees)` — effective vs spot price, rounded UP, for the "0.5 SOL ≤ 5 %" filter (`FeeBps::ZERO` = pure curve impact)
   - → `buy_quote`

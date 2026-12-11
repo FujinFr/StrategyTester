@@ -97,7 +97,7 @@ pub struct BuyQuote {
 /// Result of a sell: what leaves the curve and what the seller really receives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SellQuote {
-    /// Tokens sold, in base units (kept in the quote so `after_sell` cannot be given a mismatch).
+    /// Tokens sold, in base units.
     pub tokens_in: u64,
     /// SOL that leaves the curve before fees, in lamports.
     pub gross_sol: u64,
@@ -173,6 +173,11 @@ impl CurveState {
     ///
     /// Errors: complete curve, empty reserves, zero amount, amount eaten by fees,
     /// more tokens than the curve still holds.
+    ///
+    /// **Deliberately stricter than the SDK**: when the budget would buy more than
+    /// `real_token_reserves`, the program fills partially (and the SDK follows: with 1 token left and
+    /// 4 lamports, it answers 1 token and debits less than 4 lamports). We refuse with `ExceedsRealReserves`
+    /// instead of guessing the fill — "no invented price". Frozen in `tests/curve_oracle.rs`.
     pub fn buy_quote(&self, sol_in: u64, fees: FeeBps) -> Result<BuyQuote> {
         self.check_tradable()?;
         if sol_in == 0 {
@@ -211,6 +216,10 @@ impl CurveState {
     ///
     /// Errors: complete curve, empty reserves, zero amount, fees ≥ output,
     /// more SOL than the curve really holds.
+    ///
+    /// **Deliberately stricter than the SDK**: a sale whose gross output exceeds
+    /// `real_sol_reserves` is refused (`ExceedsRealReserves`); the SDK does not check it and
+    /// returns an amount the curve could not pay. Frozen in `tests/curve_oracle.rs`.
     pub fn sell_quote(&self, tokens_in: u64, fees: FeeBps) -> Result<SellQuote> {
         self.check_tradable()?;
         if tokens_in == 0 {
@@ -245,11 +254,33 @@ impl CurveState {
         })
     }
 
-    /// The curve after `quote` was executed (to chain trades, e.g. buy then sell).
+    /// Buys for exactly `sol_in` lamports: the quote **and** the curve after the trade, computed
+    /// together from `self`, so they can never disagree.
+    ///
+    /// (A quote alone, applied by the caller to some other curve state, would silently corrupt the
+    /// reserves: a quote made on a fresh curve is worth far more tokens than the same SOL on a
+    /// curve that already took 60 SOL. That mistake is no longer expressible: the transition
+    /// functions are private and only ever receive the quote made on this very state.)
     ///
     /// Only the SOL that reaches the curve moves the reserves; fees leave to other accounts.
     /// Selling out the last tokens flips `complete`, as the program does.
-    pub fn after_buy(&self, quote: &BuyQuote) -> Result<CurveState> {
+    pub fn buy(&self, sol_in: u64, fees: FeeBps) -> Result<(BuyQuote, CurveState)> {
+        let quote = self.buy_quote(sol_in, fees)?;
+        let next = self.apply_buy(&quote)?;
+        Ok((quote, next))
+    }
+
+    /// Sells exactly `tokens_in` base units: the quote and the curve after the sale, together
+    /// (see [`CurveState::buy`] for why). The gross SOL leaves the reserves — fees come out of
+    /// it, they never touch the curve — and the tokens come back.
+    pub fn sell(&self, tokens_in: u64, fees: FeeBps) -> Result<(SellQuote, CurveState)> {
+        let quote = self.sell_quote(tokens_in, fees)?;
+        let next = self.apply_sell(&quote)?;
+        Ok((quote, next))
+    }
+
+    /// Applies a buy quote **made on `self`** (private: see [`CurveState::buy`]).
+    fn apply_buy(&self, quote: &BuyQuote) -> Result<CurveState> {
         self.check_tradable()?;
         let real_token_reserves = self
             .real_token_reserves
@@ -273,9 +304,8 @@ impl CurveState {
         })
     }
 
-    /// The curve after the sale that produced `quote`: the gross SOL leaves the reserves
-    /// (fees come out of it, they never touch the curve), the tokens come back.
-    pub fn after_sell(&self, quote: &SellQuote) -> Result<CurveState> {
+    /// Applies a sell quote **made on `self`** (private: see [`CurveState::buy`]).
+    fn apply_sell(&self, quote: &SellQuote) -> Result<CurveState> {
         self.check_tradable()?;
         Ok(CurveState {
             virtual_sol_reserves: self
@@ -349,6 +379,10 @@ impl CurveState {
     /// `initial_real_token_reserves` is a parameter, not the constant, because Pump.fun may
     /// change it: pass [`INITIAL_REAL_TOKEN_RESERVES`] unless the `Global` account says otherwise.
     pub fn progress_bps(&self, initial_real_token_reserves: u64) -> Result<u64> {
+        // A zero baseline is not a measure of anything: refuse it before any division.
+        if initial_real_token_reserves == 0 {
+            return Err(CoreError::InconsistentState);
+        }
         if self.complete {
             return Ok(10_000);
         }
@@ -367,12 +401,17 @@ impl CurveState {
     }
 
     /// Both virtual reserves must be positive (they are divisors), and the curve cannot hold
-    /// more real tokens than virtual ones.
+    /// more real reserves than virtual ones (tokens or SOL).
     fn check_reserves(&self) -> Result<()> {
         if self.virtual_sol_reserves == 0 || self.virtual_token_reserves == 0 {
             return Err(CoreError::EmptyReserves);
         }
         if self.real_token_reserves > self.virtual_token_reserves {
+            return Err(CoreError::InconsistentState);
+        }
+        // On Pump.fun `virtual_sol = 30 SOL + real_sol`: real SOL above the virtual SOL is as
+        // corrupt as real tokens above the virtual ones.
+        if self.real_sol_reserves > self.virtual_sol_reserves {
             return Err(CoreError::InconsistentState);
         }
         Ok(())
@@ -555,10 +594,7 @@ mod tests {
             CurveState::INITIAL.progress_bps(INITIAL_REAL_TOKEN_RESERVES),
             Ok(0)
         );
-        let quote = CurveState::INITIAL
-            .buy_quote(1_000_000_000, fees())
-            .unwrap();
-        let after = CurveState::INITIAL.after_buy(&quote).unwrap();
+        let (_, after) = CurveState::INITIAL.buy(1_000_000_000, fees()).unwrap();
         assert_eq!(after.progress_bps(INITIAL_REAL_TOKEN_RESERVES), Ok(430));
         let done = CurveState {
             complete: true,
@@ -584,9 +620,8 @@ mod tests {
             real_token_reserves: tokens,
             ..CurveState::INITIAL
         };
-        let quote = last_tokens.buy_quote(1_000_000_000, FeeBps::ZERO).unwrap();
+        let (quote, after) = last_tokens.buy(1_000_000_000, FeeBps::ZERO).unwrap();
         assert_eq!(quote.tokens_out, tokens);
-        let after = last_tokens.after_buy(&quote).unwrap();
         assert_eq!(after.real_token_reserves, 0);
         assert!(after.complete, "selling the last token completes the curve");
     }
@@ -658,14 +693,14 @@ mod tests {
     }
 
     #[test]
-    fn after_sell_moves_every_reserve_by_the_right_amount() {
+    fn sell_moves_every_reserve_by_the_right_amount() {
         let state = CurveState {
             real_sol_reserves: 5_000_000_000,
             ..CurveState::INITIAL
         };
         let tokens_in = 1_000_000_000_000;
-        let quote = state.sell_quote(tokens_in, fees()).unwrap();
-        let after = state.after_sell(&quote).unwrap();
+        let (quote, after) = state.sell(tokens_in, fees()).unwrap();
+        assert_eq!(quote.gross_sol, 27_932_960);
         assert_eq!(
             after,
             CurveState {
@@ -679,18 +714,20 @@ mod tests {
     }
 
     #[test]
-    fn chaining_trades_on_a_complete_curve_is_refused() {
-        let buy = CurveState::INITIAL
-            .buy_quote(1_000_000_000, fees())
-            .unwrap();
-        let after_buy = CurveState::INITIAL.after_buy(&buy).unwrap();
-        let sell = after_buy.sell_quote(buy.tokens_out, fees()).unwrap();
+    fn trading_on_a_complete_curve_is_refused() {
+        let (buy, after_buy) = CurveState::INITIAL.buy(1_000_000_000, fees()).unwrap();
         let done = CurveState {
             complete: true,
             ..after_buy
         };
-        assert_eq!(done.after_buy(&buy), Err(CoreError::CurveComplete));
-        assert_eq!(done.after_sell(&sell), Err(CoreError::CurveComplete));
+        assert_eq!(
+            done.buy(1_000_000_000, fees()),
+            Err(CoreError::CurveComplete)
+        );
+        assert_eq!(
+            done.sell(buy.tokens_out, fees()),
+            Err(CoreError::CurveComplete)
+        );
     }
 
     #[test]
@@ -756,13 +793,66 @@ mod tests {
     #[test]
     fn round_trip_buy_then_sell_never_creates_sol() {
         let state = CurveState::INITIAL;
-        let buy = state.buy_quote(1_000_000_000, fees()).unwrap();
-        let after = state.after_buy(&buy).unwrap();
+        let (buy, after) = state.buy(1_000_000_000, fees()).unwrap();
         let sell = after.sell_quote(buy.tokens_out, fees()).unwrap();
         assert_eq!(sell.tokens_in, buy.tokens_out);
         // Fixed expectation (Python): selling back gives 970 443 347 of the 1 000 000 000 spent.
         assert_eq!(sell.net_sol, 970_443_347);
         assert!(sell.net_sol < 1_000_000_000);
+    }
+
+    #[test]
+    fn the_new_state_comes_from_the_quote_made_on_that_very_curve() {
+        // The review's scenario: the same 1 SOL is worth ~9x fewer tokens on a curve that already
+        // took 60 SOL. `buy` prices on `self`, so it cannot carry the fresh-curve quote over.
+        let (_, late_curve) = CurveState::INITIAL.buy(60_000_000_000, fees()).unwrap();
+        let (fresh_quote, _) = CurveState::INITIAL.buy(1_000_000_000, fees()).unwrap();
+        let (late_quote, after) = late_curve.buy(1_000_000_000, fees()).unwrap();
+        assert!(late_quote.tokens_out * 5 < fresh_quote.tokens_out);
+        assert_eq!(
+            late_quote,
+            late_curve.buy_quote(1_000_000_000, fees()).unwrap()
+        );
+        assert_eq!(
+            after.virtual_token_reserves,
+            late_curve.virtual_token_reserves - late_quote.tokens_out
+        );
+        assert_eq!(
+            after.virtual_sol_reserves,
+            late_curve.virtual_sol_reserves + late_quote.net_sol
+        );
+    }
+
+    #[test]
+    fn real_sol_above_virtual_sol_is_inconsistent() {
+        let broken = CurveState {
+            real_sol_reserves: INITIAL_VIRTUAL_SOL_RESERVES + 1,
+            ..CurveState::INITIAL
+        };
+        assert_eq!(
+            broken.buy_quote(1_000_000, fees()),
+            Err(CoreError::InconsistentState)
+        );
+        let corrupt = CurveState {
+            real_sol_reserves: u64::MAX,
+            ..CurveState::INITIAL
+        };
+        assert_eq!(
+            corrupt.sell_quote(1_000_000_000, fees()),
+            Err(CoreError::InconsistentState)
+        );
+    }
+
+    #[test]
+    fn a_zero_baseline_is_inconsistent_even_when_nothing_is_left() {
+        let sold_out_but_not_complete = CurveState {
+            real_token_reserves: 0,
+            ..CurveState::INITIAL
+        };
+        assert_eq!(
+            sold_out_but_not_complete.progress_bps(0),
+            Err(CoreError::InconsistentState)
+        );
     }
 
     proptest! {
@@ -778,11 +868,10 @@ mod tests {
         ) {
             let fees = FeeBps::new(protocol, creator).unwrap();
             let state = CurveState::INITIAL;
-            if let Ok(buy) = state.buy_quote(sol_in, fees) {
-                let after = state.after_buy(&buy).unwrap();
-                if let Ok(sell) = after.sell_quote(buy.tokens_out, fees) {
-                    prop_assert!(sell.net_sol <= sol_in);
-                }
+            if let Ok((buy, after)) = state.buy(sol_in, fees)
+                && let Ok(sell) = after.sell_quote(buy.tokens_out, fees)
+            {
+                prop_assert!(sell.net_sol <= sol_in);
             }
         }
 
@@ -801,9 +890,8 @@ mod tests {
         #[test]
         fn prop_buy_respects_budget_and_product(sol_in in 1_000_u64..=60_000_000_000) {
             let state = CurveState::INITIAL;
-            if let Ok(buy) = state.buy_quote(sol_in, fees()) {
+            if let Ok((buy, after)) = state.buy(sol_in, fees()) {
                 prop_assert!(buy.net_sol + buy.protocol_fee + buy.creator_fee <= sol_in);
-                let after = state.after_buy(&buy).unwrap();
                 let before = u128::from(state.virtual_sol_reserves) * u128::from(state.virtual_token_reserves);
                 let now = u128::from(after.virtual_sol_reserves) * u128::from(after.virtual_token_reserves);
                 prop_assert!(now >= before);
@@ -830,12 +918,8 @@ mod tests {
                 complete,
             };
             if let Ok(fees) = FeeBps::new(protocol, creator) {
-                if let Ok(buy) = state.buy_quote(amount, fees) {
-                    let _ = state.after_buy(&buy);
-                }
-                if let Ok(sell) = state.sell_quote(amount, fees) {
-                    let _ = state.after_sell(&sell);
-                }
+                let _ = state.buy(amount, fees);
+                let _ = state.sell(amount, fees);
                 let _ = state.buy_slippage_bps(amount, fees);
             }
             let _ = state.spot_price_lamports_per_token();
@@ -851,10 +935,8 @@ mod tests {
             let fees = FeeBps::new(protocol, 50).unwrap();
             // A curve that already took 60 SOL, so it holds SOL to pay sellers with.
             let state = CurveState::INITIAL;
-            let buy = state.buy_quote(60_000_000_000, fees).unwrap();
-            let state = state.after_buy(&buy).unwrap();
-            if let Ok(sell) = state.sell_quote(tokens_in, fees) {
-                let after = state.after_sell(&sell).unwrap();
+            let (_, state) = state.buy(60_000_000_000, fees).unwrap();
+            if let Ok((_, after)) = state.sell(tokens_in, fees) {
                 prop_assert_eq!(after.virtual_token_reserves, state.virtual_token_reserves + tokens_in);
                 prop_assert_eq!(after.real_token_reserves, state.real_token_reserves + tokens_in);
                 prop_assert!(after.complete == state.complete);
