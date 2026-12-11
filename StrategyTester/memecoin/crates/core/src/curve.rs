@@ -47,8 +47,11 @@ pub const TOKEN_TOTAL_SUPPLY: u64 = 1_000_000_000_000_000;
 /// Base units in one whole token: `10^TOKEN_DECIMALS`.
 const BASE_UNITS_PER_TOKEN: u128 = 1_000_000;
 
-/// One basis point = 1/10 000. 10 000 bps = 100 %.
-const BPS_DENOMINATOR: u128 = 10_000;
+/// 100 % in basis points (one basis point = 1/10 000): the single definition of "10 000" for the
+/// whole crate (the filters reuse it).
+pub const FULL_BPS: u64 = 10_000;
+/// The same, as the `u128` the intermediate products are computed in.
+const BPS_DENOMINATOR: u128 = FULL_BPS as u128;
 
 // ---------------------------------------------------------------------------------------------
 // Public types
@@ -384,12 +387,12 @@ impl CurveState {
             return Err(CoreError::InconsistentState);
         }
         if self.complete {
-            return Ok(10_000);
+            return Ok(FULL_BPS);
         }
         let sold = initial_real_token_reserves
             .checked_sub(self.real_token_reserves)
             .ok_or(CoreError::InconsistentState)?;
-        mul_div_floor(sold, 10_000, initial_real_token_reserves)
+        mul_div_floor(sold, FULL_BPS, initial_real_token_reserves)
     }
 
     /// Refuses a curve that cannot be priced: complete, or with impossible reserves.
@@ -425,10 +428,10 @@ impl CurveState {
 /// Splits the SOL a buyer spends into `(net_sol, protocol_fee, creator_fee)`, as the program does.
 /// Everything fits a `u64`: the net is never above `sol_in`.
 fn split_exact_in(sol_in: u64, fees: FeeBps) -> Result<(u64, u64, u64)> {
-    let divisor = 10_000_u64
+    let divisor = FULL_BPS
         .checked_add(fees.total()?)
         .ok_or(CoreError::Overflow)?;
-    let net_sol = mul_div_floor(sol_in, 10_000, divisor)?;
+    let net_sol = mul_div_floor(sol_in, FULL_BPS, divisor)?;
     if net_sol == 0 {
         return Err(CoreError::AmountTooSmall);
     }
