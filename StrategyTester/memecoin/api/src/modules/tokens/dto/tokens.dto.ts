@@ -1,22 +1,18 @@
-// Transport contract of /api/memecoin/tokens.
+// Transport contract of /api/memecoin/tokens (query and path parameters).
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsISO8601, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsSolanaAddress } from '../../../common/validators/is-solana-address.validator';
 import { TOKEN_STATUSES, type TokenStatus } from '../../../interfaces/memecoin.types';
 
 export class MintParamsDto {
-  // TODO validate with isAddress (@solana/addresses)
-  @ApiProperty({ description: 'Base58 address of the token mint' })
-  @IsString()
+  @ApiProperty({ description: 'Base58 address of the token mint (32 bytes)', example: 'So11111111111111111111111111111111111111112' })
+  @IsSolanaAddress()
   mint: string;
 }
 
-export class ListTokensQueryDto {
-  @ApiPropertyOptional({ enum: TOKEN_STATUSES, description: 'Only the tokens in this analysis status' })
-  @IsOptional()
-  @IsIn(TOKEN_STATUSES)
-  status?: TokenStatus;
-
+/** Cursor pagination shared by every list of the module. */
+export class PageQueryDto {
   @ApiPropertyOptional({ minimum: 1, maximum: 200, default: 50, description: 'Page size' })
   @Type(() => Number)
   @IsInt()
@@ -24,8 +20,28 @@ export class ListTokensQueryDto {
   @Max(200)
   limit: number = 50;
 
-  @ApiPropertyOptional({ description: 'Opaque cursor returned by the previous page' })
+  @ApiPropertyOptional({ description: 'Opaque cursor returned by the previous page (nextCursor)' })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   cursor?: string;
+}
+
+export class ListTokensQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ enum: TOKEN_STATUSES, description: 'Only the tokens in this analysis status' })
+  @IsOptional()
+  @IsIn(TOKEN_STATUSES)
+  status?: TokenStatus;
+}
+
+export class HistoryQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ format: 'date-time', description: 'Only the snapshots captured at or after this instant (ISO 8601)' })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  from?: string;
+
+  @ApiPropertyOptional({ format: 'date-time', description: 'Only the snapshots captured at or before this instant (ISO 8601)' })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  to?: string;
 }

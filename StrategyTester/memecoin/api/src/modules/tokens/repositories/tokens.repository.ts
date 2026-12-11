@@ -1,23 +1,53 @@
-// All persistence of tokens. Read-only: the Rust worker is the only writer.
+// All persistence of tokens and their curve snapshots. Read-only: the Rust worker is the only writer.
+// Every list is keyset-paginated (no offset) on a total order: (createdAt, _id) descending for tokens,
+// (capturedAt, _id) ascending for snapshots. `take` is the page size + 1 (see splitPage).
+// The models are typed with the plain records they return (`lean()`): the entity classes extend Document<any>,
+// whose `_id: any` makes every filter on it untypable.
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { Model } from 'mongoose';
+import type { Model, QueryFilter, Types } from 'mongoose';
 import type { TokenStatus } from '../../../interfaces/memecoin.types';
+import { CurveSnapshot } from '../entities/curve-snapshot.entity';
 import { Token } from '../entities/token.entity';
+import type { ICursor, ISnapshotRecord, ITimeRange, ITokenRecord } from '../interfaces/token-records.interface';
 
 @Injectable()
 export class TokensRepository {
-  constructor(@InjectModel(Token.name) private readonly tokenModel: Model<Token>) {}
+  constructor(
+    @InjectModel(Token.name) private readonly tokenModel: Model<ITokenRecord>,
+    @InjectModel(CurveSnapshot.name) private readonly snapshotModel: Model<ISnapshotRecord>,
+  ) {}
 
-  async list(status: TokenStatus | undefined, limit: number, cursor: string | undefined): Promise<unknown[]> {
-    throw new Error('TODO');
+  async list(status: TokenStatus | undefined, after: ICursor | undefined, take: number): Promise<ITokenRecord[]> {
+    const filter: QueryFilter<ITokenRecord> = {};
+    if (status !== undefined) {
+      filter.status = status;
+    }
+    if (after !== undefined) {
+      filter.$or = [{ createdAt: { $lt: after.at } }, { createdAt: after.at, _id: { $lt: after.id } }];
+    }
+    return this.tokenModel.find(filter).sort({ createdAt: -1, _id: -1 }).limit(take).lean<ITokenRecord[]>().exec();
   }
 
-  async findByMint(mint: string): Promise<unknown | undefined> {
-    throw new Error('TODO');
+  async findByMint(mint: string): Promise<ITokenRecord | null> {
+    return this.tokenModel.findOne({ mint }).lean<ITokenRecord>().exec();
   }
 
-  async history(mint: string): Promise<unknown[]> {
-    throw new Error('TODO');
+  async latestSnapshot(token: Types.ObjectId): Promise<ISnapshotRecord | null> {
+    return this.snapshotModel.findOne({ token }).sort({ capturedAt: -1 }).lean<ISnapshotRecord>().exec();
+  }
+
+  async history(token: Types.ObjectId, range: ITimeRange, after: ICursor | undefined, take: number): Promise<ISnapshotRecord[]> {
+    const filter: QueryFilter<ISnapshotRecord> = { token };
+    const bounds: { $gte?: Date; $lte?: Date } = {};
+    if (range.from !== undefined) bounds.$gte = range.from;
+    if (range.to !== undefined) bounds.$lte = range.to;
+    if (range.from !== undefined || range.to !== undefined) {
+      filter.capturedAt = bounds;
+    }
+    if (after !== undefined) {
+      filter.$and = [{ $or: [{ capturedAt: { $gt: after.at } }, { capturedAt: after.at, _id: { $gt: after.id } }] }];
+    }
+    return this.snapshotModel.find(filter).sort({ capturedAt: 1, _id: 1 }).limit(take).lean<ISnapshotRecord[]>().exec();
   }
 }

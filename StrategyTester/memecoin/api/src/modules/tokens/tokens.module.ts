@@ -6,7 +6,7 @@ import { Token, TokenSchema } from './entities/token.entity';
 import { TokensRepository } from './repositories/tokens.repository';
 import { TokensService } from './services/tokens.service';
 
-/** Tokens and their bonding-curve snapshots (skeleton: no route yet). */
+/** Tokens and their bonding-curve snapshots (read routes under /tokens). */
 @Module({
   imports: [MongooseModule.forFeature([
     { name: Token.name, schema: TokenSchema },
