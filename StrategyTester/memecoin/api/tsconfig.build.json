@@ -1,0 +1,6 @@
+// Production build: src only (tests stay out of dist/).
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "rootDir": "src" },
+  "include": ["src"]
+}

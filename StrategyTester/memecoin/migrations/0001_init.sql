@@ -1,8 +1,0 @@
--- Schema owned by sqlx (Rust). The TS API never migrates: it generates its types from this DB
--- with kysely-codegen. Run: `sqlx migrate run` (cargo install sqlx-cli --no-default-features --features postgres,rustls)
---
--- Tables of spec §13, to write in this order (each one's foreign keys point to an earlier one):
---   tokens, curve_snapshots, trades, trade_aggregates_1m, holder_snapshots,
---   security_assessments, opportunity_signals, paper_positions, paper_trades,
---   provider_health, watched_wallets, wallet_trades, tweet_verifications, jobs
--- Indexes: (mint, ts) on every time series, and on the scores (spec §13).

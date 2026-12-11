@@ -1,0 +1,26 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { Document } from 'mongoose';
+import { TOKEN_STATUSES, type TokenStatus } from '../../../interfaces/memecoin.types';
+
+@Schema()
+export class Token extends Document<any> {
+  @Prop({ type: String, required: true, unique: true, description: 'Base58 address of the token mint (business key)' })
+  mint: string;
+
+  @Prop({ type: String, required: true, description: 'Display name of the token' })
+  name: string;
+
+  @Prop({ type: String, required: true, description: 'Ticker symbol of the token' })
+  symbol: string;
+
+  @Prop({ type: String, required: true, description: 'Base58 address of the wallet that created the token' })
+  creator: string;
+
+  @Prop({ type: Date, required: true, description: 'Instant the token was created on-chain' })
+  createdAt: Date;
+
+  @Prop({ type: String, enum: TOKEN_STATUSES, default: 'watched', required: true, description: 'Where the token stands in the analysis pipeline' })
+  status: TokenStatus;
+}
+
+export const TokenSchema = SchemaFactory.createForClass(Token);

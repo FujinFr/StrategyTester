@@ -74,11 +74,15 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 30
+    ignore:
+      # Meme raison que le backend : NestJS 12 est ESM seul, incompatible avec Jest.
+      - dependency-name: "@nestjs/*"
+        update-types: ["version-update:semver-major"]
     groups:
-      fastify:
-        patterns: ["fastify*", "@fastify/*"]
+      nestjs:
+        patterns: ["@nestjs/*"]
       outils-dev:
-        patterns: ["typescript", "@types/*", "vitest", "tsx", "pino-pretty", "kysely-codegen", "testcontainers", "@testcontainers/*"]
+        patterns: ["typescript", "@types/*", "jest", "ts-jest", "supertest", "@testcontainers/*"]
 
   # ---------- Memecoin : workspace Rust (cargo) ----------
   - package-ecosystem: "cargo"

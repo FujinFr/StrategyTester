@@ -4,12 +4,14 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "strict": true,
+    "strictPropertyInitialization": false,
     "noUncheckedIndexedAccess": true,
-    "verbatimModuleSyntax": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "esModuleInterop": true,
     "skipLibCheck": true,
     "outDir": "dist",
-    "rootDir": ".",
-    "types": ["node"]
+    "types": ["node", "jest"]
   },
-  "include": ["src", "tests"]
+  "include": ["src", "test"]
 }
