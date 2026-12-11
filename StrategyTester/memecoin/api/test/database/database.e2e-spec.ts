@@ -52,7 +52,7 @@ if (!docker) {
   afterAll(async () => {
     await app?.close();
     await container?.stop().catch(() => undefined); // already stopped by the last test
-  });
+  }, 30_000); // closing against a stopped database waits for the 5 s server selection timeout
 
   it('builds the unique indexes from the entities (syncIndexes at boot)', async () => {
     const tokenIndexes = await Tokens.collection.indexes();

@@ -9,6 +9,8 @@ const EnvSchema = z.object({
   MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\/\S+$/, 'must be a mongodb:// or mongodb+srv:// URI'),
   ADMIN_API_TOKEN: z.string().min(32),
   HELIUS_WEBHOOK_AUTH_SECRET: z.string().min(32),
+  /** Requests per minute and per IP, every route. */
+  RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(120),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

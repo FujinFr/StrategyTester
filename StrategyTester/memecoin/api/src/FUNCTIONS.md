@@ -15,13 +15,14 @@ Layout mirrors `backend/src`: one Nest module per domain in `modules/`, each wit
   - `nestLogLevels(level)` → config/env.ts
 
 ## app.module.ts
-- `AppModule.forRoot()` — ConfigModule (global, `validateEnv`), DatabaseModule, then every domain module ✅
+- `AppModule.forRoot()` — ConfigModule (global, `validateEnv`), ThrottlerModule (one global limit per IP: `RATE_LIMIT_PER_MIN` per minute) + `ThrottlerGuard` as APP_GUARD, DatabaseModule, then every domain module ✅
 
 ## app.setup.ts
-- `configureApp(app)` — prefix `api/memecoin`, ValidationPipe, ApiExceptionFilter (shared with the e2e tests) ✅
+- `configureApp(app)` — helmet headers, prefix `api/memecoin`, ValidationPipe, ApiExceptionFilter (shared with the e2e tests) ✅
+  - cors is not set yet ⬜
 
 ## config/env.ts
-- `validateEnv(source)` — Zod-validated env: the `validate` hook of ConfigModule ✅
+- `validateEnv(source)` — Zod-validated env (incl. `RATE_LIMIT_PER_MIN`, default 120): the `validate` hook of ConfigModule ✅
 - `nestLogLevels(level)` — LOG_LEVEL → Nest log levels ✅
 
 ## database/database.module.ts
@@ -35,7 +36,8 @@ Layout mirrors `backend/src`: one Nest module per domain in `modules/`, each wit
 ## common/
 - `filters/api-exception.filter.ts` — `ApiExceptionFilter`: every error → RFC 9457 problem details (`IProblemDetails`), 500 never leaks its message ✅
 - `guards/admin.guard.ts` — `AdminGuard`: Bearer ADMIN_API_TOKEN, compared with `safeEqual` ⬜ (not wired)
-- `guards/rate-limit.guard.ts` — `RateLimitGuard`: global per-IP rate limit ⬜ (not wired; helmet + cors also to add in app.setup.ts)
+- `interfaces/throttle.constants.ts` — `ONE_MINUTE_MS`
+- rate limit: no code of ours, `ThrottlerGuard` (@nestjs/throttler); its 429 goes through `ApiExceptionFilter` (problem+json); the throttler is unnamed, so it already writes the standard `Retry-After`
 
 ## utils/with-timeout.ts
 - `withTimeout(promise, ms, what)` — rejects when the promise has not settled after `ms` (abandons it, does not cancel it) ✅
