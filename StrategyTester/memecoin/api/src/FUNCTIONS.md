@@ -9,13 +9,17 @@ Layout mirrors `backend/src`: one Nest module per domain in `modules/`, each wit
 (controllers/ · services/ · repositories/ · dto/ · entities/ · interfaces/). All routes live under `/api/memecoin`.
 
 ## main.ts
-- `bootstrap()` — builds the Nest app from `AppModule`, log level, Swagger on /api/memecoin/docs, shutdown hooks, listens on PORT ✅
+- `bootstrap()` — builds the Nest app from `AppModule`, log level, Swagger on `SWAGGER_PATH` (/api/memecoin/docs), shutdown hooks, listens on PORT ✅
   - `AppModule` → app.module.ts
   - `configureApp(app)` → app.setup.ts
+  - `buildOpenApiDocument(app)` → app.swagger.ts
   - `nestLogLevels(level)` → config/env.ts
 
 ## app.module.ts
 - `AppModule` — purely declarative: ConfigModule (global, `validateEnv`; reads and validates `process.env` when the file is imported), ThrottlerModule (`throttlerOptions`) + `ThrottlerGuard` as APP_GUARD, DatabaseModule, then every domain module ✅
+
+## app.swagger.ts
+- `buildOpenApiDocument(app, extraModels?)` — the OpenAPI document served on `SWAGGER_PATH`; shared by main.ts and `test/common/swagger-descriptions.e2e-spec.ts` (which passes every DTO as `extraModels`) ✅
 
 ## app.setup.ts
 - `configureApp(app)` — helmet headers, prefix `api/memecoin`, ValidationPipe, ApiExceptionFilter (shared with the e2e tests) ✅
