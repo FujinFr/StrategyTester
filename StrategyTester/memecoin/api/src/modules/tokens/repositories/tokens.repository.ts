@@ -13,7 +13,7 @@ export class TokensRepository {
     throw new Error('TODO');
   }
 
-  async findByMint(mint: string): Promise<unknown | undefined> {
+  async findByMint(mint: string): Promise<unknown> {
     throw new Error('TODO');
   }
 

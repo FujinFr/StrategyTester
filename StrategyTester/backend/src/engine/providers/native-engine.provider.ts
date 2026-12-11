@@ -44,7 +44,7 @@ export class NativeEngineProvider {
 /** koffi `fn.async(...args, callback)` → `(...args) => Promise<rc>`; the buffers are filled when it resolves. */
 function toAsync<F extends (...args: never[]) => Promise<number>>(fn: ReturnType<LibraryHandle['func']>): F {
   const call = (...args: unknown[]): Promise<number> => new Promise((resolve, reject) => {
-    fn.async(...args, (err: unknown, rc: number) => (err ? reject(err) : resolve(rc)));
+    fn.async(...args, (err: unknown, rc: number) => (err ? reject(err instanceof Error ? err : new Error('koffi async call failed', { cause: err })) : resolve(rc)));
   });
   return call as unknown as F;
 }
