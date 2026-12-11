@@ -9,6 +9,7 @@
 // literal cannot be written: setting fields after `default()` is the only way to build a fixture.
 #![allow(clippy::field_reassign_with_default)]
 
+use memecoin_core::CoreError;
 use memecoin_core::curve::{CurveState, FeeBps, TOKEN_TOTAL_SUPPLY};
 use pump_rust_client::math::TransferFee;
 use pump_rust_client::math::bonding_curve::{
@@ -56,8 +57,7 @@ fn states() -> Vec<CurveState> {
     let mut out = vec![CurveState::INITIAL];
     for sol in [10_000_000_000_u64, 60_000_000_000] {
         let state = CurveState::INITIAL;
-        let quote = state.buy_quote(sol, fees).unwrap();
-        out.push(state.after_buy(&quote).unwrap());
+        out.push(state.buy(sol, fees).unwrap().1);
     }
     out
 }
@@ -110,11 +110,25 @@ fn buy_matches_the_sdk() {
 #[test]
 fn sell_matches_the_sdk() {
     let mut compared = 0;
+    let mut stricter = 0; // refusals that are ours alone: see `we_are_deliberately_stricter_than_the_sdk`
     for (protocol, creator) in [(100, 50), (95, 30), (0, 0)] {
         let fees = FeeBps::new(protocol, creator).unwrap();
-        for state in states().into_iter().skip(1) {
+        let mut curves: Vec<CurveState> = states().into_iter().skip(1).collect();
+        // A curve poor in real SOL: sales above its 1 000 lamports hit the reserve limit.
+        curves.push(CurveState {
+            real_sol_reserves: 1_000,
+            ..curves[0]
+        });
+        for state in curves {
             let (global, fee_config, curve) = sdk_accounts(&state, protocol, creator);
-            for tokens_in in [1_000_000_u64, 123_456_789_012, 5_000_000_000_000] {
+            // Tiny sales (the `AmountTooSmall` frontier), a window around the point where the fees
+            // stop eating the output, then big sales.
+            let amounts = (1..=5_000_u64).chain((30_000..=200_000).step_by(7)).chain([
+                1_000_000,
+                123_456_789_012,
+                5_000_000_000_000,
+            ]);
+            for tokens_in in amounts {
                 let ours = state.sell_quote(tokens_in, fees);
                 let sdk = sell_sol_amount_from_token_amount(
                     &global,
@@ -125,6 +139,12 @@ fn sell_matches_the_sdk() {
                     tokens_in,
                 );
                 let sdk = sdk.ok().filter(|sol| *sol > 0);
+                if ours == Err(CoreError::ExceedsRealReserves) {
+                    // The SDK pays what the curve does not hold; we refuse (documented, frozen below).
+                    assert!(sdk.is_some(), "refused by both would not be 'stricter'");
+                    stricter += 1;
+                    continue;
+                }
                 assert_eq!(
                     ours.is_ok(),
                     sdk.is_some(),
@@ -151,6 +171,47 @@ fn sell_matches_the_sdk() {
             }
         }
     }
-    // 3 fee rates × 2 curves × 3 amounts = 18: every case must have been compared.
-    assert_eq!(compared, 18);
+    assert!(compared >= 20_000, "only {compared} sales compared");
+    assert!(stricter > 0, "the reserve-limit frontier was never reached");
+}
+
+/// The two places where we refuse and the SDK answers, frozen so they stay a decision:
+/// - sale: gross output above `real_sol_reserves` (the SDK does not check it);
+/// - buy: budget above what the curve still holds (the program fills partially; we do not guess).
+#[test]
+fn we_are_deliberately_stricter_than_the_sdk() {
+    // Sale: a curve holding 1 000 lamports of real SOL, asked for far more.
+    let poor = CurveState {
+        real_sol_reserves: 1_000,
+        ..states()[1]
+    };
+    let tokens_in = 5_000_000_000_000;
+    assert_eq!(
+        poor.sell_quote(tokens_in, FeeBps::ZERO),
+        Err(CoreError::ExceedsRealReserves)
+    );
+    let (global, fee_config, curve) = sdk_accounts(&poor, 0, 0);
+    let sdk = sell_sol_amount_from_token_amount(
+        &global,
+        &fee_config,
+        &curve,
+        0,
+        TransferFee::NONE,
+        tokens_in,
+    );
+    assert!(matches!(sdk, Ok(sol) if sol > 1_000), "{sdk:?}");
+
+    // Buy: one token left, 4 lamports. The SDK fills that 1 token and debits less than 4.
+    let last_token = CurveState {
+        real_token_reserves: 1,
+        ..CurveState::INITIAL
+    };
+    assert_eq!(
+        last_token.buy_quote(4, FeeBps::ZERO),
+        Err(CoreError::ExceedsRealReserves)
+    );
+    let (global, fee_config, curve) = sdk_accounts(&last_token, 0, 0);
+    let sdk =
+        buy_token_amount_from_sol_amount(&global, &fee_config, &curve, 0, TransferFee::NONE, 4);
+    assert!(matches!(sdk, Ok((1, debit)) if debit < 4), "{sdk:?}");
 }
