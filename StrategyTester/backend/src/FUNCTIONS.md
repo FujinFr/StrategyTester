@@ -18,7 +18,7 @@ Parts: `config/` · `common/` · `engine/` · `market-data/` · `integrations/` 
 - Module rule: a module file only holds its imports and `@Module({ imports, controllers, providers, exports })` on an empty class — no `forRoot`, constructor, lifecycle hook, const or function; factories are named functions imported from their own file.
 
 ## app.swagger.ts
-- `buildOpenApiDocument(app)` — the OpenAPI document served on `SWAGGER_PATH` (`api/docs`); shared by main.ts and `test/common/swagger-descriptions.e2e-spec.ts` ✅
+- `buildOpenApiDocument(app, extraModels?)` — the OpenAPI document served on `SWAGGER_PATH` (`api/docs`); shared by main.ts and `test/common/swagger-descriptions.e2e-spec.ts` (which passes every `dto/` class as `extraModels`) ✅
 
 ## app.setup.ts
 - `configureApp(app)` — helmet headers, /api prefix, ValidationPipe, ApiExceptionFilter (shared with e2e tests) ✅

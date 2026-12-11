@@ -1,14 +1,22 @@
 // Every field exposed in Swagger carries a `description` (rule of 2026-12-11: @ApiProperty({ description })
 // on every DTO field). The document is the one main.ts serves (buildOpenApiDocument), so a field added
 // without a description fails here, listed as `Schema.property`.
-import { INestApplication } from '@nestjs/common';
+//
+// A DTO that no route uses yet would never reach the document, and so would escape the check: every class
+// exported by a `dto/` folder of src/ is therefore added as an extra model (a new DTO file is covered
+// without touching this test).
+import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import { buildOpenApiDocument } from '../../src/app.swagger';
 import { ENV } from '../../src/config/config.constants';
+import { classesOf, exportsByDomain, type ExportsByDomain } from '../utils/exports-by-domain';
 import { findMissingDescriptions } from '../utils/openapi-descriptions';
 import { testEnv } from '../utils/test-env';
+import path from 'node:path';
+
+const SRC_DIR: string = path.resolve(__dirname, '../../src');
 
 describe('Swagger descriptions', () => {
   let app: INestApplication;
@@ -26,7 +34,18 @@ describe('Swagger descriptions', () => {
     expect(Object.keys(document.components?.schemas ?? {}).length).toBeGreaterThan(0);
   });
 
-  it('has a description on every schema property and every parameter', () => {
-    expect(findMissingDescriptions(buildOpenApiDocument(app))).toEqual([]);
+  it('finds the DTO classes of every domain that has a dto/ folder', () => {
+    const dtos: ExportsByDomain = exportsByDomain(SRC_DIR, 'dto');
+    expect(dtos.size).toBeGreaterThan(0);
+    for (const [domain, exported] of dtos) {
+      expect([domain, classesOf(exported).length > 0]).toEqual([domain, true]);
+    }
+  });
+
+  it('has a description on every DTO field and every parameter, routed or not', () => {
+    const dtos = [...exportsByDomain(SRC_DIR, 'dto').values()].flatMap(classesOf);
+    const document = buildOpenApiDocument(app, dtos);
+    expect(Object.keys(document.components?.schemas ?? {}).length).toBeGreaterThanOrEqual(dtos.length);
+    expect(findMissingDescriptions(document)).toEqual([]);
   });
 });

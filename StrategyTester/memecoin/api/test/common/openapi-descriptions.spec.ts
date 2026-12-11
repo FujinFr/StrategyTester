@@ -2,8 +2,8 @@
 import type { OpenAPIObject } from '@nestjs/swagger';
 import { findMissingDescriptions } from '../utils/openapi-descriptions';
 
-const documentWith = (schemas: Record<string, object>, paths: object = {}): OpenAPIObject =>
-  ({ openapi: '3.0.0', info: { title: 't', version: '1' }, paths, components: { schemas } }) as OpenAPIObject;
+const documentWith = (schemas: Record<string, object>, paths: object = {}, otherComponents: object = {}): OpenAPIObject =>
+  ({ openapi: '3.0.0', info: { title: 't', version: '1' }, paths, components: { schemas, ...otherComponents } }) as OpenAPIObject;
 
 describe('findMissingDescriptions', () => {
   it('is empty when every property is described', () => {
@@ -82,5 +82,55 @@ describe('findMissingDescriptions', () => {
       B: { type: 'object', properties: { y: { type: 'string' } } },
     });
     expect(findMissingDescriptions(doc)).toEqual(['B.y']);
+  });
+  it('goes into anyOf and oneOf members, at any depth', () => {
+    const doc = documentWith({
+      A: {
+        type: 'object',
+        properties: {
+          either: { description: 'd', oneOf: [{ type: 'object', properties: { a: { type: 'string' } } }, { $ref: '#/components/schemas/B' }] },
+          some: { description: 'd', anyOf: [{ type: 'array', items: { type: 'object', properties: { b: { type: 'string' } } } }] },
+        },
+      },
+      B: { type: 'object', properties: { c: { type: 'string', description: 'c' } } },
+    });
+    expect(findMissingDescriptions(doc)).toEqual(['A.either.a', 'A.some[].b']);
+  });
+
+  it('follows a $ref to a reusable parameter, request body and response (they are not in components.schemas)', () => {
+    const inline = { type: 'object', properties: { n: { type: 'number' } } };
+    const doc = documentWith({}, {
+      '/items': {
+        get: {
+          parameters: [{ $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Page' }],
+          responses: { 200: { $ref: '#/components/responses/Ok' } },
+        },
+        post: { requestBody: { $ref: '#/components/requestBodies/Create' }, responses: {} },
+      },
+    }, {
+      parameters: { Limit: { name: 'limit', in: 'query' }, Page: { name: 'page', in: 'query', description: 'p' } },
+      responses: { Ok: { description: 'ok', content: { 'application/json': { schema: inline } } } },
+      requestBodies: { Create: { content: { 'application/json': { schema: inline } } } },
+    });
+    expect(findMissingDescriptions(doc)).toEqual([
+      'GET /items parameter "limit"',
+      'GET /items response 200 (application/json).n',
+      'POST /items request body (application/json).n',
+    ]);
+  });
+
+  it('reports a $ref that points nowhere instead of skipping it', () => {
+    const doc = documentWith({}, {
+      '/items': {
+        get: {
+          parameters: [{ $ref: '#/components/parameters/Gone' }],
+          responses: { 200: { $ref: '#/components/responses/Gone' } },
+        },
+      },
+    });
+    expect(findMissingDescriptions(doc)).toEqual([
+      'GET /items parameter #/components/parameters/Gone (unresolved $ref)',
+      'GET /items response 200 (unresolved $ref)',
+    ]);
   });
 });
