@@ -9,7 +9,7 @@ import { configureApp } from './app.setup';
 import { Env, nestLogLevels } from './config/env';
 
 async function bootstrap(): Promise<void> {
-  const app: INestApplication = await NestFactory.create(AppModule.forRoot());
+  const app: INestApplication = await NestFactory.create(AppModule);
   const config: ConfigService<Env, true> = app.get(ConfigService);
   app.useLogger(nestLogLevels(config.get('LOG_LEVEL', { infer: true })));
   configureApp(app);

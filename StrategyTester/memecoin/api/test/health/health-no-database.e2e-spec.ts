@@ -1,7 +1,6 @@
 // GET /api/memecoin/health when no database answers. No Docker needed: the app must start anyway
 // (the connection is lazy) and answer 503, in time.
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
-import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { createTestApp } from '../utils/test-app';
 
@@ -9,7 +8,7 @@ const HEALTH_URL = '/api/memecoin/health';
 
 describe('GET /api/memecoin/health when no database answers', () => {
   it('starts and answers 503 on a connection refused', async () => {
-    const app: INestApplication = await createTestApp('mongodb://127.0.0.1:1/memecoin'); // nothing listens on port 1
+    const { app } = await createTestApp('mongodb://127.0.0.1:1/memecoin'); // nothing listens on port 1
     try {
       const res = await request(app.getHttpServer()).get(HEALTH_URL);
       expect(res.status).toBe(503);
@@ -24,7 +23,7 @@ describe('GET /api/memecoin/health when no database answers', () => {
     const silent: Server = createServer((socket) => sockets.add(socket)); // accepts, never answers
     await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
     const port: number = (silent.address() as AddressInfo).port;
-    const app: INestApplication = await createTestApp(`mongodb://127.0.0.1:${port}/memecoin`);
+    const { app } = await createTestApp(`mongodb://127.0.0.1:${port}/memecoin`);
     try {
       const startedAt = Date.now();
       const res = await request(app.getHttpServer()).get(HEALTH_URL);

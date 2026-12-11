@@ -6,11 +6,10 @@ import { getModelToken } from '@nestjs/mongoose';
 import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
 import type { Model, Types } from 'mongoose';
 import request from 'supertest';
-import { DatabaseModule } from '../../src/database/database.module';
 import { CurveSnapshot } from '../../src/modules/tokens/entities/curve-snapshot.entity';
 import { Token } from '../../src/modules/tokens/entities/token.entity';
 import { isDockerAvailable } from '../utils/docker';
-import { createTestApp } from '../utils/test-app';
+import { createTestApp, type TestApp } from '../utils/test-app';
 
 const HEALTH_URL = '/api/memecoin/health';
 const U64_MAX = '18446744073709551615';
@@ -43,8 +42,9 @@ if (!docker) {
   beforeAll(async () => {
     container = await new MongoDBContainer('mongo:7').start();
     // directConnection: the container is a one-node replica set that advertises its internal host name
-    app = await createTestApp(`${container.getConnectionString()}/memecoin?directConnection=true`);
-    await app.get(DatabaseModule).indexesSynced; // the app builds its own indexes at boot
+    const testApp: TestApp = await createTestApp(`${container.getConnectionString()}/memecoin?directConnection=true`);
+    app = testApp.app;
+    await testApp.lifecycle.indexesSynced; // the app builds its own indexes at boot
     Tokens = app.get<Model<Token>>(getModelToken(Token.name));
     Snapshots = app.get<Model<CurveSnapshot>>(getModelToken(CurveSnapshot.name));
   }, 180_000);

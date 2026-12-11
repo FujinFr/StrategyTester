@@ -9,7 +9,7 @@ const HEALTH_URL = '/api/memecoin/health';
 describe('HTTP security', () => {
   let app: INestApplication;
   beforeAll(async () => {
-    app = await createTestApp('mongodb://127.0.0.1:1/memecoin', { RATE_LIMIT_PER_MIN: '2' });
+    ({ app } = await createTestApp('mongodb://127.0.0.1:1/memecoin', { RATE_LIMIT_PER_MIN: '2' }));
   });
   afterAll(async () => { await app.close(); });
 
