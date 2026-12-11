@@ -7,8 +7,8 @@ Deux services dans la même appli, **crypto uniquement** :
           /backtest/*                 /memecoin/*
                │                           │
    backend/ (Node/TS :8080)       memecoin/api (Node/TS :3001)
-               │ koffi                     │ SQL
-   engine/ (C++ lib .so/.dylib)   Postgres ◄── memecoin/ worker (Rust)
+               │ koffi                     │ Mongoose
+   engine/ (C++ lib .so/.dylib)   MongoDB ◄── memecoin/ worker (Rust)
 ```
 
 - **Backtester** : C++ (moteur) · Node/TS — **NestJS 11** (API + pont **koffi**) · React.
@@ -137,10 +137,11 @@ Doc : https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-en
 ## Memecoin — `memecoin/` — ⬜ SESSION 1 EN COURS
 
 Choix des bibliothèques (30/10/2026) — chercher une lib AVANT d'écrire :
-- **Rust** : `sqlx`, `tokio-tungstenite`, `reqwest`, `helius`, `pump-rust-client`
+- **Rust** : `mongodb` (driver officiel), `tokio-tungstenite`, `reqwest`, `helius`, `pump-rust-client`
   (oracle des maths de courbe), `backon` (pas `backoff` : RUSTSEC), `governor`, `config`,
   `tracing`, `ts-rs`, `strsim` + `unicode-security`.
-- **API** : Fastify + Zod, Kysely + `kysely-codegen` (le schéma appartient aux migrations sqlx).
+- **API** : Fastify + Zod, Mongoose (les modèles `src/db/entities` sont le schéma, index par `syncIndexes` ; le worker Rust
+  les reflète en structs serde). MongoDB à la place de Postgres + Kysely + sqlx (décision du 11/12/2026 : Baptiste connaît mieux Mongoose).
 - **Front** : TanStack Query / Table **v9**, lightweight-charts, react-hook-form + Zod, Storybook.
 
 Fichiers Rust : **créés au fur et à mesure**, pas de prototypes à l'avance.
