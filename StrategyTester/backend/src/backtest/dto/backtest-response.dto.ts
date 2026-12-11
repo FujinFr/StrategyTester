@@ -3,31 +3,31 @@ import { ApiProperty } from '@nestjs/swagger';
 import { ESide } from '../../engine/interfaces/engine.interface';
 
 export class MetricsDto {
-  @ApiProperty() totalReturnPct: number;
-  @ApiProperty() cagrPct: number;
-  @ApiProperty() sharpe: number;
-  @ApiProperty() maxDDPct: number;
-  @ApiProperty() winRatePct: number;
-  @ApiProperty() profitFactor: number;
-  @ApiProperty() numTrades: number;
+  @ApiProperty({ description: 'Total return over the window, in %' }) totalReturnPct: number;
+  @ApiProperty({ description: 'Compound annual growth rate, in % (365 periods per year)' }) cagrPct: number;
+  @ApiProperty({ description: 'Annualised Sharpe ratio of the periodic returns (dimensionless)' }) sharpe: number;
+  @ApiProperty({ description: 'Maximum drawdown: largest peak-to-trough equity drop, in %' }) maxDDPct: number;
+  @ApiProperty({ description: 'Share of winning trades, in %' }) winRatePct: number;
+  @ApiProperty({ description: 'Gross profit divided by gross loss (0 when there is no loss)' }) profitFactor: number;
+  @ApiProperty({ description: 'Number of closed trades' }) numTrades: number;
 }
 
 export class EquityPointDto {
-  @ApiProperty({ description: 'Unix seconds, UTC' }) time: number;
-  @ApiProperty() equity: number;
+  @ApiProperty({ description: 'Candle time, Unix seconds (UTC)' }) time: number;
+  @ApiProperty({ description: 'Account equity at that candle, in quote currency' }) equity: number;
 }
 
 export class TradeDto {
-  @ApiProperty({ enum: ESide, enumName: 'ESide' }) side: ESide;
-  @ApiProperty() entryTime: number;
-  @ApiProperty() entryPrice: number;
-  @ApiProperty() exitTime: number;
-  @ApiProperty() exitPrice: number;
-  @ApiProperty() returnPct: number;
+  @ApiProperty({ enum: ESide, enumName: 'ESide', description: 'Position direction' }) side: ESide;
+  @ApiProperty({ description: 'Entry time, Unix seconds (UTC)' }) entryTime: number;
+  @ApiProperty({ description: 'Entry price, in quote currency' }) entryPrice: number;
+  @ApiProperty({ description: 'Exit time, Unix seconds (UTC)' }) exitTime: number;
+  @ApiProperty({ description: 'Exit price, in quote currency' }) exitPrice: number;
+  @ApiProperty({ description: 'Trade return, in %, net of fees' }) returnPct: number;
 }
 
 export class BacktestResponseDto {
-  @ApiProperty({ type: MetricsDto }) metrics: MetricsDto;
-  @ApiProperty({ type: [EquityPointDto] }) equity: EquityPointDto[];
-  @ApiProperty({ type: [TradeDto] }) trades: TradeDto[];
+  @ApiProperty({ type: MetricsDto, description: 'Performance figures of the whole run' }) metrics: MetricsDto;
+  @ApiProperty({ type: [EquityPointDto], description: 'Equity curve, one point per candle' }) equity: EquityPointDto[];
+  @ApiProperty({ type: [TradeDto], description: 'Closed trades, in chronological order' }) trades: TradeDto[];
 }

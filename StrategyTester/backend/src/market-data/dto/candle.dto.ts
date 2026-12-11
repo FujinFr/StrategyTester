@@ -1,21 +1,21 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 export class CandleDto {
-  @ApiProperty({ description: 'Unix seconds, UTC' })
+  @ApiProperty({ description: 'Candle open time, Unix seconds (UTC)' })
   time: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Opening price, in quote currency' })
   open: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Highest price of the candle, in quote currency' })
   high: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Lowest price of the candle, in quote currency' })
   low: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Closing price, in quote currency' })
   close: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Traded volume over the candle, in base-asset units' })
   volume: number;
 }
