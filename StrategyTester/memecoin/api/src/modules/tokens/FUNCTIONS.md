@@ -17,13 +17,13 @@
 - `TokensService.get(mint)` — token + latest snapshot; 404 when unknown ✅
   - `requireToken(mint)` → `TokensRepository.findByMint` · `TokensRepository.latestSnapshot` · `toTokenDetailDto`
 - `TokensService.history(mint, query)` — snapshots, `capturedAt` ascending, within [from, to], paginated ✅
-  - `toRange(query)` (400 when from > to) · `decodeCursor` · `requireToken` · `TokensRepository.history` · `splitPage` · `toSnapshotDto` · `encodeCursor`
+  - `toRange(query)` (400 when from > to) → `toInstant(name, value)` (`parseIsoDateTime`, 400 on Invalid Date) · `decodeCursor` · `requireToken` · `TokensRepository.history` · `splitPage` · `toSnapshotDto` · `encodeCursor`
 
 ## repositories/tokens.repository.ts (read-only: the Rust worker writes; models typed with the lean records, see the file header)
 - `TokensRepository.list(status, after, take)` — keyset: `(createdAt, _id)` descending, `after` = decoded cursor ✅
 - `TokensRepository.findByMint(mint)` ✅
 - `TokensRepository.latestSnapshot(token)` — newest `capturedAt` of a token ✅
-- `TokensRepository.history(token, range, after, take)` — `(capturedAt, _id)` ascending, `range` inclusive ✅
+- `TokensRepository.history(token, range, after, take)` — `capturedAt` ascending (unique per token: one index range scan, no SORT; `after.id` unused), `range` inclusive ✅
 
 ## utils/cursor.utils.ts
 - `encodeCursor(at, id)` · `decodeCursor(cursor)` — opaque base64url `{ at: ISO, id: hex }`; an invalid one → `BadRequestException` (400) ✅
@@ -40,5 +40,5 @@
 - `curve-snapshot.entity.ts` — `CurveSnapshot extends Document<any>` + `CurveSnapshotSchema`: `token` (ref Token `_id`), `capturedAt`, `virtualSolReserves` · `virtualTokenReserves` · `realSolReserves` · `realTokenReserves` in Decimal128 (u64 exact), `isCurveComplete`; unique index { token: 1, capturedAt: 1 } ✅
 
 ## dto/ (every field has `@ApiProperty({ description })`)
-- `tokens.dto.ts` — `MintParamsDto` (`@IsSolanaAddress`), `PageQueryDto` (limit 1-200 default 50, cursor ≤ 200 chars), `ListTokensQueryDto` (+ status), `HistoryQueryDto` (+ from, to: ISO 8601) ✅
+- `tokens.dto.ts` — `MintParamsDto` (`@IsSolanaAddress`), `PageQueryDto` (limit 1-200 default 50, cursor ≤ 200 chars), `ListTokensQueryDto` (+ status), `HistoryQueryDto` (+ from, to: `@IsIsoDateTime`) ✅
 - `tokens-response.dto.ts` — `TokenDto`, `CurveSnapshotDto` (u64 amounts as decimal strings), `TokenDetailDto` (+ `latestSnapshot`, nullable), `TokenPageDto`, `SnapshotPageDto` (`{ items, nextCursor }`) ✅

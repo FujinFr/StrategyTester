@@ -23,7 +23,7 @@ export interface ISnapshotRecord {
   isCurveComplete: boolean;
 }
 
-/** Decoded pagination cursor: the sort key of the last row of the previous page, plus its _id as tie-break. */
+/** Decoded pagination cursor: the sort key of the last row of the previous page, plus its _id as tie-break (tokens; the history ignores `id`: its key is unique). */
 export interface ICursor {
   at: Date;
   id: Types.ObjectId;

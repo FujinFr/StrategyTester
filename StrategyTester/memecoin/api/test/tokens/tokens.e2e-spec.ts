@@ -2,9 +2,9 @@
 // Without Docker the whole suite is reported as skipped (see utils/docker.ts).
 import { getAddressDecoder } from '@solana/addresses';
 import type { INestApplication } from '@nestjs/common';
-import { getModelToken } from '@nestjs/mongoose';
+import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
-import type { Model, Types } from 'mongoose';
+import type { Connection, Model, Types } from 'mongoose';
 import request from 'supertest';
 import { TOKEN_STATUSES, type TokenStatus } from '../../src/interfaces/memecoin.types';
 import { CurveSnapshot } from '../../src/modules/tokens/entities/curve-snapshot.entity';
@@ -35,9 +35,10 @@ if (!docker) {
   let Tokens: Model<Token>;
   let Snapshots: Model<CurveSnapshot>;
   /** What the list must return, in order: createdAt descending, then _id descending. */
-  let expectedOrder: Array<{ mint: string; status: TokenStatus; _id: Types.ObjectId }>;
+  let expectedOrder: Array<{ mint: string; status: TokenStatus; _id: Types.ObjectId; createdAt: Date }>;
   let tokenWithHistory: { _id: Types.ObjectId; mint: string };
   let tokenWithoutSnapshot: string;
+  let tokenWithManySnapshots: { _id: Types.ObjectId; mint: string };
 
   const get = (url: string) => request(app.getHttpServer()).get(url);
 
@@ -62,14 +63,15 @@ if (!docker) {
     Tokens = app.get<Model<Token>>(getModelToken(Token.name));
     Snapshots = app.get<Model<CurveSnapshot>>(getModelToken(CurveSnapshot.name));
 
-    // 25 tokens, 5 groups of 5 sharing the SAME createdAt: the page boundaries fall inside a group,
-    // so only the _id tie-break keeps the pages free of duplicates and holes.
+    // 25 tokens in groups of 4 sharing the SAME createdAt: with limit 10 and 5 the page boundaries fall inside
+    // a group (checked by the first test below), so only the _id tie-break keeps the pages free of duplicates
+    // and holes.
     const docs = Array.from({ length: 25 }, (_, i) => ({
       mint: mintOf(i + 1),
       name: `Token ${i + 1}`,
       symbol: `T${i + 1}`,
       creator: mintOf(100),
-      createdAt: new Date(T0 + Math.floor(i / 5) * HOUR_MS),
+      createdAt: new Date(T0 + Math.floor(i / 4) * HOUR_MS),
       status: TOKEN_STATUSES[i % TOKEN_STATUSES.length] as TokenStatus,
     }));
     const created = await Tokens.insertMany(docs);
@@ -90,6 +92,12 @@ if (!docker) {
       realTokenReserves: '793100000000000',
       isCurveComplete: h === 6,
     })));
+    // token 5: 300 snapshots a minute apart, to look at the plan of a history page
+    tokenWithManySnapshots = { _id: created[4]!._id as Types.ObjectId, mint: created[4]!.mint };
+    await Snapshots.insertMany(Array.from({ length: 300 }, (_, m) => ({
+      token: tokenWithManySnapshots._id, capturedAt: new Date(T0 + m * 60_000), virtualSolReserves: '1', virtualTokenReserves: '1',
+      realSolReserves: '1', realTokenReserves: '1', isCurveComplete: false,
+    })));
     // another token's snapshot, in the same time window: must never leak into the history above
     await Snapshots.create({
       token: created[2]!._id, capturedAt: new Date(T0 + 2 * HOUR_MS), virtualSolReserves: '1', virtualTokenReserves: '1',
@@ -109,6 +117,16 @@ if (!docker) {
   });
 
   describe('GET /tokens', () => {
+    it('has a fixture whose page boundaries cut a group of equal createdAt (limit 10 and 5)', () => {
+      for (const limit of [10, 5]) {
+        const cutAt: number[] = [];
+        for (let boundary = limit; boundary < expectedOrder.length; boundary += limit) {
+          if (expectedOrder[boundary - 1]!.createdAt.getTime() === expectedOrder[boundary]!.createdAt.getTime()) cutAt.push(boundary);
+        }
+        expect([limit, cutAt.length > 0]).toEqual([limit, true]);
+      }
+    });
+
     it('walks every page, newest first, without a duplicate or a hole', async () => {
       const pages = await allPages(`${TOKENS_URL}?limit=10`);
       expect(pages.map((page) => page.items.length)).toEqual([10, 10, 5]);
@@ -262,6 +280,59 @@ if (!docker) {
         expect([query, res.status]).toEqual([query, 400]);
         expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
       }
+    });
+
+    // forms @IsISO8601 lets through: new Date() cannot read the first three (CastError → 500), the fourth has no
+    // offset (read in the server's time zone), the next two name a day or an hour that does not exist (rolled over)
+    const BAD_INSTANTS = ['2026-W48-1', '2026-335', '20261201T000000Z', '2026-12-01T00:00:00', '2026-02-30T00:00:00Z',
+      '2026-12-01T24:00:00Z', '2026-12-01 00:00:00Z', '2026-12-01T00:00:00+25:00', '2026-12-01T00:00:00.1234Z'];
+
+    it.each(BAD_INSTANTS)('answers 400 problem+json for from=%s and for to=%s', async (instant) => {
+      for (const name of ['from', 'to']) {
+        const res = await get(history(`?${name}=${encodeURIComponent(instant)}`));
+        expect([name, res.status]).toEqual([name, 400]);
+        expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+      }
+    });
+
+    it('reads an explicit offset and fractional seconds as the right instant', async () => {
+      const from = encodeURIComponent('2026-12-01T01:00:00+01:00'); // = T0 exactly, inclusive
+      expect(hoursOf(await allPages(history(`?from=${from}&limit=50`)))).toEqual([0, 1, 2, 3, 4, 5, 6]);
+      const to = encodeURIComponent('2026-12-01T02:59:59.999Z'); // keeps 02:00, drops 03:00
+      expect(hoursOf(await allPages(history(`?to=${to}&limit=50`)))).toEqual([0, 1, 2]);
+    });
+
+    it('reads a page with one index range scan (IXSCAN, no SORT), not the whole history of the token', async () => {
+      const connection = app.get<Connection>(getConnectionToken());
+      const url = `${TOKENS_URL}/${tokenWithManySnapshots.mint}/history`;
+      const first = await get(`${url}?limit=5`);
+      const cursor = (first.body as PageBody).nextCursor!;
+      // what the repository really sends to MongoDB: captured from the driver call, then explained
+      const finds: Array<{ filter: object; options: object }> = [];
+      connection.base.set('debug', (collection: string, method: string, ...args: unknown[]) => {
+        if (collection === Snapshots.collection.name && method === 'find') {
+          finds.push({ filter: args[0] as object, options: args[1] ?? {} });
+        }
+      });
+      let second;
+      try {
+        second = await get(`${url}?limit=5&cursor=${cursor}`);
+      } finally {
+        connection.base.set('debug', false);
+      }
+      expect((second.body as PageBody).items).toHaveLength(5);
+      expect(finds).toHaveLength(1);
+      const explained = await connection.db!.collection(Snapshots.collection.name)
+        .find(finds[0]!.filter, finds[0]!.options).explain('executionStats') as {
+          queryPlanner: { winningPlan: object };
+          executionStats: { totalKeysExamined: number; totalDocsExamined: number };
+        };
+      const plan: string = JSON.stringify(explained.queryPlanner.winningPlan);
+      expect(plan).toContain('"stage":"IXSCAN"');
+      expect(plan).not.toContain('"stage":"SORT"');
+      // limit 5 + 1 for the next-page probe: a few keys, not the 300 of the token
+      expect(explained.executionStats.totalKeysExamined).toBeLessThanOrEqual(10);
+      expect(explained.executionStats.totalDocsExamined).toBeLessThanOrEqual(10);
     });
 
     it('answers 404 for an unknown mint and 400 for an invalid one', async () => {

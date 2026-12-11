@@ -1,7 +1,8 @@
 // Transport contract of /api/memecoin/tokens (query and path parameters).
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsISO8601, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsIsoDateTime } from '../../../common/validators/is-iso-date-time.validator';
 import { IsSolanaAddress } from '../../../common/validators/is-solana-address.validator';
 import { TOKEN_STATUSES, type TokenStatus } from '../../../interfaces/memecoin.types';
 
@@ -35,13 +36,13 @@ export class ListTokensQueryDto extends PageQueryDto {
 }
 
 export class HistoryQueryDto extends PageQueryDto {
-  @ApiPropertyOptional({ format: 'date-time', description: 'Only the snapshots captured at or after this instant (ISO 8601)' })
+  @ApiPropertyOptional({ format: 'date-time', description: 'Only the snapshots captured at or after this instant (YYYY-MM-DDTHH:mm:ss[.sss] then Z or ±hh:mm)' })
   @IsOptional()
-  @IsISO8601({ strict: true })
+  @IsIsoDateTime()
   from?: string;
 
-  @ApiPropertyOptional({ format: 'date-time', description: 'Only the snapshots captured at or before this instant (ISO 8601)' })
+  @ApiPropertyOptional({ format: 'date-time', description: 'Only the snapshots captured at or before this instant (YYYY-MM-DDTHH:mm:ss[.sss] then Z or ±hh:mm)' })
   @IsOptional()
-  @IsISO8601({ strict: true })
+  @IsIsoDateTime()
   to?: string;
 }

@@ -1,6 +1,6 @@
 // All persistence of tokens and their curve snapshots. Read-only: the Rust worker is the only writer.
 // Every list is keyset-paginated (no offset) on a total order: (createdAt, _id) descending for tokens,
-// (capturedAt, _id) ascending for snapshots. `take` is the page size + 1 (see splitPage).
+// capturedAt ascending for snapshots (unique per token). `take` is the page size + 1 (see splitPage).
 // The models are typed with the plain records they return (`lean()`): the entity classes extend Document<any>,
 // whose `_id: any` makes every filter on it untypable.
 import { Injectable } from '@nestjs/common';
@@ -37,17 +37,19 @@ export class TokensRepository {
     return this.snapshotModel.findOne({ token }).sort({ capturedAt: -1 }).lean<ISnapshotRecord>().exec();
   }
 
+  /**
+   * Sorted and paged on `capturedAt` alone: it is unique per token (unique index { token, capturedAt }), so it is a total
+   * order and the filter + sort are one index range scan, no in-memory sort. `after.id` is not needed here.
+   */
   async history(token: Types.ObjectId, range: ITimeRange, after: ICursor | undefined, take: number): Promise<ISnapshotRecord[]> {
+    const capturedAt: { $gte?: Date; $lte?: Date; $gt?: Date } = {};
+    if (range.from !== undefined) capturedAt.$gte = range.from;
+    if (range.to !== undefined) capturedAt.$lte = range.to;
+    if (after !== undefined) capturedAt.$gt = after.at;
     const filter: QueryFilter<ISnapshotRecord> = { token };
-    const bounds: { $gte?: Date; $lte?: Date } = {};
-    if (range.from !== undefined) bounds.$gte = range.from;
-    if (range.to !== undefined) bounds.$lte = range.to;
-    if (range.from !== undefined || range.to !== undefined) {
-      filter.capturedAt = bounds;
+    if (Object.keys(capturedAt).length > 0) {
+      filter.capturedAt = capturedAt;
     }
-    if (after !== undefined) {
-      filter.$and = [{ $or: [{ capturedAt: { $gt: after.at } }, { capturedAt: after.at, _id: { $gt: after.id } }] }];
-    }
-    return this.snapshotModel.find(filter).sort({ capturedAt: 1, _id: 1 }).limit(take).lean<ISnapshotRecord[]>().exec();
+    return this.snapshotModel.find(filter).sort({ capturedAt: 1 }).limit(take).lean<ISnapshotRecord[]>().exec();
   }
 }

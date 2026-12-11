@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { parseIsoDateTime } from '../../../common/validators/is-iso-date-time.validator';
 import type { HistoryQueryDto, ListTokensQueryDto } from '../dto/tokens.dto';
 import type { SnapshotPageDto, TokenDetailDto, TokenPageDto } from '../dto/tokens-response.dto';
 import type { ICursor, ISnapshotRecord, ITimeRange, ITokenRecord } from '../interfaces/token-records.interface';
@@ -47,10 +48,19 @@ export class TokensService {
 
 function toRange(query: HistoryQueryDto): ITimeRange {
   const range: ITimeRange = {};
-  if (query.from !== undefined) range.from = new Date(query.from);
-  if (query.to !== undefined) range.to = new Date(query.to);
+  if (query.from !== undefined) range.from = toInstant('from', query.from);
+  if (query.to !== undefined) range.to = toInstant('to', query.to);
   if (range.from && range.to && range.from > range.to) {
     throw new BadRequestException('from must not be after to');
   }
   return range;
+}
+
+/** The DTO already refused anything but the accepted form; this keeps an Invalid Date from ever reaching Mongo (CastError → 500). */
+function toInstant(name: string, value: string): Date {
+  const instant: Date | undefined = parseIsoDateTime(value);
+  if (instant === undefined) {
+    throw new BadRequestException(`${name} must be a valid date-time`);
+  }
+  return instant;
 }
