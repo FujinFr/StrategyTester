@@ -61,9 +61,9 @@ pub enum Reason {
     },
     /// The curve already graduated: out of the bonding-curve scope. → `Rejected`
     CurveComplete,
-    /// The simulated buy is refused by the curve (too little left to sell, or too small).
+    /// The simulated buy asks for more tokens than the curve still holds (nearly sold out).
     /// → `Rejected`
-    BuyNotPossible { error: CoreError },
+    BuyNotPossible,
     /// The value passes but lies within the safety margin of its limit. → `Watched`
     NearThreshold {
         criterion: Criterion,
@@ -95,7 +95,7 @@ impl Reason {
             Reason::BelowMinimum { .. }
             | Reason::AboveMaximum { .. }
             | Reason::CurveComplete
-            | Reason::BuyNotPossible { .. } => Status::Rejected,
+            | Reason::BuyNotPossible => Status::Rejected,
             Reason::Missing { .. }
             | Reason::Stale { .. }
             | Reason::ObservedInTheFuture { .. }

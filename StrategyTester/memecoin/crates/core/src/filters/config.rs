@@ -141,6 +141,15 @@ impl FilterConfig {
                 return Err(invalid(field, "must be greater than zero"));
             }
         }
+        // The slippage is measured fees included and the curve never sells below the spot price,
+        // so it can never be under the fee rate: a lower limit would reject every single token.
+        let fee_floor_bps = self.fees.protocol() + self.fees.creator();
+        if self.max_slippage_bps <= fee_floor_bps {
+            return Err(invalid(
+                "max_slippage_bps",
+                "not above the fees (protocol + creator): every buy would be rejected",
+            ));
+        }
         // The probe must be priceable on a fresh curve: too small (fees eat it) or too large
         // (more than the curve sells) would make every token fail for a config reason.
         if CurveState::INITIAL

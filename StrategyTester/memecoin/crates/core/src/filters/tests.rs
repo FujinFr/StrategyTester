@@ -32,8 +32,7 @@ fn measured<T>(value: T, secs_ago: u64) -> Option<Measured<T>> {
 fn curve_with(sol: u64) -> CurveState {
     let state = CurveState::INITIAL;
     let fees = FeeBps::new(100, 50).unwrap();
-    let quote = state.buy_quote(sol, fees).unwrap();
-    state.after_buy(&quote).unwrap()
+    state.buy(sol, fees).unwrap().1
 }
 
 /// Spec fixture "healthy token": clears every threshold with room to spare.
@@ -100,6 +99,29 @@ fn incoherent_thresholds_are_refused() {
             "max_creator_sold_bps",
             FilterConfig {
                 max_creator_sold_bps: 20_000,
+                ..cfg()
+            },
+        ),
+        (
+            "max_early_buy_share_bps",
+            FilterConfig {
+                max_early_buy_share_bps: 10_001,
+                ..cfg()
+            },
+        ),
+        // slippage is measured fees included: a limit at or under the 150 bps fee floor
+        // would reject every token
+        (
+            "max_slippage_bps",
+            FilterConfig {
+                max_slippage_bps: 150,
+                ..cfg()
+            },
+        ),
+        (
+            "max_slippage_bps",
+            FilterConfig {
+                max_slippage_bps: 0,
                 ..cfg()
             },
         ),
@@ -433,6 +455,7 @@ fn a_curve_that_cannot_sell_the_probe_is_rejected() {
     // Nearly sold out: fewer tokens left than a 0.5 SOL buy would deliver.
     let almost_done = CurveState {
         real_token_reserves: 1_000,
+        virtual_sol_reserves: 110 * LAMPORTS_PER_SOL,
         real_sol_reserves: 80 * LAMPORTS_PER_SOL,
         ..CurveState::INITIAL
     };
@@ -442,9 +465,7 @@ fn a_curve_that_cannot_sell_the_probe_is_rejected() {
     };
     let r = report(&obs);
     assert_eq!(r.status, Status::Rejected);
-    assert!(r.reasons.contains(&Reason::BuyNotPossible {
-        error: crate::CoreError::ExceedsRealReserves
-    }));
+    assert!(r.reasons.contains(&Reason::BuyNotPossible));
 }
 
 #[test]
@@ -466,9 +487,9 @@ fn an_unreadable_curve_is_quarantined() {
 
 #[test]
 fn slippage_counts_the_fees() {
-    // On the healthy curve, 0.5 SOL costs well under 5 %; with absurd fees it goes over.
+    // On the healthy curve, 0.5 SOL costs well under 5 %; with 4.9 % of fees it goes over.
     let config = FilterConfig {
-        fees: FeeBps::new(5_000, 4_000).unwrap(),
+        fees: FeeBps::new(450, 40).unwrap(),
         ..cfg()
     };
     let r = evaluate(&healthy(), &checked(config), NOW);
@@ -518,8 +539,8 @@ fn arb_curve() -> impl Strategy<Value = CurveState> {
 fn curve_or_initial(sol: u64) -> CurveState {
     let fees = FeeBps::new(100, 50).unwrap();
     CurveState::INITIAL
-        .buy_quote(sol, fees)
-        .and_then(|quote| CurveState::INITIAL.after_buy(&quote))
+        .buy(sol, fees)
+        .map(|(_, next)| next)
         .unwrap_or(CurveState::INITIAL)
 }
 

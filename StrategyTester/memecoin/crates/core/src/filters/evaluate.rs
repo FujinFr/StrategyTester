@@ -33,6 +33,10 @@ const CHECKS: &[Check] = &[
 ///   This is the prudent reading: a token that barely passes is observed longer before any
 ///   paper trade.
 ///
+/// **Clock contract**: `now` must be read *after* the last measurement it is compared with. A
+/// measurement dated even one second after `now` is `ObservedInTheFuture` (→ `Quarantine`): the
+/// caller takes `now` once per evaluation, never once per batch before the measurements.
+///
 /// The config is a [`ValidConfig`]: it already passed [`FilterConfig::validate`], so a filter
 /// cannot be silently meaningless here.
 pub fn evaluate(obs: &TokenObservation, cfg: &ValidConfig, now: u64) -> FilterReport {
@@ -118,7 +122,7 @@ fn check_curve(obs: &TokenObservation, cfg: &FilterConfig, now: u64) -> Vec<Reas
             margin,
         )),
         // Almost sold out: the simulated buy is impossible → eliminatory.
-        Err(error) => reasons.push(Reason::BuyNotPossible { error }),
+        Err(_) => reasons.push(Reason::BuyNotPossible),
     }
     reasons
 }

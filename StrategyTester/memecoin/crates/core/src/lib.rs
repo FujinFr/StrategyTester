@@ -7,4 +7,7 @@ pub mod filters;
 
 pub use curve::{BuyQuote, CurveState, FeeBps, SellQuote};
 pub use error::{CoreError, Result};
-pub use filters::{FilterConfig, FilterReport, Reason, Status, TokenObservation, evaluate};
+pub use filters::{
+    Authorities, Bps, ConfigError, Criterion, FilterConfig, FilterReport, Measured, Reason, Status,
+    TokenObservation, ValidConfig, evaluate,
+};

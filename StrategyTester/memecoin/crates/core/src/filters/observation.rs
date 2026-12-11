@@ -14,7 +14,7 @@ use crate::curve::CurveState;
 pub type Bps = u32;
 
 /// 100 % in basis points: the largest value a share can take.
-pub(super) const FULL_BPS: Bps = 10_000;
+pub(super) const FULL_BPS: Bps = crate::curve::FULL_BPS as Bps;
 
 /// A value together with the instant (Unix seconds) it was observed.
 ///
