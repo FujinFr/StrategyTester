@@ -1,4 +1,4 @@
-// Pure helpers for the throttlers declared in AppModule.
+// Pure helpers for the throttlers built by config/throttler.config.ts.
 import type { ExecutionContext } from '@nestjs/common';
 import { HEAVY_ROUTE_KEY } from '../interfaces/throttle.constants';
 

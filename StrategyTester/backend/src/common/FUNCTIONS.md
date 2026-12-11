@@ -18,6 +18,7 @@
 ## utils/throttle.utils.ts
 - `isNotHeavyRoute(context)` — skipIf of the heavy throttler: true unless @HeavyRoute() is on the handler or class ✅
 - `heavyBudgetKey(context, tracker, name)` — one heavy budget per client shared by all heavy routes ✅
+  - both are wired by `throttlerOptions` → config/throttler.config.ts
 
 ## validators/is-greater-than.validator.ts
 - `IsGreaterThan(other)` — class-validator property decorator: value > sibling property `other` (endTime > beginTime) ✅

@@ -1,2 +1,2 @@
-/** Injection token of the validated env (see app.module.ts). */
+/** Injection token of the validated env (provided by config.module.ts). */
 export const ENV = Symbol('ENV');

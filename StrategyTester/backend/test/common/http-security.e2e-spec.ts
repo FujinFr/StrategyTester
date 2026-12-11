@@ -4,6 +4,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
+import { ENV } from '../../src/config/config.constants';
 import { configureApp } from '../../src/app.setup';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
 import { StrategyParseService } from '../../src/strategy/services/strategy-parse.service';
@@ -19,7 +20,7 @@ const candles = Array.from({ length: 100 }, (_, k) => {
 describe('HTTP security', () => {
   let app: INestApplication;
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(env)] })
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(ENV).useValue(env)
       .overrideProvider(MarketDataRepository).useValue({ findCandles: async () => candles })
       .overrideProvider(StrategyParseService).useValue({ parse: async () => ({}) })
       .compile();

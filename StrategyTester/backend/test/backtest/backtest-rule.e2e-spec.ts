@@ -6,6 +6,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
+import { ENV } from '../../src/config/config.constants';
 import { MAX_RULE_BYTES } from '../../src/engine/interfaces/engine.interface'; // mirror of the C++ kMaxRuleBytes
 import { configureApp } from '../../src/app.setup';
 import type { ICandle } from '../../src/market-data/interfaces/candle.interface';
@@ -32,7 +33,7 @@ const fixedCandles: ICandle[] = Array.from({ length: 400 }, (_, k) => {
 });
 
 async function createApp(candles?: ICandle[]): Promise<INestApplication> {
-  let builder = Test.createTestingModule({ imports: [AppModule.forRoot(env)] });
+  let builder = Test.createTestingModule({ imports: [AppModule] }).overrideProvider(ENV).useValue(env);
   if (candles) {
     builder = builder.overrideProvider(MarketDataRepository).useValue({ findCandles: async () => candles });
   }
