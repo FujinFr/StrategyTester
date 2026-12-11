@@ -1,0 +1,60 @@
+//! What the worker measured about one token — the *input* of the filters.
+//!
+//! Every measurement is optional (`None` = "not measured") and carries the instant it was observed,
+//! so the filters can tell "missing" and "too old" apart from "bad". Instants are Unix seconds
+//! (`u64`): the core stays free of any clock or date library, the caller passes `now` explicitly.
+//!
+//! ⚠️ Instants are in **seconds**. A JavaScript `Date.now()` or a Mongo `Date` is in
+//! **milliseconds**: divide by 1 000 at the worker's boundary, never inside the core. A value left
+//! in milliseconds reads as ~1 000× in the future and quarantines every criterion.
+
+use crate::curve::CurveState;
+
+/// A share expressed in basis points (1/10 000): `2 500` = 25 %. Integers only, never `f64`.
+pub type Bps = u32;
+
+/// 100 % in basis points: the largest value a share can take.
+pub(super) const FULL_BPS: Bps = 10_000;
+
+/// A value together with the instant (Unix seconds) it was observed.
+///
+/// `#[derive(Copy)]` on a generic struct only applies when `T: Copy` too: `Measured<u32>` is `Copy`,
+/// `Measured<Vec<u8>>` would not be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Measured<T> {
+    /// The measured value.
+    pub value: T,
+    /// When it was observed, in Unix seconds.
+    pub observed_at: u64,
+}
+
+/// Which authorities of the token are still active (a revoked authority is the normal case).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Authorities {
+    /// The mint authority can still create new tokens.
+    pub mint_active: bool,
+    /// The freeze authority can still freeze holders' accounts.
+    pub freeze_active: bool,
+}
+
+/// Everything the filters look at. `Default` is "nothing measured yet" (every field `None`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TokenObservation {
+    /// Creation instant of the token (Unix seconds). It is a fact that never changes, so it needs
+    /// no observation date: the age is computed from it at evaluation time.
+    pub created_at: Option<u64>,
+    /// State of the bonding curve.
+    pub curve: Option<Measured<CurveState>>,
+    /// Distinct buyers over the last 5 minutes.
+    pub distinct_buyers_5m: Option<Measured<u32>>,
+    /// Share held by the creator and the wallets detected as linked to them.
+    pub creator_share_bps: Option<Measured<Bps>>,
+    /// Share bought in the creation slot and the N following ones (bundles, snipers).
+    pub early_buy_share_bps: Option<Measured<Bps>>,
+    /// Share of the top 10 holders, **excluding** the curve account and documented technical accounts.
+    pub top10_share_bps: Option<Measured<Bps>>,
+    /// Share of the creator's position they have sold so far (cumulative, so several small sales add up).
+    pub creator_sold_bps: Option<Measured<Bps>>,
+    /// Mint / freeze authorities.
+    pub authorities: Option<Measured<Authorities>>,
+}
