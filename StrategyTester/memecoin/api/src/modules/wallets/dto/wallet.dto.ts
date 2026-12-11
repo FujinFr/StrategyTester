@@ -3,7 +3,7 @@ import { IsString } from 'class-validator';
 
 export class WalletDto {
   // TODO validate with isAddress (@solana/addresses)
-  @ApiProperty()
+  @ApiProperty({ description: 'Base58 address of the wallet' })
   @IsString()
   address: string;
 }

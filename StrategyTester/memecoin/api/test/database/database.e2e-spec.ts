@@ -14,17 +14,17 @@ import { createTestApp, type TestApp } from '../utils/test-app';
 const HEALTH_URL = '/api/memecoin/health';
 const U64_MAX = '18446744073709551615';
 
-const newToken = (mint: string) => ({ mint, name: 'Name', symbol: 'SYM', creator: 'Creator1', created_at: new Date() });
+const newToken = (mint: string) => ({ mint, name: 'Name', symbol: 'SYM', creator: 'Creator1', createdAt: new Date() });
 
-function newSnapshot(token: Types.ObjectId, ts: Date, reserve: string = '1') {
+function newSnapshot(token: Types.ObjectId, capturedAt: Date, reserve: string = '1') {
   return {
     token,
-    ts,
-    virtual_sol_reserves: reserve,
-    virtual_token_reserves: reserve,
-    real_sol_reserves: reserve,
-    real_token_reserves: reserve,
-    complete: false,
+    capturedAt,
+    virtualSolReserves: reserve,
+    virtualTokenReserves: reserve,
+    realSolReserves: reserve,
+    realTokenReserves: reserve,
+    isCurveComplete: false,
   };
 }
 
@@ -58,7 +58,7 @@ if (!docker) {
     const tokenIndexes = await Tokens.collection.indexes();
     const snapshotIndexes = await Snapshots.collection.indexes();
     expect(tokenIndexes).toContainEqual(expect.objectContaining({ key: { mint: 1 }, unique: true }));
-    expect(snapshotIndexes).toContainEqual(expect.objectContaining({ key: { token: 1, ts: 1 }, unique: true }));
+    expect(snapshotIndexes).toContainEqual(expect.objectContaining({ key: { token: 1, capturedAt: 1 }, unique: true }));
   });
 
   it('gives a new token an _id and the default status "watched"', async () => {
@@ -75,11 +75,11 @@ if (!docker) {
     await expect(Tokens.create({ ...newToken('MintBadStatus'), status: 'moon' } as never)).rejects.toThrow(/status/);
   });
 
-  it('refuses a second snapshot of the same token at the same ts', async () => {
+  it('refuses a second snapshot of the same token at the same capturedAt', async () => {
     const token = await Tokens.create(newToken('MintSnapshots'));
-    const ts = new Date('2026-12-10T12:00:00Z');
-    await Snapshots.create(newSnapshot(token._id, ts));
-    await expect(Snapshots.create(newSnapshot(token._id, ts))).rejects.toThrow(/E11000/);
+    const capturedAt = new Date('2026-12-10T12:00:00Z');
+    await Snapshots.create(newSnapshot(token._id, capturedAt));
+    await expect(Snapshots.create(newSnapshot(token._id, capturedAt))).rejects.toThrow(/E11000/);
     await Snapshots.create(newSnapshot(token._id, new Date('2026-12-10T12:00:01Z'))); // another instant is fine
     expect(await Snapshots.countDocuments({ token: token._id })).toBe(2);
   });
@@ -88,8 +88,8 @@ if (!docker) {
     const token = await Tokens.create(newToken('MintU64'));
     const created = await Snapshots.create(newSnapshot(token._id, new Date('2026-12-10T13:00:00Z'), U64_MAX));
     const stored = await Snapshots.findById(created._id).lean();
-    expect(stored?.virtual_sol_reserves.toString()).toBe(U64_MAX);
-    expect(stored?.real_token_reserves.toString()).toBe(U64_MAX);
+    expect(stored?.virtualSolReserves.toString()).toBe(U64_MAX);
+    expect(stored?.realTokenReserves.toString()).toBe(U64_MAX);
     // a double could not hold it: this is the value it would have been rounded to
     expect(String(Number(U64_MAX))).not.toBe(U64_MAX);
   });

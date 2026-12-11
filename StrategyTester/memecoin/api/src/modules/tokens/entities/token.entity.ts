@@ -1,31 +1,25 @@
-// One document per Pump.fun token ever seen. `_id` is the ObjectId Mongoose gives every document:
-// other collections reference a token through it, never through the mint.
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document } from 'mongoose';
 import { TOKEN_STATUSES, type TokenStatus } from '../../../interfaces/memecoin.types';
 
 @Schema()
 export class Token extends Document<any> {
-  // base58 address of the mint: the business key. Unique, but not the _id, so the address
-  // format can change without touching every reference.
-  @Prop({ type: String, required: true, unique: true })
+  @Prop({ type: String, required: true, unique: true, description: 'Base58 address of the token mint (business key)' })
   mint: string;
 
-  @Prop({ type: String, required: true })
+  @Prop({ type: String, required: true, description: 'Display name of the token' })
   name: string;
 
-  @Prop({ type: String, required: true })
+  @Prop({ type: String, required: true, description: 'Ticker symbol of the token' })
   symbol: string;
 
-  // base58 address of the creator wallet
-  @Prop({ type: String, required: true })
+  @Prop({ type: String, required: true, description: 'Base58 address of the wallet that created the token' })
   creator: string;
 
-  @Prop({ type: Date, required: true })
-  created_at: Date;
+  @Prop({ type: Date, required: true, description: 'Instant the token was created on-chain' })
+  createdAt: Date;
 
-  // mirror of the Rust enum: change both together (TOKEN_STATUSES in interfaces/memecoin.types.ts)
-  @Prop({ type: String, enum: TOKEN_STATUSES, default: 'watched', required: true })
+  @Prop({ type: String, enum: TOKEN_STATUSES, default: 'watched', required: true, description: 'Where the token stands in the analysis pipeline' })
   status: TokenStatus;
 }
 

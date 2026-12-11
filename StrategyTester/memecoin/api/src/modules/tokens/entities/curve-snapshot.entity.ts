@@ -1,43 +1,31 @@
-// Bonding-curve state of a token at one instant (time series). A plain collection and not a Mongo
-// time-series collection: those do not accept a unique index, and one snapshot per token and
-// instant must be guaranteed.
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 import { Token } from './token.entity';
 
-// Reserves are on-chain u64 amounts (20 digits at most). Decimal128 holds 34 significant digits,
-// so every u64 is exact, where a double (53 bits) would round: never a float for an amount.
-// The curve maths run on u128 products in Rust and are never stored.
-const reserve = { type: MongooseSchema.Types.Decimal128, required: true } as const;
-
 @Schema()
 export class CurveSnapshot extends Document<any> {
-  // _id of the token. Deleting a token does NOT cascade here (Mongo has no foreign keys):
-  // whoever deletes tokens deletes their snapshots too.
-  @Prop({ type: MongooseSchema.Types.ObjectId, ref: Token.name, required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: Token.name, required: true, description: '_id of the token this snapshot belongs to' })
   token: Types.ObjectId;
 
-  @Prop({ type: Date, required: true })
-  ts: Date;
+  @Prop({ type: Date, required: true, description: 'Instant the bonding-curve state was read' })
+  capturedAt: Date;
 
-  @Prop(reserve)
-  virtual_sol_reserves: Types.Decimal128;
+  @Prop({ type: MongooseSchema.Types.Decimal128, required: true, description: 'Virtual SOL reserves of the curve, in lamports (on-chain u64, exact)' })
+  virtualSolReserves: Types.Decimal128;
 
-  @Prop(reserve)
-  virtual_token_reserves: Types.Decimal128;
+  @Prop({ type: MongooseSchema.Types.Decimal128, required: true, description: 'Virtual token reserves of the curve, in smallest token units (on-chain u64, exact)' })
+  virtualTokenReserves: Types.Decimal128;
 
-  @Prop(reserve)
-  real_sol_reserves: Types.Decimal128;
+  @Prop({ type: MongooseSchema.Types.Decimal128, required: true, description: 'Real SOL reserves held by the curve, in lamports (on-chain u64, exact)' })
+  realSolReserves: Types.Decimal128;
 
-  @Prop(reserve)
-  real_token_reserves: Types.Decimal128;
+  @Prop({ type: MongooseSchema.Types.Decimal128, required: true, description: 'Real token reserves held by the curve, in smallest token units (on-chain u64, exact)' })
+  realTokenReserves: Types.Decimal128;
 
-  // true once the curve is completed (the token has graduated)
-  @Prop({ type: Boolean, required: true })
-  complete: boolean;
+  @Prop({ type: Boolean, required: true, description: 'True once the curve is completed and the token has graduated' })
+  isCurveComplete: boolean;
 }
 
 export const CurveSnapshotSchema = SchemaFactory.createForClass(CurveSnapshot);
 
-// One snapshot per token and instant; also the (token, ts) index every time-series read uses.
-CurveSnapshotSchema.index({ token: 1, ts: 1 }, { unique: true });
+CurveSnapshotSchema.index({ token: 1, capturedAt: 1 }, { unique: true });

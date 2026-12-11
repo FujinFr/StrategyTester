@@ -16,4 +16,4 @@
 - `JobsRepository.enqueueWalletEvent(event)` — idempotent on the tx signature ⬜
 
 ## dto/helius-webhook.dto.ts
-- `HeliusEventDto` (+ `HeliusNativeTransferDto`, `HeliusTokenTransferDto`) — class-validator DTOs of one event; the body is an array of them
+- `HeliusEventDto` (+ `HeliusNativeTransferDto`, `HeliusTokenTransferDto`) — class-validator + Swagger-documented DTOs of one event; the body is an array of them

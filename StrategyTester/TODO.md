@@ -144,6 +144,8 @@ Choix des bibliothèques (30/10/2026) — chercher une lib AVANT d'écrire :
   Mongoose via `@nestjs/mongoose` (les entités `modules/tokens/entities` sont le schéma, index par `syncIndexes` ; le worker
   Rust les reflète en structs serde). MongoDB à la place de Postgres + Kysely + sqlx, et Nest à la place de Fastify
   (décisions du 11/12/2026 : Baptiste connaît Nest et Mongoose).
+  Champs des entités en camelCase (`capturedAt`, `virtualSolReserves`, `isCurveComplete`…) : les structs serde du worker Rust
+  devront porter `#[serde(rename_all = "camelCase")]` (et `_id` reste `_id`).
 - **Front** : TanStack Query / Table **v9**, lightweight-charts, react-hook-form + Zod, Storybook.
 
 Fichiers Rust : **créés au fur et à mesure**, pas de prototypes à l'avance.

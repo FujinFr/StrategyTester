@@ -16,9 +16,9 @@
 ## repositories/tokens.repository.ts (read-only: the Rust worker writes)
 - `TokensRepository.list(status, limit, cursor)` · `findByMint(mint)` · `history(mint)` ⬜
 
-## entities/ (the Mongoose entities ARE the schema: no migration, `syncIndexes` builds the indexes)
-- `token.entity.ts` — `Token extends Document<any>` + `TokenSchema`: `mint` (unique), name, symbol, creator, created_at, `status` (default 'watched') ✅
-- `curve-snapshot.entity.ts` — `CurveSnapshot extends Document<any>` + `CurveSnapshotSchema`: `token` (ref Token `_id`), ts, 4 reserves in Decimal128 (u64 exact), complete; unique index { token: 1, ts: 1 } ✅
+## entities/ (no comment in these files: names + `@Prop({ description })` carry the meaning; the Mongoose entities ARE the schema: no migration, `syncIndexes` builds the indexes)
+- `token.entity.ts` — `Token extends Document<any>` + `TokenSchema`: `mint` (unique), name, symbol, creator, createdAt, `status` (default 'watched') ✅
+- `curve-snapshot.entity.ts` — `CurveSnapshot extends Document<any>` + `CurveSnapshotSchema`: `token` (ref Token `_id`), `capturedAt`, `virtualSolReserves` · `virtualTokenReserves` · `realSolReserves` · `realTokenReserves` in Decimal128 (u64 exact), `isCurveComplete`; unique index { token: 1, capturedAt: 1 } ✅
 
-## dto/tokens.dto.ts
+## dto/tokens.dto.ts (every field has `@ApiProperty({ description })`)
 - `MintParamsDto`, `ListTokensQueryDto` — class-validator DTOs
