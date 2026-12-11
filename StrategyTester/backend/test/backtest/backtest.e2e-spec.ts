@@ -4,6 +4,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
+import { ENV } from '../../src/config/config.constants';
 import { configureApp } from '../../src/app.setup';
 import type { ICandle } from '../../src/market-data/interfaces/candle.interface';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
@@ -22,7 +23,7 @@ const fixedCandles: ICandle[] = Array.from({ length: 400 }, (_, k) => {
 });
 
 async function createApp(candles?: ICandle[]): Promise<INestApplication> {
-  let builder = Test.createTestingModule({ imports: [AppModule.forRoot(env)] });
+  let builder = Test.createTestingModule({ imports: [AppModule] }).overrideProvider(ENV).useValue(env);
   if (candles) {
     builder = builder.overrideProvider(MarketDataRepository).useValue({ findCandles: async () => candles });
   }
@@ -67,7 +68,7 @@ describe('POST /api/backtest', () => {
 
   it('passes the candle interval to the market data (default 1d), refuses an unknown one', async () => {
     const findCandles = jest.fn(async () => fixedCandles);
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(env)] })
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(ENV).useValue(env)
       .overrideProvider(MarketDataRepository).useValue({ findCandles }).compile();
     const spied = moduleRef.createNestApplication({ logger: false });
     configureApp(spied);

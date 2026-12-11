@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
+import { ENV } from '../../src/config/config.constants';
 import { configureApp } from '../../src/app.setup';
 import { MAX_PARSE_ATTEMPTS, MAX_STRATEGY_TEXT_LENGTH } from '../../src/strategy/strategy.constants';
 import { testEnv } from '../utils/test-env';
@@ -17,7 +18,7 @@ const reply = (content: string) => ({
 describe('POST /api/strategy/parse', () => {
   let app: INestApplication;
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(testEnv)] }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(ENV).useValue(testEnv).compile();
     app = moduleRef.createNestApplication({ logger: false });
     configureApp(app);
     await app.init();

@@ -8,13 +8,13 @@
 Parts: `config/` · `common/` · `engine/` · `market-data/` · `integrations/` · `backtest/` · `strategy/` — each has its own FUNCTIONS.md.
 
 ## main.ts
-- `bootstrap()` — validates env, creates the Nest app, CORS, Swagger on /api/docs, listens ✅
-  - `loadEnv()` ✅ → config/env.ts
-  - `AppModule.forRoot(env)` ✅ → app.module.ts
+- `bootstrap()` — creates the Nest app (AppModule), reads the env from it, CORS, Swagger on /api/docs, listens ✅
+  - `app.get(ENV)` — the env validated by ConfigModule's factory (`loadEnv`) ✅ → config/config.module.ts
   - `configureApp(app)` ✅ → app.setup.ts
 
 ## app.module.ts
-- `AppModule.forRoot(env)` — root module: provides ENV globally, ThrottlerModule (default + heavy) + global ThrottlerGuard, imports BacktestModule, StrategyModule ✅
+- `AppModule` — declarative root module (no code): imports ConfigModule, ThrottlerModule.forRootAsync({ inject: [ENV], useFactory: throttlerOptions }), BacktestModule, StrategyModule; provides the global ThrottlerGuard ✅
+- Module rule: a module file only holds its imports and `@Module({ imports, controllers, providers, exports })` on an empty class — no `forRoot`, constructor, lifecycle hook, const or function; factories are named functions imported from their own file.
 
 ## app.setup.ts
 - `configureApp(app)` — helmet headers, /api prefix, ValidationPipe, ApiExceptionFilter (shared with e2e tests) ✅
