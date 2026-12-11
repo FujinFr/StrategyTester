@@ -15,25 +15,25 @@ export abstract class BacktestMarketDto {
   @IsCandleInterval()
   interval: TCandleInterval = DEFAULT_CANDLE_INTERVAL;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Starting capital, in quote currency; positive, at most 1e12' })
   @IsNumber()
   @IsPositive()
   @Max(1e12)
   initialCapital: number;
 
-  @ApiProperty({ description: 'Fees in basis points, applied on entry AND exit' })
+  @ApiProperty({ description: 'Fees in basis points (bps), applied on entry AND exit; in [0, 10000]' })
   @IsNumber()
   @Min(0)
   @Max(10000)
   feeBps: number;
 
-  @ApiProperty({ description: 'Unix seconds, UTC' })
+  @ApiProperty({ description: 'Window start, Unix seconds (UTC)' })
   @IsInt()
   @Min(0)
   @Max(MAX_UNIX_SECONDS)
   beginTime: number;
 
-  @ApiProperty({ description: 'Unix seconds, UTC; strictly after beginTime' })
+  @ApiProperty({ description: 'Window end, Unix seconds (UTC); strictly after beginTime' })
   @IsInt()
   @Min(0)
   @Max(MAX_UNIX_SECONDS)
