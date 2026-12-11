@@ -4,7 +4,8 @@ import { z } from 'zod';
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().default(3001),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
-  DATABASE_URL: z.url(),
+  // not z.url(): a replica-set URI (mongodb://a:27017,b:27017/db) is not a valid WHATWG URL
+  MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\/\S+$/, 'must be a mongodb:// or mongodb+srv:// URI'),
   ADMIN_API_TOKEN: z.string().min(32),
   HELIUS_WEBHOOK_AUTH_SECRET: z.string().min(32),
 });

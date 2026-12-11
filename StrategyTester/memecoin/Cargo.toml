@@ -26,7 +26,9 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "tim
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 futures-util = "0.3"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "chrono"] }
+# Official MongoDB driver; default features = rustls TLS + SRV DNS. The Mongoose models of the API are
+# the schema: the worker mirrors them with serde structs (no migration tool).
+mongodb = "3.11"
 chrono = { version = "0.4", features = ["serde"] }
 anyhow = "1"
 tracing = "0.1"

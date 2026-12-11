@@ -1,6 +1,6 @@
 // Spec §16, module §10: no secret → 401, wrong secret → 401, invalid body → 400,
 // same signature twice → queued once. Build with buildServer() and call app.inject().
-// Postgres: @testcontainers/postgresql (https://node.testcontainers.org/modules/postgresql/).
+// MongoDB: @testcontainers/mongodb (https://node.testcontainers.org/modules/mongodb/).
 import { describe, it } from 'vitest';
 
 describe('POST /webhooks/helius', () => {

@@ -1,9 +1,9 @@
-import type { Database } from '../../db/database.js';
+import type { Connection } from 'mongoose';
 
 export class PaperRepository {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly connection: Connection) {}
 
-  async portfolio(): Promise<unknown> { void this.db; throw new Error('TODO'); }
+  async portfolio(): Promise<unknown> { void this.connection; throw new Error('TODO'); }
   async positions(open: boolean): Promise<unknown[]> { void open; throw new Error('TODO'); }
   /** Strategy vs random baseline, with the "sample too small" flag (spec §12). */
   async performance(): Promise<unknown> { throw new Error('TODO'); }

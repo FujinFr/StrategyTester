@@ -14,7 +14,7 @@
   - `HealthRepository.ping()` ✅
 
 ## health.repository.ts
-- `HealthRepository.ping()` — `select 1` through Kysely, bounded by `PING_TIMEOUT_MS` (2 s) ✅
+- `HealthRepository.ping()` — `connection.db.admin().ping()`, bounded by `PING_TIMEOUT_MS` (2 s); throws at once when the connection has never succeeded (`db` undefined) ✅
   - `withTimeout` → utils/with-timeout.ts
 
 ## health.dto.ts

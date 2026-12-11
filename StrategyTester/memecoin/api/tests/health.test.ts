@@ -1,125 +1,122 @@
-// GET /api/memecoin/health against a real Postgres (testcontainers) with the real migration applied.
+// GET /api/memecoin/health and the Mongoose entities against a real MongoDB (testcontainers).
 // Without Docker the database tests are skipped with an explicit message; the "no database
 // answers" tests need no Docker and always run.
-// Postgres: https://node.testcontainers.org/modules/postgresql/
-import { readFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:net';
-import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+// MongoDB: https://node.testcontainers.org/modules/mongodb/
+import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
+import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
 import type { FastifyInstance } from 'fastify';
-import pg from 'pg';
+import type { Connection, Model, Types } from 'mongoose';
+import { pino } from 'pino';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadEnv } from '../src/config/env.js';
+import { createConnection } from '../src/db/connection.js';
+import type { CurveSnapshot } from '../src/db/entities/curve-snapshot.entity.js';
+import type { Token } from '../src/db/entities/token.entity.js';
 import { buildServer } from '../src/server.js';
 
-const MIGRATION = fileURLToPath(new URL('../../migrations/0001_init.sql', import.meta.url));
 const HEALTH_URL = '/api/memecoin/health';
+const U64_MAX = '18446744073709551615';
 
-function envFor(databaseUrl: string) {
+function envFor(mongodbUri: string) {
   return loadEnv({
-    DATABASE_URL: databaseUrl,
+    MONGODB_URI: mongodbUri,
     LOG_LEVEL: 'error',
     ADMIN_API_TOKEN: 'a'.repeat(32),
     HELIUS_WEBHOOK_AUTH_SECRET: 'b'.repeat(32),
   });
 }
 
-async function applyMigration(connectionUri: string): Promise<void> {
-  const client = new pg.Client({ connectionString: connectionUri });
-  await client.connect();
-  try {
-    await client.query(readFileSync(MIGRATION, 'utf8')); // no parameters: several statements are allowed
-  } finally {
-    await client.end();
-  }
+// directConnection: the container is a one-node replica set that advertises its internal host name
+function uriOf(container: StartedMongoDBContainer): string {
+  return `${container.getConnectionString()}/memecoin?directConnection=true`;
 }
 
-async function tableNames(connectionUri: string): Promise<string[]> {
-  const rows = await query<{ table_name: string }>(
-    connectionUri,
-    "select table_name from information_schema.tables where table_schema = 'public' order by table_name",
-  );
-  return rows.map((row) => row.table_name);
+const newToken = (mint: string) => ({ mint, name: 'Name', symbol: 'SYM', creator: 'Creator1', created_at: new Date() });
+
+function newSnapshot(token: Types.ObjectId, ts: Date, reserve: string = '1') {
+  return {
+    token,
+    ts,
+    virtual_sol_reserves: reserve,
+    virtual_token_reserves: reserve,
+    real_sol_reserves: reserve,
+    real_token_reserves: reserve,
+    complete: false,
+  };
 }
 
-// runs one statement on a fresh connection and returns its rows
-async function query<Row extends pg.QueryResultRow>(connectionUri: string, text: string, values: unknown[] = []): Promise<Row[]> {
-  const client = new pg.Client({ connectionString: connectionUri });
-  await client.connect();
-  try {
-    return (await client.query<Row>(text, values)).rows;
-  } finally {
-    await client.end();
-  }
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-describe('GET /api/memecoin/health with a database', () => {
-  let container: StartedPostgreSqlContainer | undefined;
+describe('GET /api/memecoin/health and the entities, with a database', () => {
+  let container: StartedMongoDBContainer | undefined;
   let app: FastifyInstance | undefined;
+  let connection: Connection | undefined;
+  let Tokens: Model<Token>;
+  let Snapshots: Model<CurveSnapshot>;
 
   beforeAll(async () => {
     try {
-      container = await new PostgreSqlContainer('postgres:17-alpine').start();
+      container = await new MongoDBContainer('mongo:7').start();
     } catch (error) {
       console.warn(`SKIPPED: Docker is not available, the database tests cannot run (${String(error)})`);
       return;
     }
-    await applyMigration(container.getConnectionUri());
-    app = await buildServer(envFor(container.getConnectionUri()));
+    // the app has its own connection; this one lets the tests write and read directly
+    connection = createConnection(uriOf(container), pino({ level: 'silent' }));
+    await connection.asPromise();
+    await connection.syncIndexes();
+    Tokens = connection.model<Token>('Token');
+    Snapshots = connection.model<CurveSnapshot>('CurveSnapshot');
+    app = await buildServer(envFor(uriOf(container)));
   }, 180_000);
 
   afterAll(async () => {
     await app?.close();
+    await connection?.close(true);
     await container?.stop().catch(() => undefined); // already stopped by the last test
   });
 
-  it('creates the two tables of the first migration', async ({ skip }) => {
-    skip(!container, 'Docker is not running');
-    expect(await tableNames(container!.getConnectionUri())).toEqual(['curve_snapshots', 'tokens']);
+  it('builds the unique indexes from the models (syncIndexes)', async ({ skip }) => {
+    skip(!connection, 'Docker is not running');
+    const tokenIndexes = await Tokens.collection.indexes();
+    const snapshotIndexes = await Snapshots.collection.indexes();
+    expect(tokenIndexes).toContainEqual(expect.objectContaining({ key: { mint: 1 }, unique: true }));
+    expect(snapshotIndexes).toContainEqual(expect.objectContaining({ key: { token: 1, ts: 1 }, unique: true }));
   });
 
-  it('gives a row an uuid id by itself, and links a snapshot by token_id', async ({ skip }) => {
-    skip(!container, 'Docker is not running');
-    const uri = container!.getConnectionUri();
-    const [token] = await query<{ id: string; status: string }>(
-      uri,
-      "insert into tokens (mint, name, symbol, creator, created_at) values ('Mint1', 'Name', 'SYM', 'Creator1', now()) returning id, status",
-    );
-    expect(token?.id).toMatch(UUID);
-    expect(token?.status).toBe('watched'); // the column default
-
-    const [snapshot] = await query<{ id: string; token_id: string }>(
-      uri,
-      `insert into curve_snapshots (token_id, ts, virtual_sol_reserves, virtual_token_reserves, real_sol_reserves, real_token_reserves, complete)
-       values ($1, now(), 30000000000, 1073000000000000, 0, 793100000000000, false) returning id, token_id`,
-      [token!.id],
-    );
-    expect(snapshot?.id).toMatch(UUID);
-    expect(snapshot?.token_id).toBe(token!.id);
-
-    const joined = await query<{ mint: string }>(
-      uri,
-      'select t.mint from curve_snapshots s join tokens t on t.id = s.token_id where s.id = $1',
-      [snapshot!.id],
-    );
-    expect(joined).toEqual([{ mint: 'Mint1' }]);
+  it('gives a new token an _id and the default status "watched"', async ({ skip }) => {
+    skip(!connection, 'Docker is not running');
+    const token = await Tokens.create(newToken('MintDefaults'));
+    expect(token._id).toBeDefined();
+    expect(token.status).toBe('watched');
+    const stored = await Tokens.findById(token._id).lean();
+    expect(stored?.status).toBe('watched');
   });
 
-  it('refuses a duplicate mint and a snapshot of an unknown token', async ({ skip }) => {
-    skip(!container, 'Docker is not running');
-    const uri = container!.getConnectionUri();
-    await expect(
-      query(uri, "insert into tokens (mint, name, symbol, creator, created_at) values ('Mint1', 'N', 'S', 'C', now())"),
-    ).rejects.toThrow(/unique/);
-    await expect(
-      query(
-        uri,
-        `insert into curve_snapshots (token_id, ts, virtual_sol_reserves, virtual_token_reserves, real_sol_reserves, real_token_reserves, complete)
-         values (gen_random_uuid(), now(), 1, 1, 1, 1, false)`,
-      ),
-    ).rejects.toThrow(/foreign key/);
+  it('refuses a duplicate mint and an unknown status', async ({ skip }) => {
+    skip(!connection, 'Docker is not running');
+    await Tokens.create(newToken('MintDuplicate'));
+    await expect(Tokens.create(newToken('MintDuplicate'))).rejects.toThrow(/E11000/);
+    await expect(Tokens.create({ ...newToken('MintBadStatus'), status: 'moon' } as never)).rejects.toThrow(/status/);
+  });
+
+  it('refuses a second snapshot of the same token at the same ts', async ({ skip }) => {
+    skip(!connection, 'Docker is not running');
+    const token = await Tokens.create(newToken('MintSnapshots'));
+    const ts = new Date('2026-12-10T12:00:00Z');
+    await Snapshots.create(newSnapshot(token._id, ts));
+    await expect(Snapshots.create(newSnapshot(token._id, ts))).rejects.toThrow(/E11000/);
+    await Snapshots.create(newSnapshot(token._id, new Date('2026-12-10T12:00:01Z'))); // another instant is fine
+    expect(await Snapshots.countDocuments({ token: token._id })).toBe(2);
+  });
+
+  it('reads reserves back exactly, up to u64 max', async ({ skip }) => {
+    skip(!connection, 'Docker is not running');
+    const token = await Tokens.create(newToken('MintU64'));
+    const created = await Snapshots.create(newSnapshot(token._id, new Date('2026-12-10T13:00:00Z'), U64_MAX));
+    const stored = await Snapshots.findById(created._id).lean();
+    expect(stored?.virtual_sol_reserves.toString()).toBe(U64_MAX);
+    expect(stored?.real_token_reserves.toString()).toBe(U64_MAX);
+    // a double could not hold it: this is the value it would have been rounded to
+    expect(String(Number(U64_MAX))).not.toBe(U64_MAX);
   });
 
   it('answers 200 { ok: true, db: "up" } when the database answers', async ({ skip }) => {
@@ -141,7 +138,7 @@ describe('GET /api/memecoin/health with a database', () => {
 
 describe('GET /api/memecoin/health when no database answers (no Docker needed)', () => {
   it('answers 503 on a connection refused', async () => {
-    const app = await buildServer(envFor('postgres://app:app@127.0.0.1:1/memecoin')); // nothing listens on port 1
+    const app = await buildServer(envFor('mongodb://127.0.0.1:1/memecoin')); // nothing listens on port 1
     try {
       const response = await app.inject({ method: 'GET', url: HEALTH_URL });
       expect(response.statusCode).toBe(503);
@@ -149,23 +146,23 @@ describe('GET /api/memecoin/health when no database answers (no Docker needed)',
     } finally {
       await app.close();
     }
-  });
+  }, 15_000);
 
   it('answers 503 within the timeout when the database accepts the connection but never replies', async () => {
-    const sockets = new Set<import('node:net').Socket>();
+    const sockets = new Set<Socket>();
     const silent: Server = createServer((socket) => sockets.add(socket)); // accepts, never answers
     await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
-    const port = (silent.address() as import('node:net').AddressInfo).port;
-    const app = await buildServer(envFor(`postgres://app:app@127.0.0.1:${port}/memecoin`));
+    const port = (silent.address() as AddressInfo).port;
+    const app = await buildServer(envFor(`mongodb://127.0.0.1:${port}/memecoin`));
     try {
       const startedAt = Date.now();
       const response = await app.inject({ method: 'GET', url: HEALTH_URL });
       expect(response.statusCode).toBe(503);
       expect(Date.now() - startedAt).toBeLessThan(5000);
     } finally {
-      // sockets first: pool.end() inside app.close() waits for the pending connection to settle
+      await app.close(); // takes up to the 5 s server selection timeout: the driver is still trying to connect
+      // after the close: the driver may have reopened sockets, and server.close() waits for every one
       sockets.forEach((socket) => socket.destroy());
-      await app.close();
       await new Promise<void>((resolve) => silent.close(() => resolve()));
     }
   }, 15_000);

@@ -1,11 +1,11 @@
-import type { Database } from '../../db/database.js';
+import type { Connection } from 'mongoose';
 import type { TweetVerdict } from '../../interfaces/memecoin.types.js';
 
 export class TweetsRepository {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly connection: Connection) {}
 
   async forMint(mint: string): Promise<Array<{ tweetId: string; verdict: TweetVerdict; reasons: string[] }>> {
-    void [this.db, mint];
+    void [this.connection, mint];
     throw new Error('TODO');
   }
 
