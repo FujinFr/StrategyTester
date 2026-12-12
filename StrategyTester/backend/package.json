@@ -11,7 +11,8 @@
     "docker:run": "docker compose up",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "test": "jest"
+    "test": "jest",
+    "smoke:ollama": "OLLAMA_SMOKE=1 jest --runInBand --testRegex \"test/smoke/.*\\.smoke-spec\\.ts$\""
   },
   "dependencies": {
     "@nestjs/common": "^11.2.8",

@@ -37,3 +37,13 @@ at POST /api/backtest/rule.
 - `errors/strategy.errors.ts` — RuleGenerationError (422), AiUnavailableError (503)
 - `interfaces/strategy.interface.ts` — TRuleValidation, IParsedRule
 - `strategy.constants.ts` — MAX_PARSE_ATTEMPTS, MAX_PARSE_DURATION_MS, MAX_STRATEGY_TEXT_LENGTH, MAX_RULE_ERRORS
+
+## test/smoke/ — opt-in smoke test with a real Ollama (never in `make test-backend` nor the CI)
+Run it with `OLLAMA_MODEL=… make smoke-ollama` (= `npm run smoke:ollama`, `OLLAMA_SMOKE=1`; the `*.smoke-spec.ts` name is outside jest's default testRegex). It measures, it does not gate.
+- `ollama-smoke.smoke-spec.ts` — per sentence: POST /api/strategy/parse (status, attempts, time) → POST /api/backtest/rule on frozen candles (status, numTrades); writes `backend/smoke-reports/ollama-smoke-<date>.md` (git-ignored) and prints the summary ✅
+  - `runSentence(sentence)` — one row of the report ✅
+  - `collectTypes(rule)` — every node type of a rule tree, to tell whether the AI used the indicators the sentence names ✅
+  - `smokeEnv()` — OLLAMA_URL (default http://localhost:11434) and OLLAMA_MODEL (required) over `testEnv` ✅
+- `ollama-smoke.corpus.ts` — `SMOKE_CORPUS`: 13 French sentences (SMA cross → SAR, ULTOSC, MFI, OBV, A/D, ADOSC, TYPPRICE, TRANGE) with the node types each should produce ✅
+- `ollama-smoke.candles.ts` — `smokeCandles()`: 600 seeded daily OHLCV bars, same on every run ✅
+- `ollama-smoke.report.ts` — `ISmokeRow`, `renderTable(rows)`, `summarize(rows)`, `renderReport(rows, meta)` ✅
