@@ -158,4 +158,33 @@ describe('compileRuleValidator (schema/strategy-rule.schema.json)', () => {
       expect(validate(rule(node))).toEqual({ valid: true });
     });
   });
+
+  // The repair loop validates with ajv only: a minimum the schema lets through but the engine refuses
+  // would show the user a "valid" rule and then a 400 at the backtest. One row per field whose engine minimum
+  // is above 1 and which has its own schema definition (the engine side is the validateTalibPeriod(…, min)
+  // call of each node constructor; keep both in step).
+  describe('period minimums = engine minimums', () => {
+    const wrap = (node: object) => ({ version: 1, long: { type: 'gt', left: node, right: { type: 'const', value: 0 } } });
+    const ENGINE_MIN_PERIODS: Array<[string, (period: number) => object, number]> = [
+      ['mfi.period', (v) => ({ type: 'mfi', period: v }), 2],
+      ['adosc.fast_period', (v) => ({ type: 'adosc', fast_period: v }), 2],
+      ['adosc.slow_period', (v) => ({ type: 'adosc', slow_period: v }), 2],
+      ['bbands.period', (v) => ({ type: 'bbands', period: v, output: 'upper' }), 2],
+      ['macd.fast_period', (v) => ({ type: 'macd', fast_period: v, output: 'macd' }), 2],
+      ['macd.slow_period', (v) => ({ type: 'macd', slow_period: v, output: 'macd' }), 2],
+      ['aroon.period', (v) => ({ type: 'aroon', period: v, output: 'up' }), 2],
+      ['stochrsi.period', (v) => ({ type: 'stochrsi', period: v, output: 'k' }), 2],
+    ];
+
+    it.each(ENGINE_MIN_PERIODS)('%s: refuses one below the engine minimum, accepts the minimum', (_, build, engineMin) => {
+      expect(validate(wrap(build(engineMin - 1))).valid).toBe(false);
+      expect(validate(wrap(build(engineMin)))).toEqual({ valid: true });
+    });
+
+    it('refuses 1 and names the JSON path (mfi)', () => {
+      const res = validate(wrap({ type: 'mfi', period: 1 }));
+      expect(res.valid).toBe(false);
+      expect(!res.valid && res.errors).toMatch(/\/long\/left\/period/);
+    });
+  });
 });

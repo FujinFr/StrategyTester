@@ -155,7 +155,8 @@ Ces règles ne sont pas exprimables en JSON Schema — elles doivent être tenue
    - **ADOSC** : `fast_period >= slow_period` est refusé ; TA-Lib calculerait tel quel avec les rôles inversés, donc un signe opposé.
 
    Les bornes de SAR (`acceleration > 0`, `maximum > 0`, tous deux `≤ 1`) sont un choix du schéma : TA-Lib accepte 0 et 1.5. Le C++ fait autorité et applique les mêmes bornes.
-8. **Anti-look-ahead.** Chaque nœud n'évalue qu'à partir des bougies jusqu'à `i`. C'est le contrat unique `eval(candles, i)` du `CLAUDE.md` — et `test_asserts.cpp` sait déjà le vérifier (test 3).
+8. **Minimum des périodes.** Le schéma applique le minimum du moteur là où il dépasse 1 : `mfi.period`, `adosc.fast_period`/`slow_period`, `bbands.period`, `macd.fast_period`/`slow_period`, `aroon.period` et `stochrsi.period` valent au moins 2. Sinon l'IA produirait une règle « valide » que le moteur refuserait au backtest. Un test Jest (`rule-validator.spec.ts`) tient la table de ces minimums.
+9. **Anti-look-ahead.** Chaque nœud n'évalue qu'à partir des bougies jusqu'à `i`. C'est le contrat unique `eval(candles, i)` du `CLAUDE.md` — et `test_asserts.cpp` sait déjà le vérifier (test 3).
 
 ---
 
