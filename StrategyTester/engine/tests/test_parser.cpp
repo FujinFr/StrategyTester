@@ -699,6 +699,12 @@ void testCatalogueWave3() {
     expectError(gtZero(R"({"type":"avgprice","period":3})"), "long.left.period: unknown key");
     expectError(gtZero(R"({"type":"wclprice","source":{"type":"field","name":"close"}})"), "long.left.source: unknown key");
     expectError(gtZero(R"({"type":"adosc","period":3})"), "long.left.period: unknown key");
+
+    // every leaf type refuses a key it does not define, whatever its parameters (the check runs before the builder)
+    for (const char *leaf : {"atr", "natr", "adx", "adxr", "cci", "willr", "dx", "mfi", "ultosc", "adosc", "sar", "trange",
+                             "obv", "ad", "avgprice", "medprice", "typprice", "wclprice"}) {
+        expectError(gtZero(std::string(R"({"type":")") + leaf + R"(","zzz":1})"), "long.left.zzz: unknown key");
+    }
     expectError(gtZero(R"({"type":"mfi","period":14,"source":{"type":"field","name":"close"}})"), "long.left.source: unknown key");
     expectError(gtZero(R"({"type":"sar","period":14})"), "long.left.period: unknown key");
     expectError(gtZero(R"({"type":"ultosc","period":14})"), "long.left.period: unknown key");

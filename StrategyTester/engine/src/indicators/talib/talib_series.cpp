@@ -121,13 +121,18 @@ namespace st {
         }
     }
 
-    void validateTalibWidth(const std::string &name, double value)
+    void validateTalibPositive(const std::string &name, double value, double upper)
     {
-        if (!std::isfinite(value) || value <= 0.0 || value > kMaxPositiveNumber)
+        if (!std::isfinite(value) || value <= 0.0 || value > upper)
         {
             std::ostringstream message;
-            message << name << ": must be in ]0, " << kMaxPositiveNumber << "], got " << value;
+            message << name << ": must be in ]0, " << upper << "], got " << value;
             throw std::invalid_argument(message.str());
         }
+    }
+
+    void validateTalibWidth(const std::string &name, double value)
+    {
+        validateTalibPositive(name, value, kMaxPositiveNumber);
     }
 }
