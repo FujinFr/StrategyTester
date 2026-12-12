@@ -1,5 +1,5 @@
 {
-  "description": "SINGLE SOURCE of the minimum of every period field of the value nodes (engine = TA-Lib; measured with TA-Lib 0.7.1 by calling each TA_xxx with period 0..4). Read by backend/test/strategy/rule-validator.spec.ts (the schema refuses min-1 and accepts min) and by engine/tests/test_parser.cpp (the engine refuses min-1 with a message naming the minimum, and with code 5 through run_backtest_rule). `node` = the node without the field; `source` = where the engine fixes the minimum (file:line); `acceptsAtMin:false` = the engine cannot accept that value alone because an ordering rule links it to a sibling field (see `why`): the schema still accepts it, the engine test then only checks the refusal of min-1. When a minimum changes: edit the engine, this file and schema/strategy-rule.schema.json together; both tests fail if they disagree.",
+  "description": "SINGLE SOURCE of the bounds [min, max] of every integer period field of the value nodes and of the trend conditions (engine = TA-Lib; minimums measured with TA-Lib 0.7.1 by calling each TA_xxx with period 0..4). Read by backend/test/strategy/rule-validator.spec.ts (the schema refuses min-1 and max+1, accepts min and max) and by engine/tests/test_parser.cpp (the engine refuses min-1 and max+1 with code 5, accepts min and max). `min`/`max` are the REAL bounds: the smallest and largest value some valid rule accepts. For a field tied to a sibling by an ordering rule (macd/adosc fast < slow, ultosc period1 < period2 < period3) they are tighter than the generic 1..5000: macd.slow_period starts at 3 (fast_period >= 2), macd.fast_period stops at 4999 (slow_period <= 5000). `node` = the node without the field (`context`: `value` (default) = a value node wrapped in a `gt`; `condition` = the node is itself the long rule); `neighbour` = sibling fields that make min AND max reachable (e.g. slow_period at its minimum needs fast_period 2), merged into `node` by both tests; `source` = where the engine fixes the bound (file:line). When a bound changes: edit the engine, this file and schema/strategy-rule.schema.json together; both tests fail if they disagree.",
   "minimums": [
     {
       "id": "sma.period",
@@ -8,6 +8,7 @@
       },
       "field": "period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/sma/sma_node.hpp:16",
       "taLib": "TA_SMA"
     },
@@ -18,6 +19,7 @@
       },
       "field": "period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/ema/ema_node.hpp:16",
       "taLib": "TA_EMA"
     },
@@ -28,6 +30,7 @@
       },
       "field": "period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/wma/wma_node.hpp:16",
       "taLib": "TA_WMA"
     },
@@ -38,6 +41,7 @@
       },
       "field": "period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/dema/dema_node.hpp:16",
       "taLib": "TA_DEMA"
     },
@@ -48,6 +52,7 @@
       },
       "field": "period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/tema/tema_node.hpp:16",
       "taLib": "TA_TEMA"
     },
@@ -58,6 +63,7 @@
       },
       "field": "period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/trima/trima_node.hpp:16",
       "taLib": "TA_TRIMA"
     },
@@ -68,6 +74,7 @@
       },
       "field": "period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/kama/kama_node.hpp:16",
       "taLib": "TA_KAMA"
     },
@@ -78,6 +85,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/rsi/rsi_node.hpp:16",
       "taLib": "TA_RSI"
     },
@@ -88,6 +96,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/linearreg/linearreg_node.hpp:16",
       "taLib": "TA_LINEARREG"
     },
@@ -98,6 +107,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/stddev/stddev_node.hpp:32",
       "taLib": "TA_STDDEV"
     },
@@ -108,6 +118,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/max/max_node.hpp:16",
       "taLib": "TA_MAX"
     },
@@ -118,6 +129,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/min/min_node.hpp:16",
       "taLib": "TA_MIN"
     },
@@ -128,6 +140,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/sum/sum_node.hpp:16",
       "taLib": "TA_SUM"
     },
@@ -138,6 +151,7 @@
       },
       "field": "period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/roc/roc_node.hpp:16",
       "taLib": "TA_ROC"
     },
@@ -148,6 +162,7 @@
       },
       "field": "period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/rocp/rocp_node.hpp:16",
       "taLib": "TA_ROCP"
     },
@@ -158,6 +173,7 @@
       },
       "field": "period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/mom/mom_node.hpp:16",
       "taLib": "TA_MOM"
     },
@@ -168,6 +184,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/cmo/cmo_node.hpp:16",
       "taLib": "TA_CMO"
     },
@@ -178,6 +195,7 @@
       },
       "field": "period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/trix/trix_node.hpp:16",
       "taLib": "TA_TRIX"
     },
@@ -188,6 +206,7 @@
       },
       "field": "period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/atr/atr_node.hpp:14",
       "taLib": "TA_ATR"
     },
@@ -198,6 +217,7 @@
       },
       "field": "period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/natr/natr_node.hpp:13",
       "taLib": "TA_NATR"
     },
@@ -208,6 +228,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/adx/adx_node.hpp:13",
       "taLib": "TA_ADX"
     },
@@ -218,6 +239,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/adxr/adxr_node.hpp:13",
       "taLib": "TA_ADXR"
     },
@@ -228,6 +250,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/cci/cci_node.hpp:13",
       "taLib": "TA_CCI"
     },
@@ -238,6 +261,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/willr/willr_node.hpp:13",
       "taLib": "TA_WILLR"
     },
@@ -248,6 +272,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/dx/dx_node.hpp:13",
       "taLib": "TA_DX"
     },
@@ -258,6 +283,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/mfi/mfi_node.cpp:12",
       "taLib": "TA_MFI"
     },
@@ -269,6 +295,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/aroon/aroon_node.cpp:14",
       "taLib": "TA_AROON"
     },
@@ -280,6 +307,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/bbands/bbands_node.cpp:18",
       "taLib": "TA_BBANDS"
     },
@@ -291,6 +319,10 @@
       },
       "field": "fast_period",
       "min": 2,
+      "max": 4999,
+      "neighbour": {
+        "slow_period": 5000
+      },
       "source": "engine/src/indicators/macd/macd_node.cpp:19",
       "taLib": "TA_MACD"
     },
@@ -301,11 +333,13 @@
         "output": "macd"
       },
       "field": "slow_period",
-      "min": 2,
-      "source": "engine/src/indicators/macd/macd_node.cpp:20",
-      "taLib": "TA_MACD",
-      "acceptsAtMin": false,
-      "why": "fast_period (default 12) must stay below slow_period: a slow_period at its minimum is refused by the ordering rule, not by the minimum"
+      "min": 3,
+      "max": 5000,
+      "neighbour": {
+        "fast_period": 2
+      },
+      "source": "engine/src/indicators/macd/macd_node.cpp:21",
+      "taLib": "TA_MACD"
     },
     {
       "id": "macd.signal_period",
@@ -315,7 +349,8 @@
       },
       "field": "signal_period",
       "min": 1,
-      "source": "engine/src/indicators/macd/macd_node.cpp:21",
+      "max": 5000,
+      "source": "engine/src/indicators/macd/macd_node.cpp:22",
       "taLib": "TA_MACD"
     },
     {
@@ -326,6 +361,7 @@
       },
       "field": "period",
       "min": 2,
+      "max": 5000,
       "source": "engine/src/indicators/stochrsi/stochrsi_node.cpp:18",
       "taLib": "TA_STOCHRSI"
     },
@@ -337,6 +373,7 @@
       },
       "field": "fastk_period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/stochrsi/stochrsi_node.cpp:19",
       "taLib": "TA_STOCHRSI"
     },
@@ -348,6 +385,7 @@
       },
       "field": "fastd_period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/stochrsi/stochrsi_node.cpp:20",
       "taLib": "TA_STOCHRSI"
     },
@@ -359,6 +397,7 @@
       },
       "field": "fastk_period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/stoch/stoch_node.cpp:17",
       "taLib": "TA_STOCH"
     },
@@ -370,6 +409,7 @@
       },
       "field": "slowk_period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/stoch/stoch_node.cpp:18",
       "taLib": "TA_STOCH"
     },
@@ -381,6 +421,7 @@
       },
       "field": "slowd_period",
       "min": 1,
+      "max": 5000,
       "source": "engine/src/indicators/stoch/stoch_node.cpp:19",
       "taLib": "TA_STOCH"
     },
@@ -391,6 +432,10 @@
       },
       "field": "fast_period",
       "min": 2,
+      "max": 4999,
+      "neighbour": {
+        "slow_period": 5000
+      },
       "source": "engine/src/indicators/adosc/adosc_node.cpp:14",
       "taLib": "TA_ADOSC"
     },
@@ -400,11 +445,13 @@
         "type": "adosc"
       },
       "field": "slow_period",
-      "min": 2,
-      "source": "engine/src/indicators/adosc/adosc_node.cpp:15",
-      "taLib": "TA_ADOSC",
-      "acceptsAtMin": false,
-      "why": "fast_period (default 3, minimum 2) must stay below slow_period: a slow_period at its minimum is refused by the ordering rule, not by the minimum"
+      "min": 3,
+      "max": 5000,
+      "neighbour": {
+        "fast_period": 2
+      },
+      "source": "engine/src/indicators/adosc/adosc_node.cpp:16",
+      "taLib": "TA_ADOSC"
     },
     {
       "id": "ultosc.period1",
@@ -413,6 +460,11 @@
       },
       "field": "period1",
       "min": 1,
+      "max": 4998,
+      "neighbour": {
+        "period2": 4999,
+        "period3": 5000
+      },
       "source": "engine/src/indicators/ultosc/ultosc_node.cpp:15",
       "taLib": "TA_ULTOSC"
     },
@@ -422,11 +474,14 @@
         "type": "ultosc"
       },
       "field": "period2",
-      "min": 1,
-      "source": "engine/src/indicators/ultosc/ultosc_node.cpp:16",
-      "taLib": "TA_ULTOSC",
-      "acceptsAtMin": false,
-      "why": "period1 < period2 < period3 is required: a period2 at its minimum is refused by the ordering rule, not by the minimum"
+      "min": 2,
+      "max": 4999,
+      "neighbour": {
+        "period1": 1,
+        "period3": 5000
+      },
+      "source": "engine/src/indicators/ultosc/ultosc_node.cpp:17",
+      "taLib": "TA_ULTOSC"
     },
     {
       "id": "ultosc.period3",
@@ -434,11 +489,46 @@
         "type": "ultosc"
       },
       "field": "period3",
+      "min": 3,
+      "max": 5000,
+      "neighbour": {
+        "period1": 1,
+        "period2": 2
+      },
+      "source": "engine/src/indicators/ultosc/ultosc_node.cpp:18",
+      "taLib": "TA_ULTOSC"
+    },
+    {
+      "id": "rising.lookback",
+      "context": "condition",
+      "node": {
+        "type": "rising",
+        "source": {
+          "type": "field",
+          "name": "close"
+        }
+      },
+      "field": "lookback",
       "min": 1,
-      "source": "engine/src/indicators/ultosc/ultosc_node.cpp:17",
-      "taLib": "TA_ULTOSC",
-      "acceptsAtMin": false,
-      "why": "period1 < period2 < period3 is required: a period3 at its minimum is refused by the ordering rule, not by the minimum"
+      "max": 5000,
+      "source": "engine/src/rules/parser/rule_parser.cpp:196 (periodOf; TrendNode takes the lookback as is)",
+      "taLib": "(no TA-Lib: TrendNode compares with the bar i - lookback)"
+    },
+    {
+      "id": "falling.lookback",
+      "context": "condition",
+      "node": {
+        "type": "falling",
+        "source": {
+          "type": "field",
+          "name": "close"
+        }
+      },
+      "field": "lookback",
+      "min": 1,
+      "max": 5000,
+      "source": "engine/src/rules/parser/rule_parser.cpp:196 (periodOf; TrendNode takes the lookback as is)",
+      "taLib": "(no TA-Lib: TrendNode compares with the bar i - lookback)"
     }
   ]
 }

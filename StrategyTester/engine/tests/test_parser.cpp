@@ -769,18 +769,34 @@ void testCatalogueBacktests() {
 
 // ------------------------------------------------------------------
 // [N] schema/period-minimums.json: ONE table, read here (engine side) and by
-// backend/test/strategy/rule-validator.spec.ts (schema side). For every period field:
-//   - min-1 is refused by the parser (invalid_argument, message names the minimum "[min,")
-//   - and by the C ABI: run_backtest_rule returns ST_ERR_INVALID_RULE (5) with a message in out_error
-//   - min is accepted (parser + ABI = ST_OK), unless the row says an ordering rule links it to a sibling field
+// backend/test/strategy/rule-validator.spec.ts (schema side). For every period field, with its `neighbour`
+// siblings merged in (so an ordering rule never hides the bound):
+//   - min-1 and max+1 are refused by the parser (invalid_argument) and by the C ABI (ST_ERR_INVALID_RULE = 5 + message)
+//   - min-1 names the minimum in its message ("[min,")
+//   - min is accepted by the parser and by the C ABI (ST_OK)
+//   - max is accepted by the parser and by the C ABI (a period of 5000 warms up for up to 15 000 bars: TEMA, TRIX)
 // ------------------------------------------------------------------
 
 std::string ruleWithPeriod(const nlohmann::json &row, int value) {
-    nlohmann::json left = row.at("node");
-    left[row.at("field").get<std::string>()] = value;
-    const nlohmann::json rule = {{"version", 1},
-                                 {"long", {{"type", "gt"}, {"left", left}, {"right", {{"type", "const"}, {"value", 0}}}}}};
-    return rule.dump();
+    nlohmann::json node = row.at("node");
+    if (row.contains("neighbour")) {
+        node.update(row.at("neighbour"));
+    }
+    node[row.at("field").get<std::string>()] = value;
+    // `context: condition` = the node is itself the long rule (a trend condition); else a value node inside a `gt`
+    const nlohmann::json longRule = row.value("context", "value") == "condition"
+                                        ? node
+                                        : nlohmann::json{{"type", "gt"}, {"left", node}, {"right", {{"type", "const"}, {"value", 0}}}};
+    return nlohmann::json{{"version", 1}, {"long", longRule}}.dump();
+}
+
+bool parses(const std::string &ruleJson) {
+    try {
+        (void)st::parseRule(ruleJson);
+        return true;
+    } catch (const std::invalid_argument &) {
+        return false;
+    }
 }
 
 std::vector<double> flattenCandles(const std::vector<st::Candle> &candles) {
@@ -803,8 +819,10 @@ int runRuleAbi(const std::vector<double> &flat, int n, const std::string &ruleJs
     return rc;
 }
 
-void testPeriodMinimums(const std::vector<st::Candle> &candles) {
-    std::printf("\n[N] schema/period-minimums.json: the engine refuses min-1 and accepts min\n");
+void testPeriodMinimums() {
+    std::printf("\n[N] schema/period-minimums.json: the engine refuses min-1 / max+1 and accepts min / max\n");
+    // enough bars for the longest warm-up the table can ask for (TEMA / TRIX at period 5000 = 15 000 bars)
+    const std::vector<st::Candle> candles = sineCandles(16000);
     const nlohmann::json table = nlohmann::json::parse(readFile(PERIOD_MINIMUMS_FILE));
     const std::vector<double> flat = flattenCandles(candles);
     const int n = static_cast<int>(candles.size());
@@ -812,17 +830,24 @@ void testPeriodMinimums(const std::vector<st::Candle> &candles) {
     for (const nlohmann::json &row : table.at("minimums")) {
         const std::string id = row.at("id").get<std::string>();
         const int min = row.at("min").get<int>();
+        const int max = row.at("max").get<int>();
 
         expectError(ruleWithPeriod(row, min - 1), "[" + std::to_string(min) + ",");
         std::string error;
-        const int refused = runRuleAbi(flat, n, ruleWithPeriod(row, min - 1), error);
-        ok(refused == ST_ERR_INVALID_RULE && !error.empty(), id + ": min-1 (" + std::to_string(min - 1) + ") -> code 5 + message");
+        const int refusedLow = runRuleAbi(flat, n, ruleWithPeriod(row, min - 1), error);
+        ok(refusedLow == ST_ERR_INVALID_RULE && !error.empty(), id + ": min-1 (" + std::to_string(min - 1) + ") -> code 5 + message");
 
-        if (row.value("acceptsAtMin", true)) {
-            std::string acceptError;
-            const int accepted = runRuleAbi(flat, n, ruleWithPeriod(row, min), acceptError);
-            ok(accepted == ST_OK, id + ": min (" + std::to_string(min) + ") -> ST_OK" + (accepted == ST_OK ? "" : " [" + acceptError + "]"));
-        }
+        std::string acceptError;
+        const int accepted = runRuleAbi(flat, n, ruleWithPeriod(row, min), acceptError);
+        ok(accepted == ST_OK, id + ": min (" + std::to_string(min) + ") -> ST_OK" + (accepted == ST_OK ? "" : " [" + acceptError + "]"));
+
+        ok(!parses(ruleWithPeriod(row, max + 1)), id + ": max+1 (" + std::to_string(max + 1) + ") -> refused by the parser");
+        std::string highError;
+        const int refusedHigh = runRuleAbi(flat, n, ruleWithPeriod(row, max + 1), highError);
+        ok(refusedHigh == ST_ERR_INVALID_RULE && !highError.empty(), id + ": max+1 -> code 5 + message");
+        std::string maxError;
+        const int acceptedMax = runRuleAbi(flat, n, ruleWithPeriod(row, max), maxError);
+        ok(acceptedMax == ST_OK, id + ": max (" + std::to_string(max) + ") -> ST_OK" + (acceptedMax == ST_OK ? "" : " [" + maxError + "]"));
     }
 }
 
@@ -841,7 +866,7 @@ int main() {
     testMultiOutputWave2(candles);
     testCatalogueWave3();
     testCatalogueBacktests();
-    testPeriodMinimums(candles);
+    testPeriodMinimums();
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;

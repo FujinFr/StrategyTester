@@ -159,47 +159,101 @@ describe('compileRuleValidator (schema/strategy-rule.schema.json)', () => {
     });
   });
 
-  // The repair loop only runs ajv: a minimum the schema lets through but the engine refuses would show the user
+  // The repair loop only runs ajv: a bound the schema lets through but the engine refuses would show the user
   // a "valid" rule and then a 400 at the backtest. schema/period-minimums.json is the SINGLE source of the
-  // minimums, shared with engine/tests/test_parser.cpp (which checks the engine side of the same rows).
-  describe('period minimums = engine minimums (schema/period-minimums.json)', () => {
-    interface IMinimumRow {
+  // bounds, shared with engine/tests/test_parser.cpp (which checks the engine side of the same rows). `min` and
+  // `max` are the REAL bounds: for a field tied to a sibling by an ordering rule (macd slow_period, ultosc period2…)
+  // they are tighter than 1..5000, and `neighbour` holds the siblings that make both bounds reachable.
+  describe('period bounds = engine bounds (schema/period-minimums.json)', () => {
+    interface IBoundsRow {
       id: string;
+      context?: 'value' | 'condition';
       node: { type: string } & Record<string, unknown>;
+      neighbour?: Record<string, unknown>;
       field: string;
       min: number;
+      max: number;
     }
-    const table: IMinimumRow[] = JSON.parse(
+    const table: IBoundsRow[] = JSON.parse(
       fs.readFileSync(path.join(path.dirname(RULE_SCHEMA_PATH), 'period-minimums.json'), 'utf8'),
     ).minimums;
     const wrap = (node: object) => ({ version: 1, long: { type: 'gt', left: node, right: { type: 'const', value: 0 } } });
-    const withPeriod = (row: IMinimumRow, value: number) => wrap({ ...row.node, [row.field]: value });
+    const withPeriod = (row: IBoundsRow, value: number) => {
+      const node = { ...row.node, ...row.neighbour, [row.field]: value };
+      return row.context === 'condition' ? { version: 1, long: node } : wrap(node);
+    };
 
-    it.each(table.map((row) => [row.id, row] as const))('%s: refuses one below the minimum, accepts the minimum', (_, row) => {
+    it.each(table.map((row) => [row.id, row] as const))('%s: refuses min-1 and max+1, accepts min and max', (_, row) => {
       expect(validate(withPeriod(row, row.min - 1)).valid).toBe(false);
       expect(validate(withPeriod(row, row.min))).toEqual({ valid: true });
+      expect(validate(withPeriod(row, row.max + 1)).valid).toBe(false);
+      expect(validate(withPeriod(row, row.max))).toEqual({ valid: true });
+    });
+
+    // The four holes found in review (#102): the schema used to accept these although the engine refuses them whatever
+    // the sibling is, because of the ordering rule.
+    it.each<[string, object]>([
+      ['macd slow_period 2', { type: 'macd', slow_period: 2, output: 'macd' }],
+      ['adosc slow_period 2', { type: 'adosc', slow_period: 2 }],
+      ['ultosc period2 1', { type: 'ultosc', period2: 1 }],
+      ['ultosc period3 1', { type: 'ultosc', period3: 1 }],
+      ['ultosc period3 2', { type: 'ultosc', period3: 2 }],
+      ['macd fast_period 5000', { type: 'macd', fast_period: 5000, output: 'macd' }],
+      ['adosc fast_period 5000', { type: 'adosc', fast_period: 5000 }],
+      ['ultosc period1 4999', { type: 'ultosc', period1: 4999 }],
+      ['ultosc period2 5000', { type: 'ultosc', period2: 5000 }],
+    ])('refuses %s (no sibling can make it valid)', (_, node) => {
+      expect(validate(wrap(node)).valid).toBe(false);
     });
 
     it('names the JSON path of the refused period', () => {
-      const row = table.find((r) => r.id === 'mfi.period') as IMinimumRow;
+      const row = table.find((r) => r.id === 'mfi.period') as IBoundsRow;
       const res = validate(withPeriod(row, row.min - 1));
       expect(res.valid).toBe(false);
       expect(!res.valid && res.errors).toMatch(/\/long\/left\/period/);
     });
 
-    // A new period field added to the schema without a row in the table would escape both tests.
-    it('has a row for every period field of every value node of the schema', () => {
-      const defs = (schema as { $defs: Record<string, { properties?: Record<string, unknown> }> }).$defs;
+    // Number fields that are not periods (not in the table): their bounds are checked right here, schema side.
+    const NUMBER_BOUNDS_TESTED_HERE = ['bbands.stddev_up', 'bbands.stddev_down', 'sar.acceleration', 'sar.maximum'];
+    it.each([
+      ['bbands stddev_up', 'stddev_up', 1000, 1000.01, 0],
+      ['bbands stddev_down', 'stddev_down', 1000, 1000.01, 0],
+    ])('%s: accepts its maximum, refuses beyond and zero', (_, field, max, beyond, zero) => {
+      const bbands = (value: number) => wrap({ type: 'bbands', period: 20, output: 'upper', [field]: value });
+      expect(validate(bbands(max))).toEqual({ valid: true });
+      expect(validate(bbands(beyond)).valid).toBe(false);
+      expect(validate(bbands(zero)).valid).toBe(false);
+    });
+    it.each(['acceleration', 'maximum'])('sar %s: accepts 1, refuses 0 and beyond 1', (field) => {
+      const sar = (value: number) => wrap({ type: 'sar', [field]: value });
+      expect(validate(sar(1))).toEqual({ valid: true });
+      expect(validate(sar(0)).valid).toBe(false);
+      expect(validate(sar(1.01)).valid).toBe(false);
+    });
+
+    // A new bounded number added to the schema without a row in the table (or a test above) would escape every check.
+    // Walks the value (v_*) and condition (c_*) blocks, resolves "$ref", keeps every numeric property that has a bound.
+    it('covers every bounded numeric field of every v_* and c_* block', () => {
+      type Def = { type?: string; minimum?: number; maximum?: number; exclusiveMinimum?: number; $ref?: string };
+      const defs = (schema as { $defs: Record<string, { properties?: Record<string, Def> }> }).$defs;
+      const resolve = (prop: Def): Def => {
+        const target = prop.$ref ? ((defs as unknown as Record<string, Def>)[prop.$ref.replace('#/$defs/', '')] ?? {}) : {};
+        return { ...target, ...prop };
+      };
       const fields = new Set<string>();
       for (const [name, def] of Object.entries(defs)) {
-        if (!name.startsWith('v_') || !def.properties) continue;
+        if (!/^[vc]_/.test(name) || !def.properties) continue;
         const typeProp = def.properties.type as { const?: string; enum?: string[] };
         const types = typeProp.enum ?? (typeProp.const ? [typeProp.const] : []);
-        for (const field of Object.keys(def.properties).filter((f) => /period/.test(f))) {
-          types.forEach((type) => fields.add(`${type}.${field}`));
+        for (const [field, prop] of Object.entries(def.properties)) {
+          const p = resolve(prop);
+          const numeric = p.type === 'integer' || p.type === 'number';
+          const bounded = p.minimum !== undefined || p.maximum !== undefined || p.exclusiveMinimum !== undefined;
+          if (numeric && bounded) types.forEach((type) => fields.add(`${type}.${field}`));
         }
       }
-      expect([...fields].sort()).toEqual(table.map((row) => row.id).sort());
+      const covered = [...table.map((row) => row.id), ...NUMBER_BOUNDS_TESTED_HERE];
+      expect([...fields].sort()).toEqual(covered.sort());
     });
   });
 });

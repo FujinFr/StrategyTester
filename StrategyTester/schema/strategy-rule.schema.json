@@ -134,7 +134,7 @@
     },
 
     "v_movingAverage": {
-      "title": "Moyennes mobiles et regressions (TA-Lib, serie unique)",
+      "title": "Moyennes mobiles (TA-Lib, serie unique)",
       "description": "source est un valueNode : SMA(RSI(14), 5) est donc exprimable.",
       "type": "object",
       "additionalProperties": false,
@@ -199,14 +199,15 @@
 
     "v_macd": {
       "title": "MACD (3 sorties)",
+      "description": "fast_period < slow_period, tenu par le moteur (JSON Schema ne compare pas deux champs). Les bornes tiennent compte de cet ordre : fast_period de 2 a 4999, slow_period de 3 a 5000.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "output"],
       "properties": {
         "type": { "const": "macd" },
         "source": { "$ref": "#/$defs/valueNode" },
-        "fast_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "default": 12 },
-        "slow_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "default": 26 },
+        "fast_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "maximum": 4999, "default": 12 },
+        "slow_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 3, "default": 26 },
         "signal_period": { "$ref": "#/$defs/period", "default": 9 },
         "output": {
           "enum": ["macd", "signal", "hist"],
@@ -333,14 +334,14 @@
 
     "v_adosc": {
       "title": "Chaikin A/D Oscillator (lit high/low/close/volume)",
-      "description": "fast_period < slow_period, tenu par le moteur (JSON Schema ne compare pas deux champs).",
+      "description": "fast_period < slow_period, tenu par le moteur (JSON Schema ne compare pas deux champs). Les bornes tiennent compte de cet ordre : fast_period de 2 a 4999, slow_period de 3 a 5000.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type"],
       "properties": {
         "type": { "const": "adosc" },
-        "fast_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "default": 3 },
-        "slow_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "default": 10 }
+        "fast_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "maximum": 4999, "default": 3 },
+        "slow_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 3, "default": 10 }
       },
       "examples": [{ "type": "adosc", "fast_period": 3, "slow_period": 10 }]
     },
@@ -382,15 +383,15 @@
 
     "v_ultosc": {
       "title": "Ultimate Oscillator (3 periodes)",
-      "description": "period1 < period2 < period3, tenu par le moteur (JSON Schema ne compare pas plusieurs champs).",
+      "description": "period1 < period2 < period3, tenu par le moteur (JSON Schema ne compare pas plusieurs champs). Les bornes tiennent compte de cet ordre : period1 de 1 a 4998, period2 de 2 a 4999, period3 de 3 a 5000.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type"],
       "properties": {
         "type": { "const": "ultosc" },
-        "period1": { "$ref": "#/$defs/period", "default": 7 },
-        "period2": { "$ref": "#/$defs/period", "default": 14 },
-        "period3": { "$ref": "#/$defs/period", "default": 28 }
+        "period1": { "$ref": "#/$defs/period", "type": "integer", "maximum": 4998, "default": 7 },
+        "period2": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "maximum": 4999, "default": 14 },
+        "period3": { "$ref": "#/$defs/period", "type": "integer", "minimum": 3, "default": 28 }
       }
     },
 
