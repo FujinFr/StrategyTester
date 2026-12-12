@@ -7,6 +7,8 @@
 // throws invalid_argument naming the JSON path; NaN inside a series → Flat.
 // Build: make test-parser
 
+#include "engine_api.h"
+
 #include "core/backtest.hpp"
 #include "core/common_types/types.hpp"
 #include "rules/parser/rule_parser.hpp"
@@ -29,6 +31,7 @@
 #include <ctime>
 #include <fstream>
 #include <memory>
+#include <nlohmann/json.hpp>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -764,6 +767,65 @@ void testCatalogueBacktests() {
     }
 }
 
+// ------------------------------------------------------------------
+// [N] schema/period-minimums.json: ONE table, read here (engine side) and by
+// backend/test/strategy/rule-validator.spec.ts (schema side). For every period field:
+//   - min-1 is refused by the parser (invalid_argument, message names the minimum "[min,")
+//   - and by the C ABI: run_backtest_rule returns ST_ERR_INVALID_RULE (5) with a message in out_error
+//   - min is accepted (parser + ABI = ST_OK), unless the row says an ordering rule links it to a sibling field
+// ------------------------------------------------------------------
+
+std::string ruleWithPeriod(const nlohmann::json &row, int value) {
+    nlohmann::json left = row.at("node");
+    left[row.at("field").get<std::string>()] = value;
+    const nlohmann::json rule = {{"version", 1},
+                                 {"long", {{"type", "gt"}, {"left", left}, {"right", {{"type", "const"}, {"value", 0}}}}}};
+    return rule.dump();
+}
+
+std::vector<double> flattenCandles(const std::vector<st::Candle> &candles) {
+    std::vector<double> flat;
+    for (const st::Candle &c : candles) {
+        flat.insert(flat.end(), {static_cast<double>(c.time), c.openPrice, c.highest, c.lowest, c.closePrice, c.volume});
+    }
+    return flat;
+}
+
+// the C ABI on `ruleJson`: returns its code, fills `error`
+int runRuleAbi(const std::vector<double> &flat, int n, const std::string &ruleJson, std::string &error) {
+    std::vector<double> equity(static_cast<std::size_t>(n)), trades(6 * 1000);
+    std::vector<char> message(256, 'X');
+    int nTrades = 0;
+    double metrics[8] = {};
+    const int rc = run_backtest_rule(flat.data(), n, ruleJson.c_str(), equity.data(), trades.data(), 1000, &nTrades,
+                                     metrics, 10000.0, 10.0, message.data(), static_cast<int>(message.size()));
+    error = std::string(message.data());
+    return rc;
+}
+
+void testPeriodMinimums(const std::vector<st::Candle> &candles) {
+    std::printf("\n[N] schema/period-minimums.json: the engine refuses min-1 and accepts min\n");
+    const nlohmann::json table = nlohmann::json::parse(readFile(PERIOD_MINIMUMS_FILE));
+    const std::vector<double> flat = flattenCandles(candles);
+    const int n = static_cast<int>(candles.size());
+    ok(table.at("minimums").size() >= 40, "the table lists every period field (>= 40 rows)");
+    for (const nlohmann::json &row : table.at("minimums")) {
+        const std::string id = row.at("id").get<std::string>();
+        const int min = row.at("min").get<int>();
+
+        expectError(ruleWithPeriod(row, min - 1), "[" + std::to_string(min) + ",");
+        std::string error;
+        const int refused = runRuleAbi(flat, n, ruleWithPeriod(row, min - 1), error);
+        ok(refused == ST_ERR_INVALID_RULE && !error.empty(), id + ": min-1 (" + std::to_string(min - 1) + ") -> code 5 + message");
+
+        if (row.value("acceptsAtMin", true)) {
+            std::string acceptError;
+            const int accepted = runRuleAbi(flat, n, ruleWithPeriod(row, min), acceptError);
+            ok(accepted == ST_OK, id + ": min (" + std::to_string(min) + ") -> ST_OK" + (accepted == ST_OK ? "" : " [" + acceptError + "]"));
+        }
+    }
+}
+
 int main() {
     const std::vector<st::Candle> candles = sineCandles(400);
     testOracle(candles);
@@ -779,6 +841,7 @@ int main() {
     testMultiOutputWave2(candles);
     testCatalogueWave3();
     testCatalogueBacktests();
+    testPeriodMinimums(candles);
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;

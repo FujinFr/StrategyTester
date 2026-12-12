@@ -159,32 +159,47 @@ describe('compileRuleValidator (schema/strategy-rule.schema.json)', () => {
     });
   });
 
-  // The repair loop validates with ajv only: a minimum the schema lets through but the engine refuses
-  // would show the user a "valid" rule and then a 400 at the backtest. One row per field whose engine minimum
-  // is above 1 and which has its own schema definition (the engine side is the validateTalibPeriod(…, min)
-  // call of each node constructor; keep both in step).
-  describe('period minimums = engine minimums', () => {
+  // The repair loop only runs ajv: a minimum the schema lets through but the engine refuses would show the user
+  // a "valid" rule and then a 400 at the backtest. schema/period-minimums.json is the SINGLE source of the
+  // minimums, shared with engine/tests/test_parser.cpp (which checks the engine side of the same rows).
+  describe('period minimums = engine minimums (schema/period-minimums.json)', () => {
+    interface IMinimumRow {
+      id: string;
+      node: { type: string } & Record<string, unknown>;
+      field: string;
+      min: number;
+    }
+    const table: IMinimumRow[] = JSON.parse(
+      fs.readFileSync(path.join(path.dirname(RULE_SCHEMA_PATH), 'period-minimums.json'), 'utf8'),
+    ).minimums;
     const wrap = (node: object) => ({ version: 1, long: { type: 'gt', left: node, right: { type: 'const', value: 0 } } });
-    const ENGINE_MIN_PERIODS: Array<[string, (period: number) => object, number]> = [
-      ['mfi.period', (v) => ({ type: 'mfi', period: v }), 2],
-      ['adosc.fast_period', (v) => ({ type: 'adosc', fast_period: v }), 2],
-      ['adosc.slow_period', (v) => ({ type: 'adosc', slow_period: v }), 2],
-      ['bbands.period', (v) => ({ type: 'bbands', period: v, output: 'upper' }), 2],
-      ['macd.fast_period', (v) => ({ type: 'macd', fast_period: v, output: 'macd' }), 2],
-      ['macd.slow_period', (v) => ({ type: 'macd', slow_period: v, output: 'macd' }), 2],
-      ['aroon.period', (v) => ({ type: 'aroon', period: v, output: 'up' }), 2],
-      ['stochrsi.period', (v) => ({ type: 'stochrsi', period: v, output: 'k' }), 2],
-    ];
+    const withPeriod = (row: IMinimumRow, value: number) => wrap({ ...row.node, [row.field]: value });
 
-    it.each(ENGINE_MIN_PERIODS)('%s: refuses one below the engine minimum, accepts the minimum', (_, build, engineMin) => {
-      expect(validate(wrap(build(engineMin - 1))).valid).toBe(false);
-      expect(validate(wrap(build(engineMin)))).toEqual({ valid: true });
+    it.each(table.map((row) => [row.id, row] as const))('%s: refuses one below the minimum, accepts the minimum', (_, row) => {
+      expect(validate(withPeriod(row, row.min - 1)).valid).toBe(false);
+      expect(validate(withPeriod(row, row.min))).toEqual({ valid: true });
     });
 
-    it('refuses 1 and names the JSON path (mfi)', () => {
-      const res = validate(wrap({ type: 'mfi', period: 1 }));
+    it('names the JSON path of the refused period', () => {
+      const row = table.find((r) => r.id === 'mfi.period') as IMinimumRow;
+      const res = validate(withPeriod(row, row.min - 1));
       expect(res.valid).toBe(false);
       expect(!res.valid && res.errors).toMatch(/\/long\/left\/period/);
+    });
+
+    // A new period field added to the schema without a row in the table would escape both tests.
+    it('has a row for every period field of every value node of the schema', () => {
+      const defs = (schema as { $defs: Record<string, { properties?: Record<string, unknown> }> }).$defs;
+      const fields = new Set<string>();
+      for (const [name, def] of Object.entries(defs)) {
+        if (!name.startsWith('v_') || !def.properties) continue;
+        const typeProp = def.properties.type as { const?: string; enum?: string[] };
+        const types = typeProp.enum ?? (typeProp.const ? [typeProp.const] : []);
+        for (const field of Object.keys(def.properties).filter((f) => /period/.test(f))) {
+          types.forEach((type) => fields.add(`${type}.${field}`));
+        }
+      }
+      expect([...fields].sort()).toEqual(table.map((row) => row.id).sort());
     });
   });
 });

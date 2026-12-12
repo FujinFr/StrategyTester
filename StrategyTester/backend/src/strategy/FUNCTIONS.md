@@ -26,7 +26,7 @@ at POST /api/backtest/rule.
 
 ## utils/rule-validator.ts
 - `compileRuleValidator(schema)` — ajv draft 2020-12, compiled once → (rule) => TRuleValidation ✅
-  - `formatErrors(errors)` — deepest paths first, MAX_RULE_ERRORS lines "<pointer> <message>" ✅
+  - `formatErrors(errors)` — deepest paths first, a node's own errors before the "type is not this branch's" ones (`isTypeMismatch`), duplicates dropped, MAX_RULE_ERRORS lines "<pointer> <message>" ✅
 
 ## utils/build-prompt.ts
 - `buildSystemPrompt(schema)` — instructions + schema + one example ✅

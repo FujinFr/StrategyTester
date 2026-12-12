@@ -40,6 +40,12 @@
       "maximum": 5000,
       "description": "Nombre de barres. Borne haute volontaire : une IA locale peut halluciner une periode absurde."
     },
+    "period2": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 5000,
+      "description": "Nombre de barres, au moins 2 (le moteur et TA-Lib refusent 1 pour ces indicateurs). Borne haute volontaire."
+    },
     "positiveNumber": {
       "type": "number",
       "exclusiveMinimum": 0,
@@ -57,13 +63,16 @@
         { "$ref": "#/$defs/v_field" },
         { "$ref": "#/$defs/v_arith" },
         { "$ref": "#/$defs/v_movingAverage" },
+        { "$ref": "#/$defs/v_windowStatistic" },
         { "$ref": "#/$defs/v_oscillator" },
+        { "$ref": "#/$defs/v_boundedOscillator" },
         { "$ref": "#/$defs/v_macd" },
         { "$ref": "#/$defs/v_bbands" },
         { "$ref": "#/$defs/v_stoch" },
         { "$ref": "#/$defs/v_stochrsi" },
         { "$ref": "#/$defs/v_aroon" },
         { "$ref": "#/$defs/v_volatility" },
+        { "$ref": "#/$defs/v_directional" },
         { "$ref": "#/$defs/v_trange" },
         { "$ref": "#/$defs/v_obv" },
         { "$ref": "#/$defs/v_ad" },
@@ -132,7 +141,7 @@
       "required": ["type", "period"],
       "properties": {
         "type": {
-          "enum": ["sma", "ema", "wma", "dema", "tema", "trima", "kama", "linearreg", "stddev", "max", "min", "sum"]
+          "enum": ["sma", "ema", "wma", "dema", "tema", "trima", "kama"]
         },
         "source": {
           "$ref": "#/$defs/valueNode",
@@ -146,15 +155,44 @@
       ]
     },
 
+    "v_windowStatistic": {
+      "title": "Regression et statistiques de fenetre (TA-Lib, serie unique, periode >= 2)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "period"],
+      "properties": {
+        "type": { "enum": ["linearreg", "stddev", "max", "min", "sum"] },
+        "source": {
+          "$ref": "#/$defs/valueNode",
+          "description": "Defaut : {\"type\":\"field\",\"name\":\"close\"} si absent."
+        },
+        "period": { "$ref": "#/$defs/period2" }
+      },
+      "examples": [{ "type": "max", "period": 20, "source": { "type": "field", "name": "high" } }]
+    },
+
     "v_oscillator": {
       "title": "Oscillateurs a serie unique (TA-Lib)",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "period"],
       "properties": {
-        "type": { "enum": ["rsi", "roc", "rocp", "mom", "cmo", "trix"] },
+        "type": { "enum": ["roc", "rocp", "mom", "trix"] },
         "source": { "$ref": "#/$defs/valueNode" },
         "period": { "$ref": "#/$defs/period" }
+      },
+      "examples": [{ "type": "roc", "period": 10 }]
+    },
+
+    "v_boundedOscillator": {
+      "title": "Oscillateurs bornes a serie unique (TA-Lib, periode >= 2)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "period"],
+      "properties": {
+        "type": { "enum": ["rsi", "cmo"] },
+        "source": { "$ref": "#/$defs/valueNode" },
+        "period": { "$ref": "#/$defs/period2" }
       },
       "examples": [{ "type": "rsi", "period": 14 }]
     },
@@ -234,14 +272,27 @@
       }
     },
 
+    "v_directional": {
+      "title": "Directionnel et canal (lisent high/low/close, periode >= 2)",
+      "description": "Pas de champ source : ces indicateurs lisent directement les bougies.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "period"],
+      "properties": {
+        "type": { "enum": ["adx", "adxr", "cci", "willr", "dx"] },
+        "period": { "$ref": "#/$defs/period2" }
+      },
+      "examples": [{ "type": "adx", "period": 14 }]
+    },
+
     "v_volatility": {
-      "title": "Volatilite et directionnel (lisent high/low/close)",
+      "title": "Volatilite (lit high/low/close)",
       "description": "Pas de champ source : ces indicateurs ont besoin de plusieurs series et les lisent directement dans les bougies.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "period"],
       "properties": {
-        "type": { "enum": ["atr", "natr", "adx", "adxr", "cci", "willr", "dx"] },
+        "type": { "enum": ["atr", "natr"] },
         "period": { "$ref": "#/$defs/period" }
       },
       "examples": [{ "type": "atr", "period": 14 }]

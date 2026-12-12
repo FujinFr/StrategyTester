@@ -155,7 +155,7 @@ Ces règles ne sont pas exprimables en JSON Schema — elles doivent être tenue
    - **ADOSC** : `fast_period >= slow_period` est refusé ; TA-Lib calculerait tel quel avec les rôles inversés, donc un signe opposé.
 
    Les bornes de SAR (`acceleration > 0`, `maximum > 0`, tous deux `≤ 1`) sont un choix du schéma : TA-Lib accepte 0 et 1.5. Le C++ fait autorité et applique les mêmes bornes.
-8. **Minimum des périodes.** Le schéma applique le minimum du moteur là où il dépasse 1 : `mfi.period`, `adosc.fast_period`/`slow_period`, `bbands.period`, `macd.fast_period`/`slow_period`, `aroon.period` et `stochrsi.period` valent au moins 2. Sinon l'IA produirait une règle « valide » que le moteur refuserait au backtest. Un test Jest (`rule-validator.spec.ts`) tient la table de ces minimums.
+8. **Minimum des périodes.** Le schéma applique, champ par champ, le minimum du moteur (identique à celui de TA-Lib, mesuré en appelant chaque `TA_xxx` avec une période de 0 à 4). Minimum 2 : `rsi`, `cmo`, `linearreg`, `stddev`, `max`, `min`, `sum`, `adx`, `adxr`, `cci`, `willr`, `dx`, `mfi`, `aroon.period`, `bbands.period`, `stochrsi.period`, `macd.fast_period`/`slow_period`, `adosc.fast_period`/`slow_period` ; minimum 1 pour tout le reste (`sma`, `ema`, `atr`, `roc`, `signal_period`, `ultosc`, `stoch`…). Sinon l'IA produirait une règle « valide » que le moteur refuserait au backtest. Forme retenue : un `$defs/period2` (minimum 2) et les indicateurs de minimum 2 regroupés dans leurs propres blocs (`v_windowStatistic`, `v_boundedOscillator`, `v_directional`) ; ailleurs `"minimum": 2` à côté du `$ref`. **Une seule source de vérité** : `schema/period-minimums.json` (type → champ → minimum → `fichier:ligne` du moteur). Deux tests la lisent : `rule-validator.spec.ts` (le schéma refuse min-1, accepte min, et contient une ligne pour chaque champ `*period*` du schéma) et `engine/tests/test_parser.cpp` (le moteur refuse min-1 avec le code 5, accepte min). Changer un minimum = le moteur, cette table et le schéma ensemble : les deux tests rougissent sinon. Un champ lié à un voisin par un ordre (`adosc.slow_period`, `macd.slow_period`, `ultosc.period2`/`period3`) porte `acceptsAtMin: false` : le moteur ne peut pas l'accepter seul à son minimum.
 9. **Anti-look-ahead.** Chaque nœud n'évalue qu'à partir des bougies jusqu'à `i`. C'est le contrat unique `eval(candles, i)` du `CLAUDE.md` — et `test_asserts.cpp` sait déjà le vérifier (test 3).
 
 ---
@@ -187,7 +187,7 @@ Rappel `CLAUDE.md` : le test porte sur **`i` vs la période**, jamais sur la val
    3. front   →  1 entrée dans le catalogue du constructeur visuel
 ```
 
-Les groupes du schéma (`v_movingAverage`, `v_oscillator`, `v_volatility`…) existent pour que l'ajout d'un indicateur à paramètres identiques soit **un mot dans un `enum`**, pas un nouveau bloc.
+Les groupes du schéma (`v_movingAverage`, `v_oscillator`, `v_volatility`…) existent pour que l'ajout d'un indicateur à paramètres identiques soit **un mot dans un `enum`**, pas un nouveau bloc — à minimum de période identique (règle 8) : un indicateur de minimum 2 va dans `v_windowStatistic`, `v_boundedOscillator` ou `v_directional`.
 
 ---
 
