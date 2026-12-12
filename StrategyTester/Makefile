@@ -34,15 +34,14 @@ test-engine:
 	./$(TESTS_BUILD)/test_run
 	./$(TESTS_BUILD)/test_api
 
-# Cible isolée (EXCLUDE_FROM_ALL côté CMake) : tant que bool_nodes.cpp est vide,
-# l'édition de liens échoue. Volontairement hors de test-engine pour ne pas
-# rendre le CI rouge pendant l'écriture de la Voie B.
+# Cible isolée (EXCLUDE_FROM_ALL côté CMake), donc hors de test-engine : le CI
+# (engine.yml) la lance dans sa propre étape, comme les autres suites Voie B.
 test-rules:
 	cmake -S engine/tests -B $(TESTS_BUILD) $(VCPKG_FLAGS)
 	cmake --build $(TESTS_BUILD) --target test_rules
 	./$(TESTS_BUILD)/test_rules
 
-# Garde-fous Voie B (session 2) : rouges tant que les gardes ne sont pas codées.
+# Garde-fous Voie B : cible isolée à part de test_rules (une garde absente segfaulte).
 test-guards:
 	cmake -S engine/tests -B $(TESTS_BUILD) $(VCPKG_FLAGS)
 	cmake --build $(TESTS_BUILD) --target test_guards
