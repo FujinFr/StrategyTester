@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatNumber, formatPercent, formatSol, formatTokens, formatUtc } from './format';
+import { formatIsoUtc, formatNumber, formatPercent, formatSol, formatTokens, formatUtc, SOL_DECIMALS } from './format';
 
 // fr-FR uses narrow no-break spaces: normalise them for readable assertions
 const plain = (s: string) => s.replace(/[\u202f\u00a0]/g, ' ');
@@ -17,6 +17,12 @@ describe('format', () => {
   it('non-finite → em dash, never "NaN %"', () => {
     expect(formatPercent(NaN)).toBe('—');
     expect(formatNumber(Infinity)).toBe('—');
+  });
+
+  it('formatIsoUtc: an API date → UTC text, unreadable → "—"', () => {
+    expect(formatIsoUtc('2026-12-01T10:15:00.000Z')).toBe('01/12/2026 10:15');
+    expect(formatIsoUtc('2026-12-01T11:15:00+01:00')).toBe('01/12/2026 10:15');
+    expect(formatIsoUtc('nope')).toBe('—');
   });
 
   it('formatUtc: an unreadable date is "—", not a RangeError', () => {
@@ -62,8 +68,27 @@ describe('formatSol / formatTokens (exact, through BigInt)', () => {
     expect(plain(formatTokens('9007199254740993', 6))).toBe('9 007 199 254,740993');
   });
 
+  it('u64 max is the last accepted value', () => {
+    expect(plain(formatSol('18446744073709551615', 0))).toBe('18 446 744 074 SOL');
+    expect(formatTokens('18446744073709551616')).toBe('—');
+  });
+
+  it('digits is brought into range instead of throwing (NaN → 0, fraction, negative, too large, ±Infinity)', () => {
+    expect(plain(formatSol('1500000000', Number.NaN))).toBe('2 SOL');
+    expect(plain(formatSol('1500000000', 1.9))).toBe('1,5 SOL');
+    expect(plain(formatSol('1500000000', -3))).toBe('2 SOL');
+    expect(plain(formatSol('1500000000', 99))).toBe('1,500000000 SOL');
+    expect(plain(formatSol('1500000000', Infinity))).toBe('1,500000000 SOL');
+    expect(plain(formatSol('1500000000', -Infinity))).toBe('2 SOL');
+    expect(plain(formatTokens('1500000', Number.NaN))).toBe('2');
+  });
+
+  it('SOL_DECIMALS is the 9 of lamports', () => {
+    expect(SOL_DECIMALS).toBe(9);
+  });
+
   it('anything that is not a u64 decimal string → "—"', () => {
-    for (const bad of ['', '-1', '1.5', '1e9', ' 5', 'abc', '0x10']) {
+    for (const bad of ['', '-1', '1.5', '1e9', ' 5', 'abc', '0x10', '18446744073709551616', '99999999999999999999', '100000000000000000000', '000000000000000000001']) {
       expect([bad, formatSol(bad)]).toEqual([bad, '—']);
       expect([bad, formatTokens(bad)]).toEqual([bad, '—']);
     }

@@ -29,7 +29,7 @@ export default function TokensPage() {
       <ErrorMessage message={query.isError ? errorMessage(query.error) : null} />
       {query.data && (
         <>
-          <TokenTable tokens={tokens} onSelect={(mint) => void navigate(`/memecoin/tokens/${mint}`)} />
+          <TokenTable tokens={tokens} onSelect={(mint) => void navigate(`/memecoin/tokens/${encodeURIComponent(mint)}`)} />
           {query.hasNextPage && (
             <div>
               <Button variant="ghost" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>

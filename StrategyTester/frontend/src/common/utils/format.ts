@@ -17,9 +17,11 @@ export function formatPercent(value: number, digits = 2): string {
   return Number.isFinite(value) ? `${formatNumber(value, digits)} %` : NOT_A_NUMBER;
 }
 
-const SOL_DECIMALS = 9;
+/** Decimals of SOL: 1 SOL = 10^9 lamports. The only place this number is written. */
+export const SOL_DECIMALS = 9;
 /** Pump.fun mints all have 6 decimals (smallest unit = 1e-6 token). */
 const TOKEN_DECIMALS = 6;
+const U64_MAX = 18446744073709551615n;
 
 /** 21300000 → "0,0213 SOL". Lamports are a u64 decimal string (may exceed 2^53): exact, via BigInt. */
 export function formatSol(lamports: string, digits = 4): string {
@@ -33,13 +35,14 @@ export function formatTokens(units: string, digits = 2): string {
 }
 
 /**
- * A non-negative integer string read as `raw / 10^decimals`, rounded half up to `digits` decimals, fr-FR.
- * Never goes through `number`. A non-zero amount that rounds to zero shows "< 0,0001" instead of a false "0,0000".
+ * A u64 (decimal string, 20 digits at most, ≤ 2^64 - 1) read as `raw / 10^decimals`, rounded half up to `digits`
+ * decimals, fr-FR; anything else → "—". `digits` is brought into 0..decimals (NaN → 0). Never goes through `number`. A non-zero amount that rounds to zero shows "< 0,0001" instead of a false "0,0000".
  */
 function formatFixedPoint(raw: string, decimals: number, digits: number): string {
-  if (!/^\d+$/.test(raw)) return NOT_A_NUMBER;
-  const shown = Math.min(Math.max(Math.trunc(digits), 0), decimals);
+  if (!/^\d{1,20}$/.test(raw)) return NOT_A_NUMBER;
   const value = BigInt(raw);
+  if (value > U64_MAX) return NOT_A_NUMBER;
+  const shown = Number.isNaN(digits) ? 0 : Math.min(Math.max(Math.trunc(digits), 0), decimals);
   const dropped = 10n ** BigInt(decimals - shown);
   const rounded = (value + dropped / 2n) / dropped;
   const scale = 10n ** BigInt(shown);
@@ -47,6 +50,11 @@ function formatFixedPoint(raw: string, decimals: number, digits: number): string
   const fraction = shown === 0 ? '' : `,${(rounded % scale).toString().padStart(shown, '0')}`;
   if (rounded === 0n && value > 0n) return `< ${shown === 0 ? '1' : `0,${'0'.repeat(shown - 1)}1`}`;
   return `${whole}${fraction}`;
+}
+
+/** An ISO 8601 string from the API → "dd/MM/yyyy HH:mm" in UTC; unreadable → "—". */
+export function formatIsoUtc(iso: string): string {
+  return formatUtc(Date.parse(iso));
 }
 
 /** Epoch ms → "dd/MM/yyyy HH:mm", in UTC whatever the machine zone; NaN (an unreadable date) → "—" instead of a render crash. */

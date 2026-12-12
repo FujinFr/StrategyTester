@@ -170,4 +170,12 @@ describe('TokensPage', () => {
     expect(await screen.findByText('detail page')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/tokens/Mint7');
   });
+
+  it('the mint is encoded in the detail URL', async () => {
+    fetchTokens.mockResolvedValue(page([{ ...token(8), mint: 'a/b c' }]));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'SYM8' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/tokens/a%2Fb%20c');
+  });
 });

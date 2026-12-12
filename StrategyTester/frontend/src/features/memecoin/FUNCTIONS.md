@@ -26,7 +26,7 @@
   - `fetchPerformance()` → api/
 
 ## hooks/useTokens.ts ✅ — TanStack Query; lists are `useInfiniteQuery` (cursor = previous page's `nextCursor`)
-- `useTokens(status?)` — over fetchTokens; the status is in the query key, so a filter change restarts at page 1
+- `useTokens(status?)` — over fetchTokens; the status is in the query key, so a filter change restarts at page 1; `staleTime` 30 s, no refetch on focus
 - `useToken(mint)` — over fetchToken
 - `useTokenHistory(mint)` — over fetchTokenHistory
 

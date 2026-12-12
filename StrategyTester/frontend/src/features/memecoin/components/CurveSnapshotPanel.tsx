@@ -1,7 +1,7 @@
 // CurveSnapshotPanel — the last bonding-curve state of a token: four reserves + whether the curve is complete.
 // Amounts are exact u64 strings formatted through BigInt (formatSol / formatTokens), never numbers.
 import { Badge, StatTile } from '@/common/components';
-import { formatSol, formatTokens, formatUtc } from '@/common/utils/format';
+import { formatIsoUtc, formatSol, formatTokens } from '@/common/utils/format';
 import type { CurveSnapshotDto } from '../types';
 import './CurveSnapshotPanel.css';
 
@@ -15,7 +15,7 @@ export function CurveSnapshotPanel({ snapshot }: CurveSnapshotPanelProps) {
   return (
     <div className="st-curve-panel">
       <p className="st-curve-panel__meta">
-        <span className="st-num">Lu le {formatUtc(Date.parse(snapshot.capturedAt))} UTC</span>{' '}
+        <span className="st-num">Lu le {formatIsoUtc(snapshot.capturedAt)} UTC</span>{' '}
         <Badge tone={snapshot.isCurveComplete ? 'accent' : 'neutral'}>
           {snapshot.isCurveComplete ? 'Courbe terminée' : 'Courbe en cours'}
         </Badge>

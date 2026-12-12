@@ -9,6 +9,9 @@ export function useTokens(status?: TokenStatus) {
   return useInfiniteQuery({
     queryKey: ['memecoin', 'tokens', { status: status ?? null }],
     queryFn: ({ pageParam }) => fetchTokens({ status, cursor: pageParam }),
+    // an infinite query refetches every loaded page: not on each window focus
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   });

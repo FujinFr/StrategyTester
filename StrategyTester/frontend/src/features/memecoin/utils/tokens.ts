@@ -2,6 +2,7 @@
 import type { UTCTimestamp } from 'lightweight-charts';
 import type { TimeSeriesPoint } from '@/common/components';
 import { HttpError } from '@/common/api/http';
+import { SOL_DECIMALS } from '@/common/utils/format';
 import { TOKEN_STATUSES, type CurveSnapshotDto, type TokenDto, type TokenStatus } from '../types';
 
 /** Label of each status, shown by the badge and the filter. */
@@ -36,11 +37,11 @@ export function shortAddress(address: string): string {
 /** Lamports (u64 string) → SOL as a number, for the chart ONLY: parsed from exact decimal text, no arithmetic on a number. */
 export function lamportsToSolNumber(lamports: string): number {
   if (!/^\d+$/.test(lamports)) return NaN;
-  const digits = lamports.padStart(10, '0');
-  return Number(`${digits.slice(0, -9)}.${digits.slice(-9)}`);
+  const digits = lamports.padStart(SOL_DECIMALS + 1, '0');
+  return Number(`${digits.slice(0, -SOL_DECIMALS)}.${digits.slice(-SOL_DECIMALS)}`);
 }
 
-/** Real SOL held by the curve over time. Times are whole seconds, strictly increasing (the chart needs it): a collision keeps the later snapshot. */
+/** Real SOL held by the curve over time. Times are whole seconds, strictly increasing (the chart needs it): when two snapshots fall in the same second, the last one of the array wins. */
 export function toSolReservesSeries(snapshots: readonly CurveSnapshotDto[]): TimeSeriesPoint[] {
   const bySecond = new Map<number, number>();
   for (const snapshot of snapshots) {

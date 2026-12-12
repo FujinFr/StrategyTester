@@ -1,7 +1,7 @@
 // TokenTable — main view (spec §15): one row per token (MUI Table, scrolls horizontally on phones).
 // Router-free: the row asks `onSelect(mint)`, the page decides where to go.
 import { Link, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
-import { formatUtc } from '@/common/utils/format';
+import { formatIsoUtc } from '@/common/utils/format';
 import type { TokenDto } from '../types';
 import { shortAddress } from '../utils/tokens';
 import { TokenStatusBadge } from './TokenStatusBadge';
@@ -35,7 +35,7 @@ export function TokenTable({ tokens, onSelect }: TokenTableProps) {
               </TableCell>
               <TableCell className="st-num" title={token.mint}>{shortAddress(token.mint)}</TableCell>
               <TableCell><TokenStatusBadge status={token.status} /></TableCell>
-              <TableCell align="right" className="st-num">{formatUtc(Date.parse(token.createdAt))}</TableCell>
+              <TableCell align="right" className="st-num">{formatIsoUtc(token.createdAt)}</TableCell>
             </TableRow>
           ))}
         </TableBody>

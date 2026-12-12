@@ -1,5 +1,5 @@
 // TokenInfo — the identity of a token: name, symbol, status, full mint and creator addresses, creation instant.
-import { formatUtc } from '@/common/utils/format';
+import { formatIsoUtc } from '@/common/utils/format';
 import type { TokenDto } from '../types';
 import { TokenStatusBadge } from './TokenStatusBadge';
 import './TokenInfo.css';
@@ -20,7 +20,7 @@ export function TokenInfo({ token }: TokenInfoProps) {
       <dt>Créateur</dt>
       <dd className="st-num st-token-info__address">{token.creator}</dd>
       <dt>Créé le (UTC)</dt>
-      <dd className="st-num">{formatUtc(Date.parse(token.createdAt))}</dd>
+      <dd className="st-num">{formatIsoUtc(token.createdAt)}</dd>
     </dl>
   );
 }
