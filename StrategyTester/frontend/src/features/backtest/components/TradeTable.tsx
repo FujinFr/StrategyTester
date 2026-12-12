@@ -1,4 +1,4 @@
-// TradesTable — one row per closed trade, on the shared DataTable.
+// TradeTable — one row per closed trade, on the shared DataTable.
 import { Badge, DataTable, type DataTableColumn } from '@/common/components';
 import { formatNumber, formatPercent, formatUtc } from '@/common/utils/format';
 import type { TradeDto } from '../types';

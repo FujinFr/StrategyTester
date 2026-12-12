@@ -1,13 +1,13 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { TradeDto } from '../types';
-import TradeTable from './TradesTable';
+import TradeTable from './TradeTable';
 
 const trade = (over: Partial<TradeDto> = {}): TradeDto => ({
   side: 'LONG', entryTime: 1_700_000_000, entryPrice: 100, exitTime: 1_700_086_400, exitPrice: 110, returnPct: 10, ...over,
 });
 
-describe('TradesTable', () => {
+describe('TradeTable', () => {
   it('one row per trade: side, UTC dates, prices and a signed result badge', () => {
     render(<TradeTable trades={[trade(), trade({ side: 'SHORT', entryTime: 1_700_172_800, returnPct: -2.5 })]} />);
     const rows = within(screen.getByRole('table', { name: 'Trades' })).getAllByRole('row').slice(1);
