@@ -626,6 +626,26 @@ void expectSameAsHandBuiltOhlcv(const std::string &label, const std::string &val
     ok(same, label + ": parsed rule = node built by hand, on every bar");
 }
 
+// Every type the parser builds refuses a key it does not define, whatever its parameters: the check runs in
+// checkedTypeOf, before the builder. A type with no row in kAllowedKeys would be refused as unknown instead,
+// so this list is also the guard that each type has its row (value types, then condition types).
+void testEveryTypeRefusesStrayKey() {
+    const std::vector<std::string> valueTypes = {
+        "const", "field", "add", "sub", "mul", "div",                                                  // constants, fields, arithmetic
+        "sma", "ema", "rsi", "wma", "dema", "tema", "trima", "kama", "linearreg", "stddev", "max",     // periodNodes
+        "min", "sum", "roc", "rocp", "mom", "cmo", "trix",
+        "macd", "bbands", "stoch", "stochrsi", "aroon",                                                // multiOutputNodes
+        "atr", "natr", "adx", "adxr", "cci", "willr", "dx", "mfi", "ultosc", "adosc", "sar", "trange", // leafNodes
+        "obv", "ad", "avgprice", "medprice", "typprice", "wclprice"};
+    for (const std::string &type : valueTypes) {
+        expectError(gtZero(R"({"type":")" + type + R"(","zzz":1})"), "long.left.zzz: unknown key");
+    }
+    for (const char *type : {"gt", "gte", "lt", "lte", "eq", "neq", "crosses_above", "crosses_below", "between", "rising",
+                             "falling", "and", "or", "not"}) {
+        expectError(std::string(R"({"version":1,"long":{"type":")") + type + R"(","zzz":1}})", "long.zzz: unknown key");
+    }
+}
+
 void testCatalogueWave3() {
     const std::vector<st::Candle> candles = ohlcvCandles(300);
     std::printf("\n[11] OHLCV catalogue (wave 3): lookbacks, defaults, parameters, errors\n");
@@ -699,12 +719,6 @@ void testCatalogueWave3() {
     expectError(gtZero(R"({"type":"avgprice","period":3})"), "long.left.period: unknown key");
     expectError(gtZero(R"({"type":"wclprice","source":{"type":"field","name":"close"}})"), "long.left.source: unknown key");
     expectError(gtZero(R"({"type":"adosc","period":3})"), "long.left.period: unknown key");
-
-    // every leaf type refuses a key it does not define, whatever its parameters (the check runs before the builder)
-    for (const char *leaf : {"atr", "natr", "adx", "adxr", "cci", "willr", "dx", "mfi", "ultosc", "adosc", "sar", "trange",
-                             "obv", "ad", "avgprice", "medprice", "typprice", "wclprice"}) {
-        expectError(gtZero(std::string(R"({"type":")") + leaf + R"(","zzz":1})"), "long.left.zzz: unknown key");
-    }
     expectError(gtZero(R"({"type":"mfi","period":14,"source":{"type":"field","name":"close"}})"), "long.left.source: unknown key");
     expectError(gtZero(R"({"type":"sar","period":14})"), "long.left.period: unknown key");
     expectError(gtZero(R"({"type":"ultosc","period":14})"), "long.left.period: unknown key");
@@ -784,6 +798,7 @@ int main() {
     testMultiOutputWiring(candles);
     testMultiOutputWave2(candles);
     testCatalogueWave3();
+    testEveryTypeRefusesStrayKey();
     testCatalogueBacktests();
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);

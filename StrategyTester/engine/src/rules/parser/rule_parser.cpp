@@ -158,6 +158,19 @@ namespace st {
             return type.get<std::string>();
         }
 
+        [[noreturn]] void unknownType(const std::string &type, const std::string &path)
+        {
+            fail(path + ".type", "unknown '" + type + "'");
+        }
+
+        [[noreturn]] void notACondition(const std::string &type, const std::string &path)
+        {
+            fail(path + ".type", "'" + type + "' is not a condition (expected gt, crosses_above, and, ...)");
+        }
+
+        // how a node position refuses a type it does not build
+        using Refusal = void (*)(const std::string &type, const std::string &path);
+
         void requireOnlyKeys(const json &node, const std::vector<std::string> &allowed, const std::string &path)
         {
             for (const auto &[key, value] : node.items())
@@ -169,14 +182,18 @@ namespace st {
             }
         }
 
-        // the node's type, after checking it carries no key its type does not define
-        std::string checkedTypeOf(const json &node, const std::string &path)
+        // the node's type, after checking it carries no key its type does not define. Every type the parser
+        // builds has a row in kAllowedKeys (test_parser checks them all with a stray key), so a type without
+        // one is refused here with the position's own message (`refuse`), never let through unchecked.
+        std::string checkedTypeOf(const json &node, const std::string &path, Refusal refuse)
         {
             std::string type = typeOf(node, path);
-            if (const auto it = kAllowedKeys.find(type); it != kAllowedKeys.end())
+            const auto it = kAllowedKeys.find(type);
+            if (it == kAllowedKeys.end())
             {
-                requireOnlyKeys(node, it->second, path);
+                refuse(type, path);
             }
+            requireOnlyKeys(node, it->second, path);
             return type;
         }
 
@@ -266,11 +283,6 @@ namespace st {
                 expected += (expected.empty() ? "" : "|") + choice.first;
             }
             fail(path + "." + key, "expected " + expected);
-        }
-
-        [[noreturn]] void unknownType(const std::string &type, const std::string &path)
-        {
-            fail(path + ".type", "unknown '" + type + "'");
         }
 
         std::unique_ptr<ValueNode> parseValue(const json &node, const std::string &path);
@@ -437,7 +449,7 @@ namespace st {
                 {"add", Op::Add}, {"sub", Op::Sub}, {"mul", Op::Mul}, {"div", Op::Div}};
 
             const DepthGuard guard(path);
-            const std::string type = checkedTypeOf(node, path);
+            const std::string type = checkedTypeOf(node, path, &unknownType);
             if (type == "const")
             {
                 const json &value = member(node, "value", path);
@@ -529,7 +541,7 @@ namespace st {
                 {"lte", CompareOp::Lte}, {"eq", CompareOp::Eq}, {"neq", CompareOp::Neq}};
 
             const DepthGuard guard(path);
-            const std::string type = checkedTypeOf(node, path);
+            const std::string type = checkedTypeOf(node, path, &notACondition);
             if (const auto op = compare.find(type); op != compare.end())
             {
                 return std::make_unique<CompareNode>(parseValue(member(node, "left", path), path + ".left"),
@@ -584,7 +596,7 @@ namespace st {
             {
                 return std::make_unique<NotNode>(parseBool(member(node, "operand", path), path + ".operand"));
             }
-            fail(path + ".type", "'" + type + "' is not a condition (expected gt, crosses_above, and, ...)");
+            notACondition(type, path);
         }
 
     } // namespace
