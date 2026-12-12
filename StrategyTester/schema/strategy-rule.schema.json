@@ -167,8 +167,8 @@
       "properties": {
         "type": { "const": "macd" },
         "source": { "$ref": "#/$defs/valueNode" },
-        "fast_period": { "$ref": "#/$defs/period", "default": 12 },
-        "slow_period": { "$ref": "#/$defs/period", "default": 26 },
+        "fast_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "default": 12 },
+        "slow_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "default": 26 },
         "signal_period": { "$ref": "#/$defs/period", "default": 9 },
         "output": {
           "enum": ["macd", "signal", "hist"],
@@ -185,7 +185,7 @@
       "properties": {
         "type": { "const": "bbands" },
         "source": { "$ref": "#/$defs/valueNode" },
-        "period": { "$ref": "#/$defs/period" },
+        "period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2 },
         "stddev_up": { "$ref": "#/$defs/positiveNumber", "default": 2 },
         "stddev_down": { "$ref": "#/$defs/positiveNumber", "default": 2 },
         "output": { "enum": ["upper", "middle", "lower"] }
@@ -215,7 +215,7 @@
       "properties": {
         "type": { "const": "stochrsi" },
         "source": { "$ref": "#/$defs/valueNode" },
-        "period": { "$ref": "#/$defs/period", "default": 14 },
+        "period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "default": 14 },
         "fastk_period": { "$ref": "#/$defs/period", "default": 5 },
         "fastd_period": { "$ref": "#/$defs/period", "default": 3 },
         "output": { "enum": ["k", "d"] }
@@ -229,7 +229,7 @@
       "required": ["type", "period", "output"],
       "properties": {
         "type": { "const": "aroon" },
-        "period": { "$ref": "#/$defs/period" },
+        "period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2 },
         "output": { "enum": ["up", "down", "osc"] }
       }
     },
@@ -288,8 +288,8 @@
       "required": ["type"],
       "properties": {
         "type": { "const": "adosc" },
-        "fast_period": { "$ref": "#/$defs/period", "default": 3 },
-        "slow_period": { "$ref": "#/$defs/period", "default": 10 }
+        "fast_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "default": 3 },
+        "slow_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "default": 10 }
       },
       "examples": [{ "type": "adosc", "fast_period": 3, "slow_period": 10 }]
     },
@@ -301,7 +301,7 @@
       "required": ["type", "period"],
       "properties": {
         "type": { "const": "mfi" },
-        "period": { "$ref": "#/$defs/period" }
+        "period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2 }
       },
       "examples": [{ "type": "mfi", "period": 14 }]
     },
