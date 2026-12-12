@@ -35,13 +35,17 @@ describe('memecoin api client (relative URLs through the shared http client)', (
     expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/tokens/..%2Fhealth%3Fx%3D1');
   });
 
-  it('fetchTokenHistory: pages of 200, cursor forwarded', async () => {
+  it('fetchTokenHistory: pages of 200, order and cursor forwarded (no order = the API default)', async () => {
     const spy = spyFetch(json(200, page));
     await fetchTokenHistory('MINT');
     await fetchTokenHistory('MINT', { cursor: 'next' });
+    await fetchTokenHistory('MINT', { order: 'desc' });
+    await fetchTokenHistory('MINT', { order: 'desc', cursor: 'next' });
     expect(spy.mock.calls.map((call) => call[0])).toEqual([
       '/api/memecoin/tokens/MINT/history?limit=200',
       '/api/memecoin/tokens/MINT/history?limit=200&cursor=next',
+      '/api/memecoin/tokens/MINT/history?limit=200&order=desc',
+      '/api/memecoin/tokens/MINT/history?limit=200&order=desc&cursor=next',
     ]);
   });
 

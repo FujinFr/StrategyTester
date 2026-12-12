@@ -41,21 +41,34 @@ export function lamportsToSolNumber(lamports: string): number {
   return Number(`${digits.slice(0, -SOL_DECIMALS)}.${digits.slice(-SOL_DECIMALS)}`);
 }
 
-/** Real SOL held by the curve over time. Times are whole seconds, strictly increasing (the chart needs it): when two snapshots fall in the same second, the last one of the array wins. */
+/** Real SOL held by the curve over time, in chronological order whatever the order of the input (the history is served newest first). Times are whole seconds, strictly increasing (the chart needs it): when two snapshots fall in the same second, the most recent one wins, whatever their order in the array. */
 export function toSolReservesSeries(snapshots: readonly CurveSnapshotDto[]): TimeSeriesPoint[] {
-  const bySecond = new Map<number, number>();
+  const bySecond = new Map<number, { ms: number; sol: number }>();
   for (const snapshot of snapshots) {
     const ms = Date.parse(snapshot.capturedAt);
     const sol = lamportsToSolNumber(snapshot.realSolReserves);
     if (Number.isNaN(ms) || Number.isNaN(sol)) continue; // the chart rejects NaN
-    bySecond.set(Math.floor(ms / 1000), sol);
+    const second = Math.floor(ms / 1000);
+    if (ms > (bySecond.get(second)?.ms ?? -Infinity)) bySecond.set(second, { ms, sol });
   }
   return [...bySecond.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([time, value]) => ({ time: time as UTCTimestamp, value }));
+    .map(([time, { sol }]) => ({ time: time as UTCTimestamp, value: sol }));
 }
 
 /** The pages answer 404 for an unknown mint and 400 for a string that is not an address: both mean "no such token". */
 export function isTokenNotFound(error: unknown): boolean {
   return error instanceof HttpError && (error.status === 404 || error.status === 400);
+}
+
+/** What the list page tells the detail page through the router state: the filter of the list the user came from. */
+export interface DetailLocationState {
+  status?: TokenStatus;
+}
+
+/** The list URL "back" goes to: with the status filter the user came from, or the bare list for a direct visit or a state that is not ours. */
+export function listPath(state: unknown): string {
+  const raw: unknown = typeof state === 'object' && state !== null ? (state as Partial<DetailLocationState>).status : undefined;
+  const status: TokenStatus | undefined = parseStatus(typeof raw === 'string' ? raw : null);
+  return status === undefined ? '/memecoin' : `/memecoin?status=${status}`;
 }

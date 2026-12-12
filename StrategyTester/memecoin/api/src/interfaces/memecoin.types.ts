@@ -2,4 +2,7 @@
 // The list is a value, not only a type: the Mongoose schema of a token takes it as its `enum`.
 export const TOKEN_STATUSES = ['rejected', 'quarantined', 'watched', 'paper_eligible'] as const;
 export type TokenStatus = (typeof TOKEN_STATUSES)[number];
+/** Direction of a snapshot history: oldest first (default) or newest first. */
+export const HISTORY_ORDERS = ['asc', 'desc'] as const;
+export type HistoryOrder = (typeof HISTORY_ORDERS)[number];
 export type TweetVerdict = 'authentic' | 'doubtful' | 'fake_or_deleted' | 'unverifiable';

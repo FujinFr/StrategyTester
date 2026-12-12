@@ -1,12 +1,12 @@
 // All persistence of tokens and their curve snapshots. Read-only: the Rust worker is the only writer.
 // Every list is keyset-paginated (no offset) on a total order: (createdAt, _id) descending for tokens,
-// capturedAt ascending for snapshots (unique per token). `take` is the page size + 1 (see splitPage).
+// capturedAt ascending or descending for snapshots (unique per token). `take` is the page size + 1 (see splitPage).
 // The models are typed with the plain records they return (`lean()`): the entity classes extend Document<any>,
 // whose `_id: any` makes every filter on it untypable.
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model, QueryFilter, Types } from 'mongoose';
-import type { TokenStatus } from '../../../interfaces/memecoin.types';
+import type { HistoryOrder, TokenStatus } from '../../../interfaces/memecoin.types';
 import { CurveSnapshot } from '../entities/curve-snapshot.entity';
 import { Token } from '../entities/token.entity';
 import type { ICursor, ISnapshotRecord, ITimeRange, ITokenRecord } from '../interfaces/token-records.interface';
@@ -39,17 +39,19 @@ export class TokensRepository {
 
   /**
    * Sorted and paged on `capturedAt` alone: it is unique per token (unique index { token, capturedAt }), so it is a total
-   * order and the filter + sort are one index range scan, no in-memory sort. `after.id` is not needed here.
+   * order and the filter + sort are one index range scan (forward or backward), no in-memory sort. `after.id` is not
+   * needed here. The cursor is strict in the direction of travel: after the last row served, `$gt` going up, `$lt` going down.
    */
-  async history(token: Types.ObjectId, range: ITimeRange, after: ICursor | undefined, take: number): Promise<ISnapshotRecord[]> {
-    const capturedAt: { $gte?: Date; $lte?: Date; $gt?: Date } = {};
+  async history(token: Types.ObjectId, range: ITimeRange, after: ICursor | undefined, take: number, order: HistoryOrder): Promise<ISnapshotRecord[]> {
+    const capturedAt: { $gte?: Date; $lte?: Date; $gt?: Date; $lt?: Date } = {};
     if (range.from !== undefined) capturedAt.$gte = range.from;
     if (range.to !== undefined) capturedAt.$lte = range.to;
-    if (after !== undefined) capturedAt.$gt = after.at;
+    const descending: boolean = order === 'desc';
+    if (after !== undefined) capturedAt[descending ? '$lt' : '$gt'] = after.at;
     const filter: QueryFilter<ISnapshotRecord> = { token };
     if (Object.keys(capturedAt).length > 0) {
       filter.capturedAt = capturedAt;
     }
-    return this.snapshotModel.find(filter).sort({ capturedAt: 1 }).limit(take).lean<ISnapshotRecord[]>().exec();
+    return this.snapshotModel.find(filter).sort({ capturedAt: descending ? -1 : 1 }).limit(take).lean<ISnapshotRecord[]>().exec();
   }
 }

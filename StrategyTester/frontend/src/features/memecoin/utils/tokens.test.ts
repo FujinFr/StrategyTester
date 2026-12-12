@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HttpError } from '@/common/api/http';
 import type { CurveSnapshotDto, TokenDto } from '../types';
-import { isTokenNotFound, lamportsToSolNumber, mergeTokenPages, parseStatus, shortAddress, toSolReservesSeries } from './tokens';
+import { isTokenNotFound, lamportsToSolNumber, listPath, mergeTokenPages, parseStatus, shortAddress, toSolReservesSeries } from './tokens';
 
 const token = (mint: string): TokenDto => ({ mint, name: mint, symbol: mint, creator: 'c', createdAt: '2026-12-01T00:00:00.000Z', status: 'watched' });
 const snapshot = (capturedAt: string, realSolReserves: string): CurveSnapshotDto => ({
@@ -53,6 +53,23 @@ describe('toSolReservesSeries', () => {
     expect(points).toEqual([{ time: start, value: 2 }, { time: start + 2, value: 3 }]);
   });
 
+  it('two snapshots in the same second: the most recent wins, in either input order', () => {
+    const early = snapshot('2026-12-01T00:00:00.100Z', '1000000000');
+    const late = snapshot('2026-12-01T00:00:00.900Z', '2000000000');
+    expect(toSolReservesSeries([early, late]).map((p) => p.value)).toEqual([2]);
+    expect(toSolReservesSeries([late, early]).map((p) => p.value)).toEqual([2]);
+  });
+
+  it('puts a newest-first history (what the API serves with order=desc) back in chronological order', () => {
+    const points = toSolReservesSeries([
+      snapshot('2026-12-01T00:00:30.000Z', '3000000000'),
+      snapshot('2026-12-01T00:00:20.000Z', '2000000000'),
+      snapshot('2026-12-01T00:00:10.000Z', '1000000000'),
+    ]);
+    expect(points.map((p) => p.value)).toEqual([1, 2, 3]);
+    expect(points.map((p) => p.time)).toEqual([...points.map((p) => p.time)].sort((a, b) => a - b));
+  });
+
   it('skips a snapshot whose date cannot be read, and handles no snapshot', () => {
     expect(toSolReservesSeries([snapshot('not a date', '1')])).toEqual([]);
     expect(toSolReservesSeries([snapshot('2026-12-01T00:00:00.000Z', 'oops')])).toEqual([]);
@@ -67,5 +84,25 @@ describe('isTokenNotFound', () => {
     expect(isTokenNotFound(new HttpError(500, ''))).toBe(false);
     expect(isTokenNotFound(new HttpError(503, ''))).toBe(false);
     expect(isTokenNotFound(new Error('network'))).toBe(false);
+  });
+});
+
+describe('listPath', () => {
+  it('goes back to the list with the status filter it came from', () => {
+    expect(listPath({ status: 'rejected' })).toBe('/memecoin?status=rejected');
+    expect(listPath({ status: 'paper_eligible' })).toBe('/memecoin?status=paper_eligible');
+    expect(listPath({})).toBe('/memecoin');
+  });
+
+  it('a detail opened directly (no state), or a state that is not ours, goes back to the bare list', () => {
+    for (const state of [null, undefined, 'x', 42, {}, { status: 5 }, { listSearch: '?status=rejected' }]) {
+      expect(listPath(state)).toBe('/memecoin');
+    }
+  });
+
+  it('an unknown status in the state is dropped, never copied into the URL', () => {
+    for (const status of ['', 'nope', 'rejected&x=1', '<script>', '//evil.example']) {
+      expect([status, listPath({ status })]).toEqual([status, '/memecoin']);
+    }
   });
 });
