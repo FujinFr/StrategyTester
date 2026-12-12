@@ -1,1 +1,7 @@
-/* Styles of <DataTable/>: numbers right-aligned in var(--st-font-mono). */
+/* Styles of <DataTable/>: a clickable row shows it (pointer, visible keyboard focus in the accent colour). */
+.st-datatable__row--clickable { cursor: pointer; }
+/* old Safari (< 15.4) has no :focus-visible: plain :focus first; the next rule is dropped there, as a whole */
+.st-datatable__row--clickable:focus { outline: 2px solid var(--st-accent); outline-offset: -2px; }
+.st-datatable__row--clickable:focus > td { background: var(--st-accent-soft); }
+.st-datatable__row--clickable:focus:not(:focus-visible) { outline: none; }
+.st-datatable__row--clickable:focus:not(:focus-visible) > td { background: none; }

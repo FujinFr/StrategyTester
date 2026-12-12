@@ -1,31 +1,32 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import type { ColumnDef } from '@tanstack/react-table';
-import { DataTable, type DataTableFeatures } from './DataTable';
+import { fn } from 'storybook/test';
+import { Badge } from '../Badge/Badge';
+import { DataTable, type DataTableColumn } from './DataTable';
 
 interface Row { symbol: string; score: number; change: number }
 
-const columns: ColumnDef<DataTableFeatures, Row>[] = [
-  { accessorKey: 'symbol', header: 'Token' },
-  { accessorKey: 'score', header: 'Score' },
-  { accessorKey: 'change', header: 'Var. 5 min' },
+const columns: DataTableColumn<Row>[] = [
+  { id: 'symbol', header: 'Token', cell: (row) => row.symbol },
+  { id: 'score', header: 'Score', align: 'right', mono: true, cell: (row) => row.score },
+  { id: 'change', header: 'Var. 5 min', align: 'right', mono: true,
+    cell: (row) => <Badge tone={row.change >= 0 ? 'up' : 'down'}>{`${row.change} %`}</Badge> },
+];
+
+const rows: Row[] = [
+  { symbol: 'PEPE2', score: 71, change: 12.4 },
+  { symbol: 'DOGWIF', score: 54, change: -3.1 },
+  { symbol: 'MOON', score: 38, change: 0.6 },
 ];
 
 const meta = {
   title: 'Design system/data-display/DataTable',
   component: DataTable<Row>,
+  args: { columns, rows, rowKey: (row: Row) => row.symbol, ariaLabel: 'Tokens' },
 } satisfies Meta<typeof DataTable<Row>>;
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  args: {
-    columns,
-    rows: [
-      { symbol: 'PEPE2', score: 71, change: 12.4 },
-      { symbol: 'DOGWIF', score: 54, change: -3.1 },
-      { symbol: 'MOON', score: 38, change: 0.6 },
-    ],
-  },
-};
-export const Empty: Story = { args: { columns, rows: [], empty: 'Aucun token détecté' } };
+export const Default: Story = {};
+export const ClickableRows: Story = { args: { onRowClick: fn() } };
+export const Empty: Story = { args: { rows: [], empty: 'Aucun token détecté' } };
