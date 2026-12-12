@@ -46,8 +46,9 @@ function ReservesHistory({ mint }: { mint: string }) {
       {history.data && (points.length === 0
         ? <p className="st-overline">Aucun historique pour l'instant.</p>
         : <TimeSeriesChart points={points} height={280} />)}
-      {history.hasNextPage && (
-        <LoadMoreButton label="Charger plus d'historique" loading={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()} />
+      {history.data && (
+        <LoadMoreButton key={mint} label="Charger plus d'historique" loading={history.isFetchingNextPage} hasMore={history.hasNextPage}
+          endMessage="Début de l'historique atteint." onClick={() => void history.fetchNextPage()} />
       )}
     </Stack>
   );

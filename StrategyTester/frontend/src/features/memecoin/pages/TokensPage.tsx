@@ -38,9 +38,8 @@ export default function TokensPage() {
       {query.data && (
         <>
           <TokenTable tokens={tokens} onSelect={openDetail} />
-          {query.hasNextPage && (
-            <LoadMoreButton label="Charger plus" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()} />
-          )}
+          <LoadMoreButton key={status ?? 'all'} label="Charger plus" loading={query.isFetchingNextPage} hasMore={query.hasNextPage}
+            endMessage="Tous les tokens sont chargés." onClick={() => void query.fetchNextPage()} />
         </>
       )}
     </Stack>

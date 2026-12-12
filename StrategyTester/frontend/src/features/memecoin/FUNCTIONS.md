@@ -28,7 +28,7 @@
 ## hooks/useTokens.ts ✅ — TanStack Query; lists are `useInfiniteQuery` (cursor = previous page's `nextCursor`)
 - `useTokens(status?)` — over fetchTokens; the status is in the query key, so a filter change restarts at page 1; `staleTime` 30 s, no refetch on focus
 - `useToken(mint)` — over fetchToken
-- `useTokenHistory(mint)` — over fetchTokenHistory with `order: 'desc'` (first page = now)
+- `useTokenHistory(mint)` — over fetchTokenHistory with `order: 'desc'` (first page = now); `'desc'` is in the query key
 
 ## api/memecoin.api.ts — calls /api/memecoin/* (relative URLs, via `getJson`)
 - `PageRequest` ✅ — `{ cursor? }`, the request shape of a page
@@ -52,7 +52,7 @@
 
 ## components/ (⬜ unless stated)
 - `TokenStatusFilter({ value, onChange })` — native select, "Tous" + the 4 statuses ✅
-- `LoadMoreButton({ label, loading, onClick })` — "Charger plus" of a cursor list, disabled while loading ✅ (used by TokensPage and ReservesHistory)
+- `LoadMoreButton({ label, loading, hasMore, endMessage, onClick })` — "Charger plus" of a cursor list: disabled + `aria-busy` while loading; stays mounted on the last page to announce `endMessage` in a polite live region and take the focus the button leaves (only after a click, only if the focus was lost); key it by the list identity ✅ (used by TokensPage and ReservesHistory)
 - `TokenInfo({ token })` — name, status, full mint + creator, creation instant (UTC) ✅
 - `CurveSnapshotPanel({ snapshot })` — 4 reserves via `formatSol` / `formatTokens` (exact), complete badge, null → message ✅
 - `TokenStatusBadge({ status })` — status → Badge tone (quarantine = warn) → uses common/components Badge ✅

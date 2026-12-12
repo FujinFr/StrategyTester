@@ -138,6 +138,8 @@ describe('TokenDetailPage', () => {
     await waitFor(() => expect(screen.getByTestId('chart').dataset.values).toBe('1,2'));
     expect(fetchTokenHistory).toHaveBeenLastCalledWith('MINT1', { cursor: 'cursor-1', order: 'desc' });
     expect(screen.queryByRole('button', { name: /charger plus d'historique/i })).not.toBeInTheDocument();
+    // the last page was loaded: the end is announced and takes the focus the button left
+    expect(screen.getByText("Début de l'historique atteint.")).toHaveFocus();
   });
 
   it('the back button leads to the list', async () => {

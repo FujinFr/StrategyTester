@@ -4,7 +4,7 @@ import { LoadMoreButton } from './LoadMoreButton';
 const meta = {
   title: 'Memecoin/LoadMoreButton',
   component: LoadMoreButton,
-  args: { label: 'Charger plus', loading: false, onClick: () => undefined },
+  args: { label: 'Charger plus', loading: false, hasMore: true, endMessage: 'Tout est chargé.', onClick: () => undefined },
 } satisfies Meta<typeof LoadMoreButton>;
 export default meta;
 
@@ -12,3 +12,5 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 export const Loading: Story = { args: { loading: true } };
+/** Last page of a list that fit in one page: nothing to show or announce. */
+export const NoMore: Story = { args: { hasMore: false } };
