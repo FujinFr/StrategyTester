@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - "StrategyTester/engine/**"
+      - "StrategyTester/schema/**" # test_parser lit schema/examples/*.json
       - "StrategyTester/Makefile"
       - ".github/workflows/engine.yml"
 
