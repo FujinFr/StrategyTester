@@ -24,13 +24,16 @@ Each: `<Name>.tsx` + `.stories.tsx` (+ `.css` using tokens.css). A new reusable 
 - `getJson(path)` — GET relative URL, throws HttpError on !ok ✅
 - `postJson(path, body)` — POST JSON, throws HttpError on !ok ✅
   - `readResponse(response)` — !ok → HttpError, else JSON ✅
+- `shouldRetryRequest(failureCount, error)` ✅ — TanStack Query `retry` policy (set in main.tsx): never a 4xx, 2 retries for network/5xx
 - `HttpError(status, body)` — status + raw body + problem+json `detail` / `engineCode` ✅
   - `parseProblem(body)` — typed fields of a problem+json body, {} otherwise ✅
 
 ## utils/format.ts — Intl fr-FR, dates in UTC (tested: format.test.ts)
 - `formatNumber(value, digits)` ✅ · `formatPercent(value, digits)` ✅ — non-finite → "—"
-- `formatUtc(ms)` ✅ — dd/MM/yyyy HH:mm UTC
-- `formatSol(lamports)` ⬜
+- `formatUtc(ms)` ✅ — dd/MM/yyyy HH:mm UTC; non-finite → "—"
+- `formatSol(lamports, digits=4)` ✅ — u64 decimal string → "0,0213 SOL", exact via BigInt; non-zero below precision → "< 0,0001"; not a u64 string → "—"
+- `formatTokens(units, digits=2)` ✅ — same for token units (6 decimals)
+  - `formatFixedPoint(raw, decimals, digits)` — the BigInt rounding half up, fr-FR grouping
 
 ## utils/time-scale.ts — chart time-axis helpers (tested: time-scale.test.ts)
 - `isIntradaySeries(points)` ✅ — true when two consecutive points are < 86 400 s apart → the chart shows hours; used by `TimeSeriesChart`

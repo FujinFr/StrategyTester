@@ -17,13 +17,40 @@ export function formatPercent(value: number, digits = 2): string {
   return Number.isFinite(value) ? `${formatNumber(value, digits)} %` : NOT_A_NUMBER;
 }
 
-/** Lamports (string from the API, may exceed 2^53) → "0.0213 SOL". */
-export function formatSol(lamports: string): string {
-  void lamports;
-  throw new Error('TODO formatSol');
+const SOL_DECIMALS = 9;
+/** Pump.fun mints all have 6 decimals (smallest unit = 1e-6 token). */
+const TOKEN_DECIMALS = 6;
+
+/** 21300000 → "0,0213 SOL". Lamports are a u64 decimal string (may exceed 2^53): exact, via BigInt. */
+export function formatSol(lamports: string, digits = 4): string {
+  const amount = formatFixedPoint(lamports, SOL_DECIMALS, digits);
+  return amount === NOT_A_NUMBER ? amount : `${amount} SOL`;
 }
 
-/** Epoch ms → "dd/MM/yyyy HH:mm", in UTC whatever the machine zone. */
+/** Token units (u64 decimal string, 6 decimals) → "1 073 000 000,00". Exact, via BigInt. */
+export function formatTokens(units: string, digits = 2): string {
+  return formatFixedPoint(units, TOKEN_DECIMALS, digits);
+}
+
+/**
+ * A non-negative integer string read as `raw / 10^decimals`, rounded half up to `digits` decimals, fr-FR.
+ * Never goes through `number`. A non-zero amount that rounds to zero shows "< 0,0001" instead of a false "0,0000".
+ */
+function formatFixedPoint(raw: string, decimals: number, digits: number): string {
+  if (!/^\d+$/.test(raw)) return NOT_A_NUMBER;
+  const shown = Math.min(Math.max(Math.trunc(digits), 0), decimals);
+  const value = BigInt(raw);
+  const dropped = 10n ** BigInt(decimals - shown);
+  const rounded = (value + dropped / 2n) / dropped;
+  const scale = 10n ** BigInt(shown);
+  const whole = (rounded / scale).toLocaleString('fr-FR');
+  const fraction = shown === 0 ? '' : `,${(rounded % scale).toString().padStart(shown, '0')}`;
+  if (rounded === 0n && value > 0n) return `< ${shown === 0 ? '1' : `0,${'0'.repeat(shown - 1)}1`}`;
+  return `${whole}${fraction}`;
+}
+
+/** Epoch ms → "dd/MM/yyyy HH:mm", in UTC whatever the machine zone; NaN (an unreadable date) → "—" instead of a render crash. */
 export function formatUtc(ms: number): string {
+  if (!Number.isFinite(ms)) return NOT_A_NUMBER;
   return format(ms, 'dd/MM/yyyy HH:mm', { in: utc });
 }

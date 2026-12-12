@@ -8,11 +8,16 @@
 ## routes.tsx
 - `memecoinRoutes` — the 5 pages under /memecoin ✅ (data, no function)
 
-## pages/ (all ⬜)
-- `TokensPage()` — detected tokens, filters, score, freshness
-  - `useTokens(status)` → hooks/useTokens.ts · `<TokenTable>` → components/
-- `TokenDetailPage()` — chart, holders, score explanation, tweet checks
-  - `useToken(mint)` → hooks/ · `<ScoreBreakdown>` `<TweetVerdictBadge>` `<DataFreshnessBadge>` → components/ · `<TimeSeriesChart>` → common/components
+## pages/
+- `TokensPage()` — tokens table, status filter kept in the URL (`?status=`), "Charger plus" by cursor ✅
+  - `useSearchParams()` + `parseStatus` → utils/tokens.ts · `useTokens(status)` → hooks/ · `mergeTokenPages` → utils/tokens.ts
+  - `<TokenStatusFilter>` `<TokenTable onSelect>` → components/ · `<PageHeader>` `<Loader>` `<ErrorMessage>` `<Button>` → common/components
+  - `errorMessage(e)` → features/backtest/utils/error-message.ts (reused, not copied; move to common with #90's `describeHttpError`)
+- `TokenDetailPage()` — identity, latest snapshot, history chart; unknown mint (404/400) = "Token introuvable" state ✅
+  - `useToken(mint)` · `useTokenHistory(mint)` → hooks/ · `isTokenNotFound` · `toSolReservesSeries` → utils/tokens.ts
+  - `<TokenInfo>` `<CurveSnapshotPanel>` → components/ · `<Card>` `<TimeSeriesChart>` → common/components
+  - `ReservesHistory({ mint })` — chart + "Charger plus d'historique" (pages of 200, oldest first) ✅ (local component)
+  - `TokenNotFound({ mint, onBack })` ✅ (local component)
 - `MyBuysPage()` — watched-wallet buys, verdicts, verify-before-buy form
   - `<VerifyTweetForm>` → components/ · `<DataTable>` → common/components
 - `PortfolioPage()` — paper capital, PnL, positions
@@ -20,20 +25,39 @@
 - `PerformancePage()` — metrics vs random baseline
   - `fetchPerformance()` → api/
 
-## hooks/useTokens.ts (⬜)
-- `useTokens(status?)` — TanStack Query over fetchTokens
-- `useToken(mint)` — TanStack Query over fetchToken
+## hooks/useTokens.ts ✅ — TanStack Query; lists are `useInfiniteQuery` (cursor = previous page's `nextCursor`)
+- `useTokens(status?)` — over fetchTokens; the status is in the query key, so a filter change restarts at page 1
+- `useToken(mint)` — over fetchToken
+- `useTokenHistory(mint)` — over fetchTokenHistory
 
-## api/memecoin.api.ts (⬜) — calls /api/memecoin/*
-- `fetchTokens(status?)` · `fetchToken(mint)` · `verifyTweet(url, mint?)` · `fetchPortfolio()` · `fetchPerformance()`
-  - `getJson` / `postJson` → common/api/http.ts
+## api/memecoin.api.ts — calls /api/memecoin/* (relative URLs, via `getJson`)
+- `PageRequest` ✅ — `{ cursor? }`, the request shape of a page
+- `fetchTokens({ status?, cursor? })` ✅ · `fetchToken(mint)` ✅ · `fetchTokenHistory(mint, { cursor? })` ✅ (limit 200)
+  - `queryString(values)` — "?a=1&b=2" from the defined values ✅
+  - `getJson` → common/api/http.ts
+- `verifyTweet(url, mint?)` ⬜ · `fetchPortfolio()` ⬜ · `fetchPerformance()` ⬜
+
+## types.ts — hand-written mirrors of memecoin/api response DTOs (u64 amounts stay `string`)
+- `TOKEN_STATUSES` / `TokenStatus` · `TokenDto` · `CurveSnapshotDto` · `TokenDetailDto` · `TokenPageDto` · `SnapshotPageDto` ✅ · `Score` · `TweetVerdict` (spec types, not served yet)
+
+## utils/tokens.ts ✅ (tested: tokens.test.ts)
+- `STATUS_LABELS` — status → French label (badge + filter)
+- `parseStatus(param)` — `?status=` → TokenStatus, unknown → undefined (no filter)
+- `mergeTokenPages(pages)` — pages → one list, a mint kept once
+- `shortAddress(address)` — "So11…1112"
+- `lamportsToSolNumber(lamports)` — exact decimal text → number, **for the chart only**
+- `toSolReservesSeries(snapshots)` — real SOL over time: whole seconds, strictly increasing, one point per second
+- `isTokenNotFound(error)` — HttpError 404 / 400
 
 ## components/ (⬜ unless stated)
-- `TokenStatusBadge({ status })` — status → Badge tone (quarantine = warn) → uses common/components Badge
+- `TokenStatusFilter({ value, onChange })` — native select, "Tous" + the 4 statuses ✅
+- `TokenInfo({ token })` — name, status, full mint + creator, creation instant (UTC) ✅
+- `CurveSnapshotPanel({ snapshot })` — 4 reserves via `formatSol` / `formatTokens` (exact), complete badge, null → message ✅
+- `TokenStatusBadge({ status })` — status → Badge tone (quarantine = warn) → uses common/components Badge ✅
 - `TweetVerdictBadge({ verdict })` — verdict → Badge tone
 - `DataFreshnessBadge({ stale, mock })` — badge only when stale or mock
 - `CurveProgress({ progress })` — bonding-curve fill bar
 - `ScoreBreakdown({ score })` — total + 4 sub-scores, reasons, risks → uses StatTile
-- `TokenTable({ tokens, onSelect })` — memoised columns over common/components DataTable
+- `TokenTable({ tokens, onSelect })` — MUI Table like backtest's TradesTable (the shared `DataTable` is still a stub), empty message inside ✅
 - `VerifyTweetForm({ onSubmit })` — react-hook-form + zodResolver
   - `VerifyTweetSchema` ✅ → components/verifyTweet.schema.ts
