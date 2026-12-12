@@ -44,6 +44,8 @@ Run it with `OLLAMA_MODEL=… make smoke-ollama` (= `npm run smoke:ollama`, `OLL
   - `runSentence(sentence)` — one row of the report ✅
   - `collectTypes(rule)` — every node type of a rule tree, to tell whether the AI used the indicators the sentence names ✅
   - `smokeEnv()` — OLLAMA_URL (default http://localhost:11434) and OLLAMA_MODEL (required) over `testEnv` ✅
+  - uses `createTestApp(env, candles)` + `MARKET` from test/utils/test-app.ts, `MAX_PARSE_ATTEMPTS` (a 422 = all attempts used; a 503 = attempts unknown, "—") ✅
 - `ollama-smoke.corpus.ts` — `SMOKE_CORPUS`: 13 French sentences (SMA cross → SAR, ULTOSC, MFI, OBV, A/D, ADOSC, TYPPRICE, TRANGE) with the node types each should produce ✅
 - `ollama-smoke.candles.ts` — `smokeCandles()`: 600 seeded daily OHLCV bars, same on every run ✅
-- `ollama-smoke.report.ts` — `ISmokeRow`, `renderTable(rows)`, `summarize(rows)`, `renderReport(rows, meta)` ✅
+- `ollama-smoke.report.ts` — `ISmokeRow`, `classifyParse(status, detail)` (200 valid · 422 invalid · 503 told apart by detail: absent / slow / busy), `renderTable(rows)`, `summarize(rows)`, `renderReport(rows, meta)` ✅
+- `test/utils/test-app.ts` (shared by the e2e specs and the smoke) — `createTestApp(env, candles?, overrides?)` = AppModule + configureApp, market data and any provider replaceable ✅ · `MARKET` = the market part of every backtest request of the tests ✅

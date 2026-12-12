@@ -5,25 +5,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { AppModule } from '../../src/app.module';
-import { configureApp } from '../../src/app.setup';
-import { ENV } from '../../src/config/config.constants';
 import type { Env } from '../../src/config/env';
-import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
+import { MAX_PARSE_ATTEMPTS } from '../../src/strategy/strategy.constants';
+import { MARKET, createTestApp } from '../utils/test-app';
 import { testEnv } from '../utils/test-env';
 import { smokeCandles } from './ollama-smoke.candles';
 import { SMOKE_CORPUS, type ISmokeSentence } from './ollama-smoke.corpus';
-import { renderReport, summarize, type ISmokeRow } from './ollama-smoke.report';
+import { classifyParse, renderReport, summarize, type ISmokeRow } from './ollama-smoke.report';
 
 const ENABLED = process.env.OLLAMA_SMOKE === '1';
 const REPORT_DIR = path.resolve(__dirname, '../../smoke-reports'); // git-ignored
 /** A parse may take its whole 90 s budget (MAX_PARSE_DURATION_MS) before the backtest runs. */
 const PER_SENTENCE_TIMEOUT_MS = 150_000;
 const SERVICE_UNAVAILABLE = 503;
-
-const MARKET = { coin: 'BTC', initialCapital: 10_000, feeBps: 10, beginTime: 0, endTime: 2e9 };
 
 /** Every node type present in a rule tree (the rule is plain JSON: objects with a "type", arrays, scalars). */
 function collectTypes(node: unknown, found = new Set<string>()): Set<string> {
@@ -51,16 +46,10 @@ suite('Ollama smoke test (OLLAMA_SMOKE=1)', () => {
   const rows: ISmokeRow[] = [];
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(ENV).useValue(env)
-      .overrideProvider(MarketDataRepository).useValue({ findCandles: async () => smokeCandles() })
-      .compile();
-    app = moduleRef.createNestApplication({ logger: false });
-    configureApp(app);
-    await app.init();
+    app = await createTestApp(env, smokeCandles());
   });
   afterAll(async () => {
-    await app.close();
+    await app?.close();
     if (rows.length === 0) return;
     fs.mkdirSync(REPORT_DIR, { recursive: true });
     const date = new Date().toISOString();
@@ -71,15 +60,18 @@ suite('Ollama smoke test (OLLAMA_SMOKE=1)', () => {
 
   async function runSentence(sentence: ISmokeSentence): Promise<ISmokeRow> {
     const row: ISmokeRow = {
-      id: sentence.id, text: sentence.text, parseStatus: 0, jsonValid: false, attempts: 0, parseMs: 0,
+      id: sentence.id, text: sentence.text, parseStatus: 0, parseOutcome: 'error', jsonValid: false, attempts: null, parseMs: 0,
       backtestStatus: null, backtestOk: false, numTrades: null, expectedTypesPresent: null, detail: '',
     };
     const started = Date.now();
     const parsed = await request(app.getHttpServer()).post('/api/strategy/parse').send({ text: sentence.text });
     row.parseMs = Date.now() - started;
     row.parseStatus = parsed.status;
+    const parseDetail = String(parsed.body?.detail ?? '');
+    row.parseOutcome = classifyParse(parsed.status, parseDetail);
+    if (parsed.status === 422) row.attempts = MAX_PARSE_ATTEMPTS; // the service only answers 422 once it used them all
     if (parsed.status !== 200) {
-      row.detail = `parse ${parsed.status}: ${String(parsed.body?.detail ?? '')}`;
+      row.detail = `parse ${parsed.status}: ${parseDetail}`;
       return row;
     }
     row.jsonValid = true;
@@ -103,7 +95,7 @@ suite('Ollama smoke test (OLLAMA_SMOKE=1)', () => {
     rows.push(await runSentence(sentence));
   }, PER_SENTENCE_TIMEOUT_MS);
 
-  it('Ollama answered at least once (not every parse was a 503)', () => {
+  it('the AI was available for at least one sentence (not every parse was a 503: absent, too slow or busy)', () => {
     expect(rows.some((r) => r.parseStatus !== SERVICE_UNAVAILABLE)).toBe(true);
   });
 });
