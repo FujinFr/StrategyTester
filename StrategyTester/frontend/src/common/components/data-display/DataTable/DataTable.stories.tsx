@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { fn } from 'storybook/test';
 import { Badge } from '../Badge/Badge';
 import { DataTable, type DataTableColumn } from './DataTable';
 
@@ -28,5 +27,4 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
-export const ClickableRows: Story = { args: { onRowClick: fn() } };
 export const Empty: Story = { args: { rows: [], empty: 'Aucun token détecté' } };

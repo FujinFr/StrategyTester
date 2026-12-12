@@ -23,6 +23,22 @@ describe('TradeTable', () => {
     expect(within(rows[1]!).getAllByRole('cell')[5]).toHaveTextContent('-2,50');
   });
 
+  it('headers in order, numbers right-aligned in the mono font, text left', () => {
+    render(<TradeTable trades={[trade()]} />);
+    const table = screen.getByRole('table', { name: 'Trades' });
+    const headers = within(table).getAllByRole('columnheader');
+    expect(headers.map((h) => h.textContent)).toEqual(['Sens', 'Entrée', 'Sortie', "Prix d'entrée", 'Prix de sortie', 'Résultat']);
+    const right = ["Prix d'entrée", 'Prix de sortie', 'Résultat'];
+    headers.forEach((header) => {
+      expect(header.classList.contains('MuiTableCell-alignRight')).toBe(right.includes(header.textContent ?? ''));
+    });
+    const cells = within(within(table).getAllByRole('row')[1]!).getAllByRole('cell');
+    cells.forEach((cell, i) => {
+      expect(cell.classList.contains('MuiTableCell-alignRight')).toBe(i >= 3);
+      expect(cell.classList.contains('st-num')).toBe(i >= 1); // the side badge is not mono; dates and numbers are
+    });
+  });
+
   it('no trade → the empty message, no table', () => {
     render(<TradeTable trades={[]} />);
     expect(screen.getByText('Aucun trade sur la période.')).toBeInTheDocument();

@@ -1,5 +1,4 @@
 import { render, screen, within } from '@testing-library/react';
-import { createPortal } from 'react-dom';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { DataTable, type DataTableColumn, type DataTableProps } from './DataTable';
@@ -54,72 +53,24 @@ describe('DataTable', () => {
     expect(screen.getByText('Alpha').closest('tr')).toBe(alpha);
   });
 
-  it('rows are not interactive without onRowClick', () => {
+  it('every body row has the hover highlight, like the table it replaces, and none is a tab stop', () => {
     renderTable();
-    const row = screen.getByText('Alpha').closest('tr')!;
-    expect(row).not.toHaveAttribute('tabindex');
-    expect(row).not.toHaveClass('st-datatable__row--clickable');
+    for (const name of ['Alpha', 'Beta']) {
+      const row = screen.getByText(name).closest('tr')!;
+      expect(row).toHaveClass('MuiTableRow-hover');
+      expect(row).not.toHaveAttribute('tabindex');
+    }
+    expect(screen.getAllByRole('columnheader')[0]!.closest('tr')).not.toHaveClass('MuiTableRow-hover');
   });
 
-  it('onRowClick: a click on any cell calls it with that row', async () => {
-    const onRowClick = vi.fn();
-    renderTable({ onRowClick });
-    await userEvent.setup().click(screen.getByText('2'));
-    expect(onRowClick).toHaveBeenCalledExactlyOnceWith(rows[1]);
-  });
-
-  it('onRowClick: Enter and Space on the focused row activate it, other keys do not', async () => {
-    const onRowClick = vi.fn();
-    renderTable({ onRowClick });
+  it('a control put in a cell is the way to navigate: it works and is reachable by Tab', async () => {
+    const onOpen = vi.fn();
     const user = userEvent.setup();
-    await user.tab(); // the first row is the first tab stop
-    expect(screen.getByText('Alpha').closest('tr')).toHaveFocus();
-    await user.keyboard('{Enter}');
-    await user.keyboard(' ');
-    await user.keyboard('a');
-    expect(onRowClick.mock.calls).toEqual([[rows[0]], [rows[0]]]);
-  });
-
-  it('a control inside a cell keeps its own behaviour: its click and its Enter do not activate the row', async () => {
-    const onRowClick = vi.fn();
-    const onInner = vi.fn();
-    renderTable({
-      onRowClick,
-      columns: [{ id: 'name', header: 'Nom', cell: (row) => <button type="button" onClick={onInner}>{row.name}</button> }],
-    });
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Alpha' }));
-    await user.tab(); // from the Alpha button: the Beta row, then its button
+    render(<DataTable rows={rows} rowKey={rowKey} ariaLabel="Lignes"
+      columns={[{ id: 'open', header: 'Ouvrir', cell: (row) => <button type="button" onClick={() => onOpen(row.id)}>{`Ouvrir ${row.name}`}</button> }]} />);
     await user.tab();
-    expect(screen.getByRole('button', { name: 'Beta' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Ouvrir Alpha' })).toHaveFocus();
     await user.keyboard('{Enter}');
-    expect(onInner).toHaveBeenCalledTimes(2);
-    expect(onRowClick).not.toHaveBeenCalled();
-  });
-
-  it('a held Enter (key repeat) activates the row once, not in a burst', async () => {
-    const onRowClick = vi.fn();
-    renderTable({ onRowClick });
-    const user = userEvent.setup();
-    await user.tab();
-    await user.keyboard('{Enter>3/}'); // three repeats while held
-    expect(onRowClick).toHaveBeenCalledTimes(1);
-  });
-
-  it('content a cell renders in a portal (menu, dialog) does not activate the row', async () => {
-    const onRowClick = vi.fn();
-    renderTable({
-      onRowClick,
-      columns: [{ id: 'name', header: 'Nom', cell: (row) => <>{row.name}{createPortal(<p>Menu {row.id}</p>, document.body)}</> }],
-    });
-    await userEvent.setup().click(screen.getByText('Menu a'));
-    expect(onRowClick).not.toHaveBeenCalled();
-  });
-
-  it('hover highlights only the rows that can be clicked', () => {
-    const { rerender } = renderTable();
-    expect(screen.getByText('Alpha').closest('tr')).not.toHaveClass('MuiTableRow-hover');
-    rerender(<DataTable rows={rows} columns={columns} rowKey={rowKey} ariaLabel="Lignes" onRowClick={() => undefined} />);
-    expect(screen.getByText('Alpha').closest('tr')).toHaveClass('MuiTableRow-hover');
+    expect(onOpen.mock.calls).toEqual([['a']]);
   });
 });
