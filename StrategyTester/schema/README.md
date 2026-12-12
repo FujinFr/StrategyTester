@@ -96,7 +96,10 @@ Bibliothèque retenue : **[TA-Lib](https://ta-lib.github.io/)** — BSD-3-Clause
 | `trange` | `TA_TRANGE` | *aucun* (refusé si `period` est présent) |
 | `stoch` | `TA_STOCH` | `fastk_period` `slowk_period` `slowd_period` · `output`: `k`\|`d` |
 | `aroon` | `TA_AROON` | `period` · `output`: `up`\|`down`\|`osc` |
-| `obv` `ad` `adosc` `mfi` | `TA_OBV` … | `period` ou `fast_period`/`slow_period` |
+| `obv` | `TA_OBV` | *aucun* (lit `close` en dur, pas de `source`) |
+| `ad` | `TA_AD` | *aucun* |
+| `adosc` | `TA_ADOSC` | `fast_period` (3) `slow_period` (10) |
+| `mfi` | `TA_MFI` | `period` |
 | `avgprice` `medprice` `typprice` `wclprice` | `TA_AVGPRICE` … | *aucun* |
 | `sar` | `TA_SAR` | `acceleration` `maximum` |
 | `ultosc` | `TA_ULTOSC` | `period1` `period2` `period3` |
@@ -146,7 +149,13 @@ Ces règles ne sont pas exprimables en JSON Schema — elles doivent être tenue
 4. **`source` absent → `{"type":"field","name":"close"}`.**
 5. **MACD : `fast_period < slow_period`.** JSON Schema ne compare pas deux champs entre eux ; le C++ refuse `fast_period >= slow_period` (TA-Lib les inverserait en silence), erreur code 5 avec le chemin du nœud.
 6. **`aroon.output = osc` = `up − down`** (définition de `TA_AROONOSC`).
-7. **Anti-look-ahead.** Chaque nœud n'évalue qu'à partir des bougies jusqu'à `i`. C'est le contrat unique `eval(candles, i)` du `CLAUDE.md` — et `test_asserts.cpp` sait déjà le vérifier (test 3).
+7. **Refus explicites** (erreur code 5 → 400 avec le chemin du nœud). TA-Lib *accepterait* ces cas sans rien dire, or la règle exécutée doit être celle demandée :
+   - **SAR** : `acceleration > maximum` est refusé ; TA-Lib ramènerait l'accélération au maximum en silence ;
+   - **ULTOSC** : les périodes doivent être strictement croissantes (`period1 < period2 < period3`) ; TA-Lib les trierait en silence ;
+   - **ADOSC** : `fast_period >= slow_period` est refusé ; TA-Lib calculerait tel quel avec les rôles inversés, donc un signe opposé.
+
+   Les bornes de SAR (`acceleration > 0`, `maximum > 0`, tous deux `≤ 1`) sont un choix du schéma : TA-Lib accepte 0 et 1.5. Le C++ fait autorité et applique les mêmes bornes.
+8. **Anti-look-ahead.** Chaque nœud n'évalue qu'à partir des bougies jusqu'à `i`. C'est le contrat unique `eval(candles, i)` du `CLAUDE.md` — et `test_asserts.cpp` sait déjà le vérifier (test 3).
 
 ---
 
@@ -194,6 +203,8 @@ npx ajv-cli@5 validate --spec=draft2020 -s strategy-rule.schema.json -d "example
 version absente ou mauvaise, indicateur inconnu, `period` à 0, `period` à 999999 (hallucination d'IA),
 `valueNode` là où un `boolNode` est attendu, faute de frappe `periode`, `and` à un seul opérande,
 `macd` sans `output`, `trange` avec un `period` parasite.
+
+⚠️ Depuis la vague catalogue (10/12/2026) : un bloc `$defs` par indicateur dès que les champs diffèrent — `v_trange`, `v_obv`, `v_ad`, `v_adosc`, `v_mfi` (au lieu de `v_volume`, et `trange` sort de `v_volatility`).
 
 ---
 

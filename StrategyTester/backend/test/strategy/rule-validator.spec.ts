@@ -88,4 +88,74 @@ describe('compileRuleValidator (schema/strategy-rule.schema.json)', () => {
     const res = validate({ ...base, long: { type: 'and', operands: [{ type: 'x' }, { type: 'y' }] } });
     expect(!res.valid && res.errors.split('\n').length).toBeLessThanOrEqual(5);
   });
+
+  describe('OHLCV catalogue (trange, obv, ad, adosc, mfi, price transforms, sar, ultosc)', () => {
+    const rule = (node: object) => ({ ...base, long: { type: 'gt', left: node, right: { type: 'const', value: 0 } } });
+
+    it.each([
+      { type: 'trange' },
+      { type: 'obv' },
+      { type: 'ad' },
+      { type: 'adosc' },
+      { type: 'adosc', fast_period: 3, slow_period: 10 },
+      { type: 'mfi', period: 14 },
+      { type: 'avgprice' },
+      { type: 'medprice' },
+      { type: 'typprice' },
+      { type: 'wclprice' },
+      { type: 'sar' },
+      { type: 'sar', acceleration: 0.02, maximum: 0.2 },
+      { type: 'ultosc' },
+      { type: 'ultosc', period1: 7, period2: 14, period3: 28 },
+      { type: 'atr', period: 14 },
+      { type: 'sma', period: 20, source: { type: 'obv' } }, // a leaf is a valid source
+    ])('accepts %j', (node) => {
+      expect(validate(rule(node))).toEqual({ valid: true });
+    });
+
+    it.each<[object, string]>([
+      [{ type: 'trange', period: 14 }, 'trange takes no period'],
+      [{ type: 'obv', period: 14 }, 'obv takes no period'],
+      [{ type: 'obv', source: { type: 'field', name: 'close' } }, 'obv reads close, no source'],
+      [{ type: 'ad', period: 14 }, 'ad takes no period'],
+      [{ type: 'mfi' }, 'mfi needs its period'],
+      [{ type: 'mfi', period: 0 }, 'mfi period 0'],
+      [{ type: 'adosc', period: 10 }, 'adosc takes fast_period/slow_period, not period'],
+      [{ type: 'atr' }, 'atr needs its period'],
+      [{ type: 'avgprice', period: 5 }, 'price transforms take no parameter'],
+      [{ type: 'sar', acceleration: 0 }, 'sar acceleration must be > 0'],
+      [{ type: 'sar', maximum: 1.5 }, 'sar maximum must be <= 1'],
+      [{ type: 'ultosc', period4: 3 }, 'ultosc has three periods only'],
+      [{ type: 'ultosc', period1: 0 }, 'ultosc period 0'],
+      [{ type: 'trange', source: { type: 'field', name: 'close' } }, 'trange reads high/low/close, no source'],
+      [{ type: 'ad', source: { type: 'field', name: 'close' } }, 'ad takes no source'],
+      [{ type: 'ad', fast_period: 3 }, 'ad takes no fast_period'],
+      [{ type: 'adosc', fast_period: 0 }, 'adosc fast_period 0'],
+      [{ type: 'adosc', slow_period: 5001 }, 'adosc slow_period above the period bound'],
+      [{ type: 'adosc', fast_period: 3.5 }, 'adosc fast_period must be an integer'],
+      [{ type: 'adosc', source: { type: 'field', name: 'close' } }, 'adosc takes no source'],
+      [{ type: 'mfi', period: 5001 }, 'mfi period above the period bound'],
+      [{ type: 'mfi', period: 14.5 }, 'mfi period must be an integer'],
+      [{ type: 'mfi', period: 14, source: { type: 'field', name: 'close' } }, 'mfi takes no source'],
+      [{ type: 'medprice', source: { type: 'field', name: 'close' } }, 'medprice takes no source'],
+      [{ type: 'sar', acceleration: 1.5 }, 'sar acceleration must be <= 1'],
+      [{ type: 'sar', maximum: 0 }, 'sar maximum must be > 0'],
+      [{ type: 'sar', acceleration: '0.02' }, 'sar acceleration must be a number'],
+      [{ type: 'sar', period: 14 }, 'sar takes no period'],
+      [{ type: 'ultosc', period3: 5001 }, 'ultosc period3 above the period bound'],
+      [{ type: 'ultosc', period2: 14.5 }, 'ultosc period2 must be an integer'],
+      [{ type: 'ultosc', period1: '7' }, 'ultosc period1 must be a number'],
+    ])('rejects %j (%s)', (node) => {
+      expect(validate(rule(node)).valid).toBe(false);
+    });
+
+    // cross-field rules JSON Schema cannot express: the engine refuses them (code 5), see schema/README.md § Sémantique
+    it.each([
+      { type: 'sar', acceleration: 0.5, maximum: 0.1 },
+      { type: 'ultosc', period1: 28, period2: 14, period3: 7 },
+      { type: 'adosc', fast_period: 10, slow_period: 3 },
+    ])('lets the engine refuse %j (not a schema rule)', (node) => {
+      expect(validate(rule(node))).toEqual({ valid: true });
+    });
+  });
 });

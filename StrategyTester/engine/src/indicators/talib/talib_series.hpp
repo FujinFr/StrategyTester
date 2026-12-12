@@ -96,12 +96,14 @@ namespace st {
                                             int optInTimePeriod, int *outBegIdx,
                                             int *outNBElement, double outReal[]);
 
-    // The candles' high/low/close as three arrays (TA-Lib wants one array per field, Candle is a struct).
+    // The candles' open/high/low/close/volume as arrays (TA-Lib wants one array per field, Candle is a struct).
     struct CandleColumns
     {
+        std::vector<double> opens;
         std::vector<double> highs;
         std::vector<double> lows;
         std::vector<double> closes;
+        std::vector<double> volumes;
 
         // index of the last candle, the `endIdx` TA-Lib wants (-1 when empty)
         int last() const { return static_cast<int>(highs.size()) - 1; }
@@ -109,8 +111,8 @@ namespace st {
 
     CandleColumns candleColumns(const std::vector<Candle> &candles);
 
-    // Shared skeleton of every leaf that reads the candles' high/low/close (single- or multi-output):
-    // feeds TA-Lib the three columns and keeps ONE output series in `cache` (NaN during warm-up).
+    // Shared skeleton of every leaf that reads the candles' columns (single- or multi-output):
+    // feeds TA-Lib the columns and keeps ONE output series in `cache` (NaN during warm-up).
     // `run(columns, outBegIdx, outNbElement, out)` calls the TA-Lib function and copies the wanted
     // output into `out`. A leaf has no source, so the lookback is `ownLookback` alone.
     template <typename Run>

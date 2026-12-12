@@ -60,6 +60,12 @@ test-indicators:
 	cmake --build $(TESTS_BUILD) --target test_indicators
 	./$(TESTS_BUILD)/test_indicators
 
+# Voie B catalogue wave 3: the 11 OHLCV leaves vs hand-computed values and naive oracles.
+test-catalogue:
+	cmake -S engine/tests -B $(TESTS_BUILD) $(VCPKG_FLAGS)
+	cmake --build $(TESTS_BUILD) --target test_catalogue
+	./$(TESTS_BUILD)/test_catalogue
+
 test-parser:
 	cmake -S engine/tests -B $(TESTS_BUILD) $(VCPKG_FLAGS)
 	cmake --build $(TESTS_BUILD) --target test_parser
@@ -78,4 +84,4 @@ clean:
 	rm -rf $(ENGINE_BUILD) $(TESTS_BUILD)
 	rm -rf backend/dist
 
-.PHONY: build-engine run-engine test-engine test-rules test-guards test-equivalence test-indicators test-parser run-backend test-backend run-frontend clean
+.PHONY: build-engine run-engine test-engine test-rules test-guards test-equivalence test-indicators test-catalogue test-parser run-backend test-backend run-frontend clean
