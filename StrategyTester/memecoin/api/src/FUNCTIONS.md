@@ -22,7 +22,7 @@ Layout mirrors `backend/src`: one Nest module per domain in `modules/`, each wit
 - `buildOpenApiDocument(app, extraModels?)` — the OpenAPI document served on `SWAGGER_PATH`; shared by main.ts and `test/common/swagger-descriptions.e2e-spec.ts` (which passes every DTO as `extraModels`) ✅
 
 ## app.setup.ts
-- `configureApp(app)` — helmet headers, prefix `api/memecoin`, ValidationPipe, ApiExceptionFilter (shared with the e2e tests) ✅
+- `configureApp(app)` — helmet headers, the Helius route's own JSON body limit, prefix `api/memecoin`, ValidationPipe, ApiExceptionFilter (shared with the e2e tests) ✅
   - cors is not set yet ⬜
 
 ## config/env.ts
@@ -47,7 +47,10 @@ Has its own FUNCTIONS.md (module, Mongoose options, lifecycle service).
 - `withTimeout(promise, ms, what)` — rejects when the promise has not settled after `ms` (abandons it, does not cancel it) ✅
 
 ## utils/timing-safe.ts
-- `safeEqual(received, expected)` — constant-time compare via SHA-256 + timingSafeEqual ⬜
+- `safeEqual(received, expected)` — constant-time compare via SHA-256 + timingSafeEqual ✅ (used by `HeliusAuthGuard`)
+
+## utils/mongo-errors.ts
+- `isDuplicateKeyError(error)` — true for a MongoDB E11000 (unique index broken) ✅
 
 ## interfaces/memecoin.types.ts
 - `TOKEN_STATUSES` (value, the `enum` of the Token schema), `TokenStatus` (its type), `TweetVerdict` — types

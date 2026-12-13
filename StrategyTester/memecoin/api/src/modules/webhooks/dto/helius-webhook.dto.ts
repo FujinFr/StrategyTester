@@ -3,7 +3,7 @@
 // The body is a top-level array: the route will validate it with a ParseArrayPipe of HeliusEventDto.
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsNumber, IsString, ValidateNested } from 'class-validator';
+import { IsArray, IsNumber, IsString, Length, ValidateNested } from 'class-validator';
 
 export class HeliusNativeTransferDto {
   @ApiProperty({ description: 'Wallet the SOL was sent from' })
@@ -38,8 +38,9 @@ export class HeliusTokenTransferDto {
 }
 
 export class HeliusEventDto {
-  @ApiProperty({ description: 'Signature of the transaction (idempotency key)' })
+  @ApiProperty({ description: 'Signature of the transaction (idempotency key)', minLength: 1, maxLength: 128 })
   @IsString()
+  @Length(1, 128)
   signature: string;
 
   @ApiProperty({ description: 'Wallet that paid the transaction fee' })
