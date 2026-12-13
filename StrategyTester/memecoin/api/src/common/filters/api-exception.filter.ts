@@ -55,7 +55,7 @@ function isBodyParserError(exception: unknown): exception is { status: number; m
 function httpDetail(exception: HttpException): string {
   const response: string | object = exception.getResponse();
   if (typeof response === 'object' && response !== null && 'message' in response) {
-    const message = (response as { message: unknown }).message;
+    const message = response.message;
     return Array.isArray(message) ? message.join(', ') : String(message);
   }
   return exception.message;

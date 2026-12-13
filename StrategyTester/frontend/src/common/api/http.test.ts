@@ -33,6 +33,19 @@ describe('postJson', () => {
     const err = await postJson('/api/x', {}).catch((e: unknown) => e);
     expect(err).toMatchObject({ status: 502, body: 'Bad Gateway', detail: undefined, engineCode: undefined });
   });
+
+  it('keeps a Retry-After of 1 s to 24 h on the error, ignores anything else (date, 0, negative, decimal, huge, absent)', async () => {
+    const retryAfters: (string | null)[] = ['17', ' 30 ', 'Wed, 21 Oct 2026 07:28:00 GMT', '0', '-5', '1.5', '86400', '86401', '1000000', '9'.repeat(20), null];
+    const spy = vi.spyOn(globalThis, 'fetch');
+    for (const value of retryAfters) {
+      spy.mockResolvedValueOnce(new Response('{}', { status: 429, headers: value === null ? {} : { 'Retry-After': value } }));
+    }
+    const errors: unknown[] = [];
+    for (let k = 0; k < retryAfters.length; k++) errors.push(await postJson('/api/x', {}).catch((e: unknown) => e));
+    expect(errors.map((e) => (e as HttpError).retryAfterSeconds)).toEqual([
+      17, 30, undefined, undefined, undefined, undefined, 86400, undefined, undefined, undefined, undefined,
+    ]);
+  });
 });
 
 describe('shouldRetryRequest', () => {
