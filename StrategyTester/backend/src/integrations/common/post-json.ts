@@ -1,6 +1,6 @@
 // Shared by every integration: fetch POST with a JSON body, a timeout and a 2xx check.
 // `toError` lets each API raise its own error class (all extend IntegrationRequestError).
-import { IntegrationRequestError } from './errors/integration.errors';
+import type { IntegrationRequestError } from './errors/integration.errors';
 
 export async function postJson(
   url: string,

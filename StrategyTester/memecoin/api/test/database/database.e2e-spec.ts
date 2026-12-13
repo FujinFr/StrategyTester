@@ -1,7 +1,7 @@
 // The Mongoose entities and GET /api/memecoin/health against a real MongoDB (testcontainers).
 // Without Docker the whole suite is reported as skipped (see utils/docker.ts).
 // MongoDB: https://node.testcontainers.org/modules/mongodb/
-import { INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
 import type { Model, Types } from 'mongoose';

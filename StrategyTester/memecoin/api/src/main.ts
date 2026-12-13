@@ -1,11 +1,12 @@
 // Process entry point: build the app, listen. Nothing else.
 import 'reflect-metadata';
-import { INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
+import { buildOpenApiDocument, SWAGGER_PATH } from './app.swagger';
 import { Env, nestLogLevels } from './config/env';
 
 async function bootstrap(): Promise<void> {
@@ -13,9 +14,7 @@ async function bootstrap(): Promise<void> {
   const config: ConfigService<Env, true> = app.get(ConfigService);
   app.useLogger(nestLogLevels(config.get('LOG_LEVEL', { infer: true })));
   configureApp(app);
-  // the Swagger path is not prefixed by setGlobalPrefix: spell it out
-  SwaggerModule.setup('api/memecoin/docs', app, SwaggerModule.createDocument(app,
-    new DocumentBuilder().setTitle('Memecoin intelligence').setVersion('1').build()));
+  SwaggerModule.setup(SWAGGER_PATH, app, buildOpenApiDocument(app));
   app.enableShutdownHooks();
   await app.listen(config.get('PORT', { infer: true }), '0.0.0.0');
 }

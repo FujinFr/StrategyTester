@@ -2,7 +2,7 @@
 // pipeline (validation + filter). Candles are fixed: there is no real market source yet.
 import fs from 'node:fs';
 import path from 'node:path';
-import { INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
