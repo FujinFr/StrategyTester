@@ -21,6 +21,12 @@ export class HttpError extends Error {
   }
 }
 
+/** TanStack Query `retry` policy: a 4xx answer will not change by asking again (unknown mint, bad request); network / 5xx errors get 2 retries. */
+export function shouldRetryRequest(failureCount: number, error: unknown): boolean {
+  const clientError = error instanceof HttpError && error.status >= 400 && error.status < 500;
+  return !clientError && failureCount < 2;
+}
+
 export async function getJson<T>(path: string): Promise<T> {
   return readResponse<T>(await fetch(path));
 }

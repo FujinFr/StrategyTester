@@ -1,15 +1,39 @@
 // TanStack Query hooks: cache, loading/error states and refetch, instead of useEffect+fetch.
-// Doc: https://tanstack.com/query/latest/docs/framework/react/guides/queries
-import { useQuery } from '@tanstack/react-query';
-import { fetchToken, fetchTokens } from '../api/memecoin.api';
+// Lists are cursor-paginated (useInfiniteQuery): each page asks for the previous page's `nextCursor`.
+// Doc: https://tanstack.com/query/latest/docs/framework/react/guides/infinite-queries
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { fetchToken, fetchTokenHistory, fetchTokens } from '../api/memecoin.api';
 import type { TokenStatus } from '../types';
 
 export function useTokens(status?: TokenStatus) {
-  void [useQuery, fetchTokens, status];
-  throw new Error('TODO useTokens');
+  return useInfiniteQuery({
+    queryKey: ['memecoin', 'tokens', { status: status ?? null }],
+    queryFn: ({ pageParam }) => fetchTokens({ status, cursor: pageParam }),
+    // an infinite query refetches every loaded page: not on each window focus
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+  });
 }
 
 export function useToken(mint: string) {
-  void [fetchToken, mint];
-  throw new Error('TODO useToken');
+  return useQuery({
+    queryKey: ['memecoin', 'token', mint],
+    queryFn: () => fetchToken(mint),
+    enabled: mint !== '',
+  });
+}
+
+export function useTokenHistory(mint: string) {
+  return useInfiniteQuery({
+    queryKey: ['memecoin', 'token-history', mint],
+    queryFn: ({ pageParam }) => fetchTokenHistory(mint, { cursor: pageParam }),
+    // snapshots are append-only: replaying every loaded page (an infinite query refetches them all) on each window focus is wasted work
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    enabled: mint !== '',
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+  });
 }

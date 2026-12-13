@@ -1,12 +1,65 @@
-// Token detail: price/volume chart, holders (curve excluded), bundles, score explanation, tweet checks.
-import { useParams } from 'react-router-dom';
-import { Card, PageHeader, TimeSeriesChart } from '@/common/components';
-import { useToken } from '../hooks/useTokens';
-import { ScoreBreakdown } from '../components/ScoreBreakdown';
-import { TweetVerdictBadge } from '../components/TweetVerdictBadge';
-import { DataFreshnessBadge } from '../components/DataFreshnessBadge';
-void [useParams, Card, PageHeader, TimeSeriesChart, useToken, ScoreBreakdown, TweetVerdictBadge, DataFreshnessBadge];
+// Token detail: identity, latest curve snapshot, history chart. An unknown mint is a clean 404 state.
+import { Stack } from '@mui/material';
+import { useMemo } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Button, Card, ErrorMessage, Loader, PageHeader, TimeSeriesChart, type TimeSeriesPoint } from '@/common/components';
+import { errorMessage } from '@/features/backtest/utils/error-message';
+import { CurveSnapshotPanel } from '../components/CurveSnapshotPanel';
+import { TokenInfo } from '../components/TokenInfo';
+import { useToken, useTokenHistory } from '../hooks/useTokens';
+import { isTokenNotFound, toSolReservesSeries } from '../utils/tokens';
 
 export default function TokenDetailPage() {
-  return null; // TODO
+  const { mint = '' } = useParams();
+  const navigate = useNavigate();
+  const tokenQuery = useToken(mint);
+
+  const backToList = () => void navigate('/memecoin');
+  if (tokenQuery.isError && isTokenNotFound(tokenQuery.error)) return <TokenNotFound mint={mint} onBack={backToList} />;
+  return (
+    <Stack spacing={3}>
+      <PageHeader overline="Memecoins" title={tokenQuery.data ? tokenQuery.data.symbol : 'Token'}
+        actions={<Button variant="ghost" onClick={backToList}>← Tous les tokens</Button>} />
+      <Loader active={tokenQuery.isPending} label="Chargement du token" />
+      <ErrorMessage message={tokenQuery.isError ? errorMessage(tokenQuery.error) : null} />
+      {tokenQuery.data && (
+        <>
+          <Card title="Token"><TokenInfo token={tokenQuery.data} /></Card>
+          <Card title="Dernier snapshot de la courbe"><CurveSnapshotPanel snapshot={tokenQuery.data.latestSnapshot} /></Card>
+          <Card title="SOL réels de la courbe dans le temps"><ReservesHistory mint={mint} /></Card>
+        </>
+      )}
+    </Stack>
+  );
+}
+
+function ReservesHistory({ mint }: { mint: string }) {
+  const history = useTokenHistory(mint);
+  const points: TimeSeriesPoint[] = useMemo(() => toSolReservesSeries(history.data?.pages.flatMap((page) => page.items) ?? []), [history.data]);
+  return (
+    <Stack spacing={2}>
+      <Loader active={history.isPending} label="Chargement de l'historique" />
+      <ErrorMessage message={history.isError ? errorMessage(history.error) : null} />
+      {history.data && (points.length === 0
+        ? <p className="st-overline">Aucun historique pour l'instant.</p>
+        : <TimeSeriesChart points={points} height={280} />)}
+      {history.hasNextPage && (
+        <div>
+          <p className="st-overline">Début de l'historique : les plus anciens points d'abord.</p>
+          <Button variant="ghost" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>
+            {history.isFetchingNextPage ? 'Chargement…' : "Charger plus d'historique"}
+          </Button>
+        </div>
+      )}
+    </Stack>
+  );
+}
+
+function TokenNotFound({ mint, onBack }: { mint: string; onBack: () => void }) {
+  return (
+    <Stack spacing={3}>
+      <PageHeader overline="Memecoins" title="Token introuvable" subtitle={`Aucun token ne correspond à « ${mint} ».`}
+        actions={<Button onClick={onBack}>← Tous les tokens</Button>} />
+    </Stack>
+  );
 }
