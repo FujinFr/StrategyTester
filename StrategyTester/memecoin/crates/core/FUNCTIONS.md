@@ -29,4 +29,14 @@ Role: pure: curve maths, filters, score, tweet checks — no I/O.
   - → `buy_quote`
 - ✅ `CurveState::progress_bps(initial_real_token_reserves)` — tokens sold / sellable tokens, 0..=10 000
 
-Tests: `curve.rs` (unit + proptest) · `tests/curve_oracle.rs` (cross-check against `pump-rust-client`, dev-dependency).
+## filters/ — eliminatory filters (spec § 6) + data freshness (spec § 5), pure decision
+- ✅ `observation.rs`: `TokenObservation` (every measurement `Option<Measured<_>>`; `Default` = nothing measured) · `Measured<T>{value, observed_at}` · `Authorities` · `Bps` (u32 alias)
+- ✅ `config.rs`: `FilterConfig` (`Default` = spec thresholds) · `FilterConfig::validate(self)` → `ValidConfig` | `ConfigError{field, reason}` · `ValidConfig` (private field, `Deref<FilterConfig>`, `TryFrom<FilterConfig>`, `Default`) — the only config `evaluate` accepts (also checks the probe is priceable via `CurveState::buy_quote`, and that `max_slippage_bps` is above the fee floor `protocol + creator`)
+- ✅ `report.rs`: `Status` (ordered best→worst: EligiblePaper < Watched < Quarantine < Rejected) · `Criterion` · `Reason` (+ `Reason::status()`) · `FilterReport{status, reasons}`
+- ✅ `evaluate(obs, &ValidConfig, now) -> FilterReport` — runs EVERY check, status = worst reason
+  - ✅ `check_age` · `check_curve` (depth + slippage, one freshness check) · `check_buyers` · `check_creator_share` · `check_early_buys` · `check_top_holders` · `check_creator_sells` · `check_authorities`
+    - ✅ `fresh(measure, criterion, cfg, now)` — value if present and fresh, else `Missing` / `Stale` / `ObservedInTheFuture`
+    - ✅ `at_most_bps` (share > 100 % → `OutOfRange`) → `judge_max` / `judge_min` — `AboveMaximum`/`BelowMinimum`, or `NearThreshold` inside the margin
+    - → `curve.rs` `CurveState::buy_slippage_bps` (fees included)
+
+Tests: `curve.rs` (unit + proptest) · `filters/tests.rs` (spec § 16 fixtures + proptest) · `tests/curve_oracle.rs` (cross-check against `pump-rust-client`, dev-dependency).
