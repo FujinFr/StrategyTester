@@ -9,16 +9,20 @@ Layout mirrors `backend/src`: one Nest module per domain in `modules/`, each wit
 (controllers/ · services/ · repositories/ · dto/ · entities/ · interfaces/). All routes live under `/api/memecoin`.
 
 ## main.ts
-- `bootstrap()` — builds the Nest app from `AppModule`, log level, Swagger on /api/memecoin/docs, shutdown hooks, listens on PORT ✅
+- `bootstrap()` — builds the Nest app from `AppModule`, log level, Swagger on `SWAGGER_PATH` (/api/memecoin/docs), shutdown hooks, listens on PORT ✅
   - `AppModule` → app.module.ts
   - `configureApp(app)` → app.setup.ts
+  - `buildOpenApiDocument(app)` → app.swagger.ts
   - `nestLogLevels(level)` → config/env.ts
 
 ## app.module.ts
 - `AppModule` — purely declarative: ConfigModule (global, `validateEnv`; reads and validates `process.env` when the file is imported), ThrottlerModule (`throttlerOptions`) + `ThrottlerGuard` as APP_GUARD, DatabaseModule, then every domain module ✅
 
+## app.swagger.ts
+- `buildOpenApiDocument(app, extraModels?)` — the OpenAPI document served on `SWAGGER_PATH`; shared by main.ts and `test/common/swagger-descriptions.e2e-spec.ts` (which passes every DTO as `extraModels`) ✅
+
 ## app.setup.ts
-- `configureApp(app)` — helmet headers, prefix `api/memecoin`, ValidationPipe, ApiExceptionFilter (shared with the e2e tests) ✅
+- `configureApp(app)` — helmet headers, the Helius route's own JSON body limit, prefix `api/memecoin`, ValidationPipe, ApiExceptionFilter (shared with the e2e tests) ✅
   - cors is not set yet ⬜
 
 ## config/env.ts
@@ -34,6 +38,8 @@ Has its own FUNCTIONS.md (module, Mongoose options, lifecycle service).
 ## common/
 - `filters/api-exception.filter.ts` — `ApiExceptionFilter`: every error → RFC 9457 problem details (`IProblemDetails`), 500 never leaks its message ✅
 - `guards/admin.guard.ts` — `AdminGuard`: Bearer ADMIN_API_TOKEN, compared with `safeEqual` ⬜ (not wired)
+- `validators/is-solana-address.validator.ts` — `IsSolanaAddress()`: class-validator decorator, base58 decoding to 32 bytes (`isAddress` of @solana/addresses) ✅
+- `validators/is-iso-date-time.validator.ts` — `IsIsoDateTime()` + `parseIsoDateTime(value)`: only `YYYY-MM-DDTHH:mm:ss(.s{1,3})?(Z|±hh:mm)` and a real calendar day; returns the `Date` or undefined ✅
 - `interfaces/throttle.constants.ts` — `ONE_MINUTE_MS`
 - rate limit: no code of ours, `ThrottlerGuard` (@nestjs/throttler); its 429 goes through `ApiExceptionFilter` (problem+json); the throttler is unnamed, so it already writes the standard `Retry-After`
 
@@ -41,7 +47,10 @@ Has its own FUNCTIONS.md (module, Mongoose options, lifecycle service).
 - `withTimeout(promise, ms, what)` — rejects when the promise has not settled after `ms` (abandons it, does not cancel it) ✅
 
 ## utils/timing-safe.ts
-- `safeEqual(received, expected)` — constant-time compare via SHA-256 + timingSafeEqual ⬜
+- `safeEqual(received, expected)` — constant-time compare via SHA-256 + timingSafeEqual ✅ (used by `HeliusAuthGuard`)
+
+## utils/mongo-errors.ts
+- `isDuplicateKeyError(error)` — true for a MongoDB E11000 (unique index broken) ✅
 
 ## interfaces/memecoin.types.ts
 - `TOKEN_STATUSES` (value, the `enum` of the Token schema), `TokenStatus` (its type), `TweetVerdict` — types

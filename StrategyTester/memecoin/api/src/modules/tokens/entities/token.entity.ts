@@ -24,3 +24,7 @@ export class Token extends Document<any> {
 }
 
 export const TokenSchema = SchemaFactory.createForClass(Token);
+
+// Keyset pagination of GET /tokens (newest first, _id breaks the ties): one index per shape of the query.
+TokenSchema.index({ createdAt: -1, _id: -1 });
+TokenSchema.index({ status: 1, createdAt: -1, _id: -1 });

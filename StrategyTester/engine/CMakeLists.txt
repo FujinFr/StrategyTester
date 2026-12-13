@@ -30,6 +30,17 @@ add_library(strategytester SHARED
   src/indicators/stoch/stoch_node.cpp
   src/indicators/aroon/aroon_node.cpp
   src/indicators/stochrsi/stochrsi_node.cpp
+  src/indicators/ad/ad_node.cpp
+  src/indicators/adosc/adosc_node.cpp
+  src/indicators/avgprice/avgprice_node.cpp
+  src/indicators/medprice/medprice_node.cpp
+  src/indicators/mfi/mfi_node.cpp
+  src/indicators/obv/obv_node.cpp
+  src/indicators/sar/sar_node.cpp
+  src/indicators/trange/trange_node.cpp
+  src/indicators/typprice/typprice_node.cpp
+  src/indicators/ultosc/ultosc_node.cpp
+  src/indicators/wclprice/wclprice_node.cpp
   src/rules/parser/rule_parser.cpp
   src/rules/rule_strategy.cpp)
 

@@ -11,8 +11,8 @@
     "docker:run": "docker compose up",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "test": "jest",
-    "smoke:ollama": "OLLAMA_SMOKE=1 jest --runInBand --testRegex \"test/smoke/.*\\.smoke-spec\\.ts$\""
+    "lint": "eslint .",
+    "test": "jest"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.8",
@@ -31,16 +31,20 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@nestjs/cli": "^11.0.24",
     "@nestjs/testing": "^11.2.8",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.19.2",
     "@types/supertest": "^7.2.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
     "jest": "^30.5.2",
     "supertest": "^7.3.1",
     "ts-jest": "^29.4.15",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0"
   },
   "jest": {
     "moduleFileExtensions": [

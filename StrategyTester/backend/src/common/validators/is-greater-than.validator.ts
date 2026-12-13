@@ -1,5 +1,6 @@
 // Cross-field class-validator decorators, shared by every DTO.
-import { registerDecorator, ValidationArguments } from 'class-validator';
+import type { ValidationArguments } from 'class-validator';
+import { registerDecorator } from 'class-validator';
 
 /** The decorated number must be strictly greater than the sibling property `other`. */
 export function IsGreaterThan(other: string) {

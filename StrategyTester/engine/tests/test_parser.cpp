@@ -3,19 +3,27 @@
 //   JSON text ──parseRule──► { longRule, shortRule } ──RuleStrategy──► backtest
 //
 // Locks: the SMA 10/30 rule written as JSON gives the Voie A numbers; the
-// schema examples parse (or say "not implemented yet"); every malformed input
+// schema examples parse and backtest; every malformed input
 // throws invalid_argument naming the JSON path; NaN inside a series → Flat.
 // Build: make test-parser
 
 #include "core/backtest.hpp"
 #include "core/common_types/types.hpp"
 #include "rules/parser/rule_parser.hpp"
+#include "indicators/ad/ad_node.hpp"
+#include "indicators/adosc/adosc_node.hpp"
+#include "indicators/mfi/mfi_node.hpp"
+#include "indicators/obv/obv_node.hpp"
+#include "indicators/sar/sar_node.hpp"
 #include "indicators/stoch/stoch_node.hpp"
 #include "indicators/stochrsi/stochrsi_node.hpp"
+#include "indicators/trange/trange_node.hpp"
+#include "indicators/ultosc/ultosc_node.hpp"
 #include "rules/rule_strategy.hpp"
 #include "rules/values/field/field_node.hpp"
 #include "strategies/sma_crossover/sma_crossover.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -170,8 +178,9 @@ void testErrors() {
     expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"sma","period":10}}})", "long: missing \"right\"");
     expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"bar"},"right":{"type":"const","value":1}}})",
                 "long.left.type: unknown 'bar'");
-    expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"sar"},"right":{"type":"const","value":1}}})",
-                "long.left: type 'sar' not implemented yet");
+    // every schema type is built now: "not implemented yet" no longer exists
+    expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"ichimoku"},"right":{"type":"const","value":1}}})",
+                "long.left.type: unknown 'ichimoku'");
     expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"sma","period":0},"right":{"type":"const","value":1}}})",
                 "long.left.period: must be in [1, 5000], got 0");
     expectError(R"({"version":1,"long":{"type":"gt","left":{"type":"sma","period":6000},"right":{"type":"const","value":1}}})",
@@ -573,6 +582,188 @@ void testMultiOutputWave2(const std::vector<st::Candle> &candles) {
     expectError(gtZero(R"({"type":"aroon","period":14,"fastk_period":3,"output":"up"})"), "long.left.fastk_period: unknown key");
 }
 
+// Candles with a real range, a trend, a sine and a varying volume: OBV / AD / MFI move, SAR flips.
+std::vector<st::Candle> ohlcvCandles(int n) {
+    std::vector<st::Candle> candles;
+    for (int k = 0; k < n; ++k) {
+        const double close = 100.0 + 0.2 * k + 8.0 * std::sin(k / 6.0);
+        const double open = 100.0 + 0.2 * k + 8.0 * std::sin((k - 0.7) / 6.0);
+        const double high = std::max(open, close) + 1.5 + 0.5 * std::sin(1.7 * k);
+        const double low = std::min(open, close) - 1.5 - 0.5 * std::cos(1.3 * k);
+        const double volume = 1000.0 + 300.0 * std::sin(k / 3.7) + 50.0 * (k % 5);
+        candles.push_back(st::Candle{1577836800 + static_cast<std::time_t>(k) * 86400, open, high, low, close, volume});
+    }
+    return candles;
+}
+
+// "node > median(node)": true on some bars and false on others, so a swapped or ignored parameter shows. The
+// parsed rule must decide exactly like the node built by hand, on every bar.
+template <typename MakeNode>
+void expectSameAsHandBuiltOhlcv(const std::string &label, const std::string &valueNode, MakeNode make,
+                                const std::vector<st::Candle> &candles) {
+    std::unique_ptr<st::ValueNode> byHand = make();
+    const int lookback = byHand->prepare(candles);
+    std::vector<double> defined;
+    for (int i = lookback; i < static_cast<int>(candles.size()); ++i) defined.push_back(byHand->eval(candles, i));
+    std::sort(defined.begin(), defined.end());
+    const double threshold = defined[defined.size() / 2];
+
+    char value[64];
+    std::snprintf(value, sizeof value, "%.17g", threshold);
+    const std::string rule = R"({"version":1,"long":{"type":"gt","left":)" + valueNode +
+                             R"(,"right":{"type":"const","value":)" + value + R"(}}})";
+    st::ParsedRule parsed = st::parseRule(rule);
+    const st::RuleStrategy strat(std::move(parsed.longRule), nullptr, candles);
+    bool same = true;
+    int longs = 0;
+    for (int i = 0; i < static_cast<int>(candles.size()); ++i) {
+        const bool expected = i >= lookback && byHand->eval(candles, i) > threshold;
+        const bool got = strat.next(candles, i) == st::Signal::Long;
+        longs += got;
+        same = same && expected == got;
+    }
+    ok(longs > 0 && longs < static_cast<int>(candles.size()) - lookback, label + ": guard, '> median' is true on some bars and false on others");
+    ok(same, label + ": parsed rule = node built by hand, on every bar");
+}
+
+void testCatalogueWave3() {
+    const std::vector<st::Candle> candles = ohlcvCandles(300);
+    std::printf("\n[11] OHLCV catalogue (wave 3): lookbacks, defaults, parameters, errors\n");
+
+    // no parameter at all
+    const std::pair<const char *, int> parameterless[] = {{"trange", 1}, {"obv", 0}, {"ad", 0}, {"avgprice", 0},
+                                                          {"medprice", 0}, {"typprice", 0}, {"wclprice", 0}};
+    for (const auto &[type, lookback] : parameterless) {
+        st::ParsedRule rule = st::parseRule(gtZero(std::string(R"({"type":")") + type + R"("})"));
+        ok(rule.longRule->prepare(candles) == lookback, std::string(type) + ": parsed with no parameter, lookback " + std::to_string(lookback));
+    }
+
+    // defaults of the schema (3/10, 7/14/28, 0.02/0.2) → lookbacks, then compared BY VALUE with hand-built nodes
+    st::ParsedRule adosc = st::parseRule(gtZero(R"({"type":"adosc"})"));
+    ok(adosc.longRule->prepare(candles) == 9, "adosc without periods: defaults 3/10, lookback 9");
+    st::ParsedRule ultosc = st::parseRule(gtZero(R"({"type":"ultosc"})"));
+    ok(ultosc.longRule->prepare(candles) == 28, "ultosc without periods: defaults 7/14/28, lookback 28");
+    st::ParsedRule sar = st::parseRule(gtZero(R"({"type":"sar"})"));
+    ok(sar.longRule->prepare(candles) == 1, "sar without parameters: lookback 1");
+    st::ParsedRule mfi = st::parseRule(gtZero(R"({"type":"mfi","period":14})"));
+    ok(mfi.longRule->prepare(candles) == 14, "mfi 14: lookback 14");
+
+    expectSameAsHandBuiltOhlcv("adosc defaults 3/10", R"({"type":"adosc"})", [] { return std::make_unique<st::AdoscNode>(3, 10); }, candles);
+    expectSameAsHandBuiltOhlcv("adosc 4/12", R"({"type":"adosc","fast_period":4,"slow_period":12})", [] { return std::make_unique<st::AdoscNode>(4, 12); }, candles);
+    expectSameAsHandBuiltOhlcv("adosc fast only (slow default 10)", R"({"type":"adosc","fast_period":5})", [] { return std::make_unique<st::AdoscNode>(5, 10); }, candles);
+    expectSameAsHandBuiltOhlcv("adosc slow only (fast default 3)", R"({"type":"adosc","slow_period":20})", [] { return std::make_unique<st::AdoscNode>(3, 20); }, candles);
+    expectSameAsHandBuiltOhlcv("ultosc defaults 7/14/28", R"({"type":"ultosc"})", [] { return std::make_unique<st::UltoscNode>(7, 14, 28); }, candles);
+    expectSameAsHandBuiltOhlcv("ultosc 5/10/20", R"({"type":"ultosc","period1":5,"period2":10,"period3":20})",
+                               [] { return std::make_unique<st::UltoscNode>(5, 10, 20); }, candles);
+    expectSameAsHandBuiltOhlcv("ultosc period2 only (7/9/28)", R"({"type":"ultosc","period2":9})", [] { return std::make_unique<st::UltoscNode>(7, 9, 28); }, candles);
+    expectSameAsHandBuiltOhlcv("sar defaults 0.02/0.2", R"({"type":"sar"})", [] { return std::make_unique<st::SarNode>(0.02, 0.2); }, candles);
+    expectSameAsHandBuiltOhlcv("sar 0.05/0.1", R"({"type":"sar","acceleration":0.05,"maximum":0.1})", [] { return std::make_unique<st::SarNode>(0.05, 0.1); }, candles);
+    expectSameAsHandBuiltOhlcv("sar maximum only (acceleration default 0.02)", R"({"type":"sar","maximum":0.5})", [] { return std::make_unique<st::SarNode>(0.02, 0.5); }, candles);
+    expectSameAsHandBuiltOhlcv("mfi 14", R"({"type":"mfi","period":14})", [] { return std::make_unique<st::MfiNode>(14); }, candles);
+    expectSameAsHandBuiltOhlcv("mfi 5", R"({"type":"mfi","period":5})", [] { return std::make_unique<st::MfiNode>(5); }, candles);
+    expectSameAsHandBuiltOhlcv("obv", R"({"type":"obv"})", [] { return std::make_unique<st::ObvNode>(); }, candles);
+    expectSameAsHandBuiltOhlcv("ad", R"({"type":"ad"})", [] { return std::make_unique<st::AdNode>(); }, candles);
+    expectSameAsHandBuiltOhlcv("trange", R"({"type":"trange"})", [] { return std::make_unique<st::TrangeNode>(); }, candles);
+
+    // a leaf used as the SOURCE of another indicator: lookbacks add up (obv 0 + sma 10 - 1, trange 1 + ema 5 - 1)
+    st::ParsedRule onObv = st::parseRule(gtZero(R"({"type":"sma","source":{"type":"obv"},"period":10})"));
+    ok(onObv.longRule->prepare(candles) == 9, "sma(10) of obv: lookback 0 + 9");
+    st::ParsedRule onTrange = st::parseRule(gtZero(R"({"type":"ema","source":{"type":"trange"},"period":5})"));
+    ok(onTrange.longRule->prepare(candles) == 1 + 4, "ema(5) of trange: lookback 1 + 4");
+
+    // refusals: the node's own message, behind the JSON path of the offending node (code 5 → 400 in the backend)
+    expectError(gtZero(R"({"type":"sar","acceleration":0.5,"maximum":0.1})"), "long.left: SarNode: acceleration");
+    expectError(gtZero(R"({"type":"sar","acceleration":0.5,"maximum":0.1})"), "must be <= maximum");
+    expectError(gtZero(R"({"type":"sar","acceleration":0.3})"), "long.left: SarNode: acceleration"); // 0.3 > default maximum 0.2
+    expectError(gtZero(R"({"type":"sar","acceleration":0})"), "long.left.acceleration: must be in ]0, 1]");
+    expectError(gtZero(R"({"type":"sar","maximum":1.5})"), "long.left.maximum: must be in ]0, 1]");
+    expectError(gtZero(R"({"type":"sar","maximum":"0.2"})"), "long.left.maximum: expected a number");
+    expectError(gtZero(R"({"type":"ultosc","period1":28,"period2":14,"period3":7})"), "long.left: UltoscNode: periods must be strictly increasing");
+    expectError(gtZero(R"({"type":"ultosc","period1":7,"period2":7,"period3":14})"), "long.left: UltoscNode: periods must be strictly increasing");
+    expectError(gtZero(R"({"type":"ultosc","period3":10})"), "long.left: UltoscNode: periods must be strictly increasing"); // 7 < 14 < 10 is false
+    expectError(gtZero(R"({"type":"ultosc","period1":0})"), "long.left.period1: must be in [1, 5000], got 0");
+    expectError(gtZero(R"({"type":"adosc","fast_period":10,"slow_period":3})"), "long.left: AdoscNode: fast_period");
+    expectError(gtZero(R"({"type":"adosc","fast_period":5,"slow_period":5})"), "long.left: AdoscNode: fast_period");
+    expectError(gtZero(R"({"type":"adosc","fast_period":12})"), "long.left: AdoscNode: fast_period"); // 12 >= default slow 10
+    expectError(gtZero(R"({"type":"adosc","fast_period":1,"slow_period":10})"), "long.left: AdoscNode fast_period");
+    expectError(gtZero(R"({"type":"adosc","slow_period":0})"), "long.left.slow_period: must be in [1, 5000], got 0");
+    expectError(gtZero(R"({"type":"mfi"})"), "long.left: missing \"period\"");
+    expectError(gtZero(R"({"type":"mfi","period":1})"), "long.left: MfiNode period");
+    expectError(gtZero(R"({"type":"mfi","period":0})"), "long.left.period: must be in [1, 5000], got 0");
+    expectError(gtZero(R"({"type":"mfi","period":14.5})"), "long.left.period: expected an integer");
+
+    // unknown keys: each type refuses what does not concern it (schema additionalProperties false)
+    expectError(gtZero(R"({"type":"trange","period":14})"), "long.left.period: unknown key");
+    expectError(gtZero(R"({"type":"obv","source":{"type":"field","name":"close"}})"), "long.left.source: unknown key");
+    expectError(gtZero(R"({"type":"ad","period":3})"), "long.left.period: unknown key");
+    expectError(gtZero(R"({"type":"avgprice","period":3})"), "long.left.period: unknown key");
+    expectError(gtZero(R"({"type":"wclprice","source":{"type":"field","name":"close"}})"), "long.left.source: unknown key");
+    expectError(gtZero(R"({"type":"adosc","period":3})"), "long.left.period: unknown key");
+    expectError(gtZero(R"({"type":"mfi","period":14,"source":{"type":"field","name":"close"}})"), "long.left.source: unknown key");
+    expectError(gtZero(R"({"type":"sar","period":14})"), "long.left.period: unknown key");
+    expectError(gtZero(R"({"type":"ultosc","period":14})"), "long.left.period: unknown key");
+    expectError(gtZero(R"({"type":"ultosc","period4":14})"), "long.left.period4: unknown key");
+
+    // an error deep in the tree keeps its full path
+    expectError(R"({"version":1,"long":{"type":"and","operands":[
+        {"type":"gt","left":{"type":"field","name":"close"},"right":{"type":"const","value":0}},
+        {"type":"gt","left":{"type":"sar","acceleration":0.9,"maximum":0.1},"right":{"type":"const","value":0}}]}})",
+                "long.operands[1].left: SarNode: acceleration");
+}
+
+// rules with obv, mfi, sar and ultosc run end to end, with finite numbers and real trades
+void testCatalogueBacktests() {
+    std::printf("\n[11b] rules with obv / mfi / sar / ultosc backtest end to end\n");
+    const std::vector<st::Candle> candles = ohlcvCandles(400);
+    struct Case {
+        const char *name;
+        const char *json;
+    };
+    const Case cases[] = {
+        {"obv crosses above its sma(20), reverse for short",
+         R"({"version":1,
+             "long": {"type":"crosses_above","left":{"type":"obv"},"right":{"type":"sma","source":{"type":"obv"},"period":20}},
+             "short":{"type":"crosses_below","left":{"type":"obv"},"right":{"type":"sma","source":{"type":"obv"},"period":20}}})"},
+        {"mfi(14) oversold / overbought",
+         R"({"version":1,
+             "long": {"type":"lt","left":{"type":"mfi","period":14},"right":{"type":"const","value":40}},
+             "short":{"type":"gt","left":{"type":"mfi","period":14},"right":{"type":"const","value":60}}})"},
+        {"close above the parabolic sar, below for short",
+         R"({"version":1,
+             "long": {"type":"gt","left":{"type":"field","name":"close"},"right":{"type":"sar"}},
+             "short":{"type":"lt","left":{"type":"field","name":"close"},"right":{"type":"sar"}}})"},
+        {"ultimate oscillator zones with a typical-price filter",
+         R"({"version":1,
+             "long": {"type":"and","operands":[
+                 {"type":"lt","left":{"type":"ultosc"},"right":{"type":"const","value":50}},
+                 {"type":"gt","left":{"type":"typprice"},"right":{"type":"sma","source":{"type":"typprice"},"period":10}}]},
+             "short":{"type":"gt","left":{"type":"ultosc"},"right":{"type":"const","value":60}}})"},
+        {"adosc above zero, ad above its sma",
+         R"({"version":1,
+             "long": {"type":"and","operands":[
+                 {"type":"gt","left":{"type":"adosc"},"right":{"type":"const","value":0}},
+                 {"type":"gt","left":{"type":"ad"},"right":{"type":"sma","source":{"type":"ad"},"period":15}}]}})"},
+    };
+    for (const Case &c : cases) {
+        bool ran = false;
+        st::Result result{};
+        try {
+            st::ParsedRule rule = st::parseRule(c.json);
+            const st::RuleStrategy strat(std::move(rule.longRule), std::move(rule.shortRule), candles);
+            st::Backtest bt;
+            result = bt.run(candles, strat, 10000.0, 10.0);
+            ran = true;
+        } catch (const std::exception &e) {
+            std::printf("  %s: %s\n", c.name, e.what());
+        }
+        std::printf("  %s: %.4f%%  %zu trades\n", c.name, result.metrics.totalReturnPercent, result.trades.size());
+        ok(ran && std::isfinite(result.metrics.totalReturnPercent) && std::isfinite(result.metrics.maxDDPercent) &&
+               !result.equity.empty() && std::isfinite(result.equity.back()),
+           std::string(c.name) + ": parses, backtests, finite return / drawdown / final equity");
+        ok(ran && !result.trades.empty(), std::string(c.name) + ": the rule is alive (at least one trade)");
+    }
+}
+
 int main() {
     const std::vector<st::Candle> candles = sineCandles(400);
     testOracle(candles);
@@ -586,6 +777,8 @@ int main() {
     testMultiOutput(candles);
     testMultiOutputWiring(candles);
     testMultiOutputWave2(candles);
+    testCatalogueWave3();
+    testCatalogueBacktests();
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;

@@ -41,10 +41,18 @@ export class NativeEngineProvider {
   }
 }
 
-/** koffi `fn.async(...args, callback)` → `(...args) => Promise<rc>`; the buffers are filled when it resolves. */
-function toAsync<F extends (...args: never[]) => Promise<number>>(fn: ReturnType<LibraryHandle['func']>): F {
+/** koffi `fn.async(...args, callback)` → `(...args) => Promise<rc>`; the buffers are filled when it resolves. Exported for its unit test. */
+export function toAsync<F extends (...args: never[]) => Promise<number>>(fn: ReturnType<LibraryHandle['func']>): F {
   const call = (...args: unknown[]): Promise<number> => new Promise((resolve, reject) => {
-    fn.async(...args, (err: unknown, rc: number) => (err ? reject(err) : resolve(rc)));
+    fn.async(...args, (err: unknown, rc: number) => {
+      if (err === null || err === undefined) resolve(rc);
+      else reject(asError(err));
+    });
   });
   return call as unknown as F;
+}
+
+/** A promise must reject with an Error (stack, instanceof): anything else is wrapped, the original kept as `cause`. */
+function asError(reason: unknown): Error {
+  return reason instanceof Error ? reason : new Error('koffi async call failed', { cause: reason });
 }

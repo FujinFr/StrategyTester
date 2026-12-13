@@ -1,5 +1,5 @@
 // HTTP contract of POST /api/strategy/parse through the real Nest pipeline; Ollama is a mocked fetch.
-import { INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';

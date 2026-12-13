@@ -10,6 +10,11 @@ on:
     paths:
       - "StrategyTester/memecoin/**"
       - ".github/workflows/memecoin.yml"
+  pull_request: # checked before the merge; never pull_request_target (a fork gets no secret, a read-only token)
+    branches: [main]
+    paths:
+      - "StrategyTester/memecoin/**"
+      - ".github/workflows/memecoin.yml"
 
 permissions:
   contents: read
@@ -57,5 +62,7 @@ jobs:
         run: npm audit signatures
       - name: Typecheck
         run: npm run typecheck
+      - name: Lint
+        run: npm run lint
       - name: Tests
         run: npm test

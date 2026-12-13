@@ -1,6 +1,6 @@
 // HTTP contract of POST /api/backtest, through the real Nest pipeline (validation + filter).
 // The market data repository is replaced by fixed candles: there is no real source yet.
-import { INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';

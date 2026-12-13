@@ -15,7 +15,7 @@ export class RuleSchemaProvider {
 
   constructor(@Inject(ENV) env: Env) {
     // resolved: a relative path would depend on the directory the process was started from
-    this.schema = JSON.parse(fs.readFileSync(path.resolve(env.RULE_SCHEMA_PATH), 'utf8'));
+    this.schema = JSON.parse(fs.readFileSync(path.resolve(env.RULE_SCHEMA_PATH), 'utf8')) as object;
     this.validate = compileRuleValidator(this.schema);
   }
 }

@@ -4,7 +4,7 @@
 // is set first and everything is loaded afterwards, in a fresh module registry: each app of a test file
 // gets its own env. The classes a test needs to ask the app for must come from that same registry, hence
 // `lifecycle` here (a class imported at the top of the test would be another copy, and no token of this app).
-import { INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import type { DatabaseLifecycle } from '../../src/database/services/database-lifecycle.service';
 import { useTestEnv } from './test-env';
 

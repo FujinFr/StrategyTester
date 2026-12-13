@@ -2,7 +2,7 @@
 // pipeline (validation + filter). Candles are fixed: there is no real market source yet.
 import fs from 'node:fs';
 import path from 'node:path';
-import { INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
@@ -94,6 +94,41 @@ describe('POST /api/backtest/rule', () => {
     expect(res.status).toBe(400);
     expect(res.body.engineCode).toBe(5);
     expect(res.body.detail).toMatch(/fast_period/);
+  });
+
+  // OHLCV catalogue (S10-3): the leaves read high/low/close/volume straight from the candles
+  const gtZero = (node: object): string => JSON.stringify({
+    version: 1,
+    long: { type: 'gt', left: node, right: { type: 'const', value: 0 } },
+  });
+
+  it('runs a rule with mfi, obv and ad end to end (200, finite metrics)', async () => {
+    const ruleJson = JSON.stringify({
+      version: 1,
+      long: { type: 'and', operands: [
+        { type: 'gt', left: { type: 'mfi', period: 14 }, right: { type: 'const', value: 50 } },
+        { type: 'gt', left: { type: 'obv' }, right: { type: 'sma', period: 20, source: { type: 'obv' } } },
+      ] },
+      short: { type: 'lt', left: { type: 'ad' }, right: { type: 'const', value: 0 } },
+    });
+    const res = await post({ ...market, ruleJson });
+    expect(res.status).toBe(200);
+    expect(res.body.equity).toHaveLength(fixedCandles.length);
+    for (const value of Object.values(res.body.metrics as Record<string, number>)) {
+      expect(Number.isFinite(value)).toBe(true);
+    }
+  });
+
+  it.each([
+    [{ type: 'sar', acceleration: 0.5, maximum: 0.1 }, /acceleration/],
+    [{ type: 'ultosc', period1: 28, period2: 14, period3: 7 }, /strictly increasing/],
+    [{ type: 'adosc', fast_period: 10, slow_period: 3 }, /fast_period/],
+  ])('answers 400 with engineCode 5 and the JSON path on the incoherent %j', async (node, detail) => {
+    const res = await post({ ...market, ruleJson: gtZero(node) });
+    expect(res.status).toBe(400);
+    expect(res.body.engineCode).toBe(5);
+    expect(res.body.detail).toMatch(/long\.left/);
+    expect(res.body.detail).toMatch(detail);
   });
 
   it('refuses text that is not a JSON object/array at the door (DTO, engineCode -1)', async () => {

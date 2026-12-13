@@ -16,3 +16,10 @@ rand.workspace = true
 statrs.workspace = true
 strsim.workspace = true
 unicode-security.workspace = true
+
+[dev-dependencies]
+# Oracle: Pump.fun's own quote maths, used ONLY to cross-check our curve in tests (never shipped,
+# never called at runtime). Default features = no RPC client, no network.
+pump-rust-client.workspace = true
+# Property-based tests: random inputs, invariants must always hold.
+proptest.workspace = true
