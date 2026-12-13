@@ -11,7 +11,7 @@ import TokenDetailPage from './TokenDetailPage';
 // lightweight-charts needs a canvas, which jsdom does not have: the chart is replaced by a probe of its points.
 vi.mock('@/common/components/charts/TimeSeriesChart/TimeSeriesChart', () => ({
   TimeSeriesChart: ({ points }: { points: Array<{ time: number; value: number }> }) => (
-    <div data-testid="chart" data-values={points.map((p) => p.value).join(',')} />
+    <div data-testid="chart" data-values={points.map((p) => p.value).join(',')} data-times={points.map((p) => p.time).join(',')} />
   ),
 }));
 vi.mock('../api/memecoin.api');
@@ -29,14 +29,15 @@ const detail = (latestSnapshot: CurveSnapshotDto | null): TokenDetailDto => ({
 const history = (items: CurveSnapshotDto[], nextCursor: string | null = null): SnapshotPageDto => ({ items, nextCursor });
 
 function Where() {
-  return <output data-testid="where">{useLocation().pathname}</output>;
+  const location = useLocation();
+  return <output data-testid="where">{location.pathname + location.search}</output>;
 }
 
-function renderPage(mint = 'MINT1') {
+function renderPage(mint = 'MINT1', state?: unknown) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[`/memecoin/tokens/${mint}`]}>
+      <MemoryRouter initialEntries={[{ pathname: `/memecoin/tokens/${mint}`, state }]}>
         <Where />
         <Routes>
           <Route path="/memecoin" element={<p>list page</p>} />
@@ -55,9 +56,9 @@ beforeEach(() => {
 describe('TokenDetailPage', () => {
   it('shows the token, its latest snapshot (exact amounts) and the history chart', async () => {
     fetchToken.mockResolvedValue(detail(snapshot('2026-12-01T10:20:00.000Z', '21300000')));
-    fetchTokenHistory.mockResolvedValue(history([
-      snapshot('2026-12-01T10:16:00.000Z', '1000000000'),
+    fetchTokenHistory.mockResolvedValue(history([ // newest first, as the API serves it with order=desc
       snapshot('2026-12-01T10:20:00.000Z', '21300000'),
+      snapshot('2026-12-01T10:16:00.000Z', '1000000000'),
     ]));
     renderPage();
 
@@ -66,9 +67,12 @@ describe('TokenDetailPage', () => {
     expect(screen.getByText('CREATOR1')).toBeInTheDocument();
     expect(screen.getByText('0,0213 SOL')).toBeInTheDocument(); // real SOL of the latest snapshot
     expect(screen.getByText('30,0000 SOL')).toBeInTheDocument(); // virtual SOL
-    expect((await screen.findByTestId('chart')).dataset.values).toBe('1,0.0213');
+    const chart = await screen.findByTestId('chart');
+    expect(chart.dataset.values).toBe('1,0.0213'); // chronological: the last point is the latestSnapshot (0,0213 SOL)
+    const times = (chart.dataset.times ?? '').split(',').map(Number);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
     expect(fetchToken).toHaveBeenCalledWith('MINT1');
-    expect(fetchTokenHistory).toHaveBeenCalledWith('MINT1', { cursor: undefined });
+    expect(fetchTokenHistory).toHaveBeenCalledWith('MINT1', { cursor: undefined, order: 'desc' }); // newest first
   });
 
   it('a token without snapshot says so and the history is empty (no chart)', async () => {
@@ -120,19 +124,22 @@ describe('TokenDetailPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Service unavailable: db down');
   });
 
-  it('"Charger plus d\'historique" appends the next page to the same chart', async () => {
+  it('"Charger plus d\'historique" goes back in time: the older page is added on the left of the same chart', async () => {
     fetchToken.mockResolvedValue(detail(null));
     fetchTokenHistory
-      .mockResolvedValueOnce(history([snapshot('2026-12-01T10:00:00.000Z', '1000000000')], 'cursor-1'))
-      .mockResolvedValueOnce(history([snapshot('2026-12-01T10:05:00.000Z', '2000000000')], null));
+      .mockResolvedValueOnce(history([snapshot('2026-12-01T10:05:00.000Z', '2000000000')], 'cursor-1'))
+      .mockResolvedValueOnce(history([snapshot('2026-12-01T10:00:00.000Z', '1000000000')], null));
     const user = userEvent.setup();
     renderPage();
-    expect((await screen.findByTestId('chart')).dataset.values).toBe('1');
+    expect((await screen.findByTestId('chart')).dataset.values).toBe('2');
+    expect(screen.queryByText(/début de l'historique/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /charger plus d'historique/i }));
     await waitFor(() => expect(screen.getByTestId('chart').dataset.values).toBe('1,2'));
-    expect(fetchTokenHistory).toHaveBeenLastCalledWith('MINT1', { cursor: 'cursor-1' });
+    expect(fetchTokenHistory).toHaveBeenLastCalledWith('MINT1', { cursor: 'cursor-1', order: 'desc' });
     expect(screen.queryByRole('button', { name: /charger plus d'historique/i })).not.toBeInTheDocument();
+    // the last page was loaded: the end is announced and takes the focus the button left
+    expect(screen.getByText("Début de l'historique atteint.")).toHaveFocus();
   });
 
   it('the back button leads to the list', async () => {
@@ -143,5 +150,25 @@ describe('TokenDetailPage', () => {
     await user.click(await screen.findByRole('button', { name: /tous les tokens/i }));
     expect(await screen.findByText('list page')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/memecoin$/);
+  });
+
+  it('the back button keeps the status filter of the list the user came from', async () => {
+    fetchToken.mockResolvedValue(detail(null));
+    fetchTokenHistory.mockResolvedValue(history([]));
+    const user = userEvent.setup();
+    renderPage('MINT1', { status: 'rejected' });
+    await user.click(await screen.findByRole('button', { name: /tous les tokens/i }));
+    expect(await screen.findByText('list page')).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent('/memecoin?status=rejected');
+  });
+
+  it('the "not found" state also goes back to the filtered list', async () => {
+    fetchToken.mockRejectedValue(new HttpError(404, ''));
+    const user = userEvent.setup();
+    renderPage('NOPE', { status: 'watched' });
+    expect(await screen.findByText('Token introuvable')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: /tous les tokens/i }));
+    expect(await screen.findByText('list page')).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent('/memecoin?status=watched');
   });
 });

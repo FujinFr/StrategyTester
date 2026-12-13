@@ -56,7 +56,7 @@ export class TokenPageDto {
 }
 
 export class SnapshotPageDto {
-  @ApiProperty({ type: () => [CurveSnapshotDto], description: 'Snapshots of this page, oldest first (capturedAt ascending)' })
+  @ApiProperty({ type: () => [CurveSnapshotDto], description: 'Snapshots of this page, in capturedAt order: ascending by default, descending when order=desc' })
   items: CurveSnapshotDto[];
 
   @ApiProperty({ type: String, nullable: true, description: 'Opaque cursor of the next page, null on the last page' })

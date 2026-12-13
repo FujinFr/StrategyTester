@@ -25,10 +25,12 @@ export function useToken(mint: string) {
   });
 }
 
+/** Newest snapshots first: the first page is always "now", "Charger plus" goes back in time. */
 export function useTokenHistory(mint: string) {
   return useInfiniteQuery({
-    queryKey: ['memecoin', 'token-history', mint],
-    queryFn: ({ pageParam }) => fetchTokenHistory(mint, { cursor: pageParam }),
+    // the order is part of the key: a reader of the ascending history must never be served these descending pages
+    queryKey: ['memecoin', 'token-history', mint, 'desc'],
+    queryFn: ({ pageParam }) => fetchTokenHistory(mint, { cursor: pageParam, order: 'desc' }),
     // snapshots are append-only: replaying every loaded page (an infinite query refetches them all) on each window focus is wasted work
     staleTime: 60_000,
     refetchOnWindowFocus: false,
