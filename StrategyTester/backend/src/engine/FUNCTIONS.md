@@ -24,7 +24,7 @@ No controller: reached only through backtest/.
 
 ## providers/native-engine.provider.ts
 - `new NativeEngineProvider(env)` — koffi.load(ENGINE_LIB_PATH) once, binds `run_backtest` (12 params) and `run_backtest_rule` (12 params) as async (worker thread) ✅
-  - `toAsync(fn)` — koffi `fn.async(..., cb)` → `(...args) => Promise<rc>` ✅
+  - `toAsync(fn)` — koffi `fn.async(..., cb)` → `(...args) => Promise<rc>`; a non-Error rejection is wrapped by `asError` (original kept as `cause`); exported for `test/engine/to-async.spec.ts` ✅
 
 ## utils/engine-output.utils.ts — flat buffers → domain objects (pure)
 - `readMetrics(m)` — out_metrics[0..6] → IMetrics ✅

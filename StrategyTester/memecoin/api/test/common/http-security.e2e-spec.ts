@@ -1,6 +1,6 @@
 // HTTP hardening: helmet headers on every answer, and a per-IP rate limit answered as problem details
 // with the standard Retry-After. No Docker: the database is unreachable on purpose (the app starts anyway).
-import { INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { createTestApp } from '../utils/test-app';
 
