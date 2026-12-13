@@ -25,7 +25,13 @@ namespace st {
     // Upper bound of a positive width (Bollinger stddev...); mirror of the schema's $defs/positiveNumber.
     inline constexpr double kMaxPositiveNumber = 1000.0;
 
-    // Throws invalid_argument when value is not finite or outside ]0, kMaxPositiveNumber].
+    // Upper bound of a unit step (SAR acceleration / maximum); mirror of the schema's maximum 1.
+    inline constexpr double kMaxUnitStep = 1.0;
+
+    // Throws invalid_argument when value is not finite or outside ]0, upper].
+    void validateTalibPositive(const std::string &name, double value, double upper);
+
+    // validateTalibPositive with the schema's positiveNumber bound, ]0, kMaxPositiveNumber].
     void validateTalibWidth(const std::string &name, double value);
 
     // TA-Lib's companion of each function: warm-up bars it needs for a period.

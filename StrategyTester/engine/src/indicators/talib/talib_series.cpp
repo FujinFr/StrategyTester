@@ -1,8 +1,9 @@
 #include "indicators/talib/talib_series.hpp"
 
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <limits>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -121,13 +122,27 @@ namespace st {
         }
     }
 
+    namespace
+    {
+        // shortest text that reads back as the same double: a refused 1.0000001 must not be reported as "1"
+        std::string exactText(double value)
+        {
+            std::array<char, 32> buffer{};
+            const auto result = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
+            return std::string(buffer.data(), result.ptr);
+        }
+    } // namespace
+
+    void validateTalibPositive(const std::string &name, double value, double upper)
+    {
+        if (!std::isfinite(value) || value <= 0.0 || value > upper)
+        {
+            throw std::invalid_argument(name + ": must be in ]0, " + exactText(upper) + "], got " + exactText(value));
+        }
+    }
+
     void validateTalibWidth(const std::string &name, double value)
     {
-        if (!std::isfinite(value) || value <= 0.0 || value > kMaxPositiveNumber)
-        {
-            std::ostringstream message;
-            message << name << ": must be in ]0, " << kMaxPositiveNumber << "], got " << value;
-            throw std::invalid_argument(message.str());
-        }
+        validateTalibPositive(name, value, kMaxPositiveNumber);
     }
 }

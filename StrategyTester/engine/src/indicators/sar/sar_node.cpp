@@ -1,31 +1,18 @@
 #include "indicators/sar/sar_node.hpp"
 
 #include "indicators/talib/talib_series.hpp"
-#include <cmath>
 #include <stdexcept>
 #include <string>
 
 namespace st
 {
 
-    namespace
-    {
-        // mirror of the schema's exclusiveMinimum 0 / maximum 1
-        void validateStep(const char *name, double value)
-        {
-            if (!std::isfinite(value) || value <= 0.0 || value > 1.0)
-            {
-                throw std::invalid_argument(std::string("SarNode ") + name + " must be a finite number in ]0, 1]");
-            }
-        }
-    } // namespace
-
     SarNode::SarNode(double acceleration, double maximum)
         : acceleration_(acceleration)
         , maximum_(maximum)
     {
-        validateStep("acceleration", acceleration_);
-        validateStep("maximum", maximum_);
+        validateTalibPositive("SarNode acceleration", acceleration_, kMaxUnitStep);
+        validateTalibPositive("SarNode maximum", maximum_, kMaxUnitStep);
         if (acceleration_ > maximum_)
         {
             throw std::invalid_argument("SarNode: acceleration (" + std::to_string(acceleration_) + ") must be <= maximum (" +

@@ -10,7 +10,9 @@ namespace st
         return prepareHlcTalib(candles, TA_WCLPRICE_Lookback(), cache_,
                                [](const CandleColumns &columns, int &outBegIdx, int &outNbElement,
                                   std::vector<double> &output) {
-                                   requireTalibSuccess(TA_WCLPRICE(0, columns.last(), columns.highs.data(), columns.lows.data(), columns.closes.data(), &outBegIdx, &outNbElement, output.data()),
+                                   requireTalibSuccess(TA_WCLPRICE(0, columns.last(), columns.highs.data(),
+                                                                   columns.lows.data(), columns.closes.data(),
+                                                                   &outBegIdx, &outNbElement, output.data()),
                                                        "WCLPRICE");
                                });
     }
