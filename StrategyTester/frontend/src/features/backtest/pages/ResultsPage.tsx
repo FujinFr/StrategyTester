@@ -4,7 +4,7 @@ import { Button, Card, PageHeader } from '@/common/components';
 import { formatNumber } from '@/common/utils/format';
 import EquityChart from '../components/EquityChart';
 import MetricsPanel from '../components/MetricsPanel';
-import TradeTable from '../components/TradesTable';
+import TradeTable from '../components/TradeTable';
 
 // "/results" — the report: final capital, equity curve, metrics, trades.
 function ResultsPage() {

@@ -14,7 +14,8 @@ Each: `<Name>.tsx` + `.stories.tsx` (+ `.css` using tokens.css). A new reusable 
 - **data-display/** `Card({ title, children })` — MUI Paper + overline title ✅
 - **data-display/** `StatTile({ label, value, delta, hint })` — one metric, mono value, signed delta colour ✅
 - **data-display/** `Badge({ children, tone })` — tone = meaning (up/down/warn/mock/neutral/accent) ✅
-- **data-display/** `DataTable({ rows, columns, empty })` — TanStack Table v9 `useTable`, sortable ⬜
+- **data-display/** `DataTable({ rows, columns, rowKey, ariaLabel, empty? })` — MUI Table on typed columns `DataTableColumn<T> { id, header, align?, mono?, cell(row) }`; stable `rowKey`; empty state replaces the table; hover on every row; rows are not clickable (to navigate: a link or a button in a cell) ✅. No sorting yet: it would be optional fields on the column + TanStack Table (kept as a dependency) driving the rows. Used by `TradeTable`; `TokenTable` (memecoin) migrates in a PR after #101 is merged.
+  - `clickableProps(activate)` → `fromInnerControl(event)` (local)
 - **charts/** `TimeSeriesChart({ points, markers?, height })` — lightweight-charts line + optional markers (tone → token), created/removed in useEffect, themed from tokens; shows hours on the time axis when the points are < 1 day apart (`isIntradaySeries`) ✅
 - **feedback/** `ErrorMessage({ title?, message? })` — page error banner (MUI Alert + AlertTitle, role=alert, keeps \n); nothing without a title or a message ✅
 - **feedback/** `Loader({ active, label })` — page progress bar (MUI LinearProgress); nothing if inactive ✅

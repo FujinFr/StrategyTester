@@ -32,7 +32,7 @@
 - `RulePreview({ rule, attempts })` — Card: LONG/SHORT lines with Badges + folded raw JSON ✅
   - `describeRule(rule)` ✅ → utils/describe-rule.ts
 - `MetricsPanel({ resultMetrics })` — the 7 metrics as StatTiles (formatPercent/formatNumber) ✅
-- `TradeTable({ trades })` — MUI Table, Badge for side/result, formatUtc ✅
+- `TradeTable({ trades })` — columns (`COLUMNS`) on the shared `DataTable` (common/components), Badge for side/result, formatUtc ✅
 - `EquityChart` ✅ — equity curve, via common/components (charts/TimeSeriesChart)
   - `toTimeSeries(equity)` — EquityPoint[] → TimeSeriesPoint[] ✅
   - `toTradeMarkers(trades)` — utils/trade-markers: entry arrow (L ▲ below / S ▼ above) + exit dot coloured by returnPct sign, sorted by time ✅
