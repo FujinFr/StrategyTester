@@ -26,14 +26,18 @@ namespace st {
     CandleColumns candleColumns(const std::vector<Candle> &candles)
     {
         CandleColumns columns;
+        columns.opens.reserve(candles.size());
         columns.highs.reserve(candles.size());
         columns.lows.reserve(candles.size());
         columns.closes.reserve(candles.size());
+        columns.volumes.reserve(candles.size());
         for (const Candle &c : candles)
         {
+            columns.opens.push_back(c.openPrice);
             columns.highs.push_back(c.highest);
             columns.lows.push_back(c.lowest);
             columns.closes.push_back(c.closePrice);
+            columns.volumes.push_back(c.volume);
         }
         return columns;
     }
