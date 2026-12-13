@@ -1,6 +1,6 @@
 // Process entry point: build the app, listen. Nothing else.
 import 'reflect-metadata';
-import { INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { SwaggerModule } from '@nestjs/swagger';

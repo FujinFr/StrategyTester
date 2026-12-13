@@ -7,7 +7,8 @@
 # Vert ici = compilation C++ sous Linux, frontiere koffi, et contrat REST prouves d'un coup.
 #
 # Note : le filtre `paths` inclut engine/** — une modification du moteur doit
-# relancer ce job, puisque la lib est recompilee avant de tester.
+# relancer ce job, puisque la lib est recompilee avant de tester — et schema/** : les tests
+# Jest du validateur lisent schema/strategy-rule.schema.json et ses exemples.
 
 name: backend
 
@@ -19,6 +20,15 @@ on:
     paths:
       - "StrategyTester/backend/**"
       - "StrategyTester/engine/**"
+      - "StrategyTester/schema/**"
+      - "StrategyTester/Makefile"
+      - ".github/workflows/backend.yml"
+  pull_request: # checked before the merge; never pull_request_target (a fork gets no secret, a read-only token)
+    branches: [main]
+    paths:
+      - "StrategyTester/backend/**"
+      - "StrategyTester/engine/**"
+      - "StrategyTester/schema/**"
       - "StrategyTester/Makefile"
       - ".github/workflows/backend.yml"
 
@@ -53,6 +63,8 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+      - name: Lint
+        run: npm run lint
 
       # cmake/make/g++ sont deja sur le runner.
       - name: Setup vcpkg

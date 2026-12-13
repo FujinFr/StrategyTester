@@ -1,6 +1,7 @@
 // Pure translation of the engine's flat output buffers into domain objects.
+import type { IEquityPoint, IMetrics, ITrade } from '../interfaces/engine.interface';
 import {
-  CANDLE_STRIDE, ESide, IEquityPoint, IMetrics, ITrade, SIDE_LONG, SIDE_SHORT, TRADE_STRIDE,
+  CANDLE_STRIDE, ESide, SIDE_LONG, SIDE_SHORT, TRADE_STRIDE,
 } from '../interfaces/engine.interface';
 
 export function readMetrics(m: Float64Array): IMetrics {

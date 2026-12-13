@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { config as loadDotenv } from 'dotenv';
-import { INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
