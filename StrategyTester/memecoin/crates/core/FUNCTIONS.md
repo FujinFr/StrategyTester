@@ -30,8 +30,8 @@ Role: pure: curve maths, filters, score, tweet checks — no I/O.
 - ✅ `CurveState::progress_bps(initial_real_token_reserves)` — tokens sold / sellable tokens, 0..=10 000
 
 ## filters/ — eliminatory filters (spec § 6) + data freshness (spec § 5), pure decision
-- ✅ `observation.rs`: `TokenObservation` (every measurement `Option<Measured<_>>`; `Default` = nothing measured) · `Measured<T>{value, observed_at}` · `Authorities` · `Bps` (u32 alias)
-- ✅ `config.rs`: `FilterConfig` (`Default` = spec thresholds) · `FilterConfig::validate(self)` → `ValidConfig` | `ConfigError{field, reason}` · `ValidConfig` (private field, `Deref<FilterConfig>`, `TryFrom<FilterConfig>`, `Default`) — the only config `evaluate` accepts (also checks the probe is priceable via `CurveState::buy_quote`, and that `max_slippage_bps` is above the fee floor `protocol + creator`)
+- ✅ `observation.rs`: `TokenObservation` (every measurement `Option<Measured<_>>`; `Default` = nothing measured; the last four fields — `volume_5m_lamports`, `trades_5m`, `distinct_sellers_5m`, `round_trip_share_bps` — are read by the score only, the filters ignore them) · `Measured<T>{value, observed_at}` · `Authorities` · `Bps` (u32 alias) · `FULL_BPS` (`pub(crate)`, shared with `score/`)
+- ✅ `config.rs`: `FilterConfig` (`Default` = spec thresholds) · `FilterConfig::validate(self)` → `ValidConfig` | `ConfigError{field, reason}` · `ConfigError{field, reason}` is shared with `score/` · `ValidConfig` (private field, `Deref<FilterConfig>`, `TryFrom<FilterConfig>`, `Default`) — the only config `evaluate` accepts (also checks the probe is priceable via `CurveState::buy_quote`, and that `max_slippage_bps` is above the fee floor `protocol + creator`)
 - ✅ `report.rs`: `Status` (ordered best→worst: EligiblePaper < Watched < Quarantine < Rejected) · `Criterion` · `Reason` (+ `Reason::status()`) · `FilterReport{status, reasons}`
 - ✅ `evaluate(obs, &ValidConfig, now) -> FilterReport` — runs EVERY check, status = worst reason
   - ✅ `check_age` · `check_curve` (depth + slippage, one freshness check) · `check_buyers` · `check_creator_share` · `check_early_buys` · `check_top_holders` · `check_creator_sells` · `check_authorities`
@@ -39,4 +39,15 @@ Role: pure: curve maths, filters, score, tweet checks — no I/O.
     - ✅ `at_most_bps` (share > 100 % → `OutOfRange`) → `judge_max` / `judge_min` — `AboveMaximum`/`BelowMinimum`, or `NearThreshold` inside the margin
     - → `curve.rs` `CurveState::buy_slippage_bps` (fees included)
 
-Tests: `curve.rs` (unit + proptest) · `filters/tests.rs` (spec § 16 fixtures + proptest) · `tests/curve_oracle.rs` (cross-check against `pump-rust-client`, dev-dependency).
+## score/ — opportunity score (spec § 8), pure decision, integers only
+- ✅ `config.rs`: `Ramp{worst, best}` + `Ramp::grade(value) -> Bps` — linear scale 0..=10 000, both directions, clamped, never panics · `ScoreWeights{security, exit, activity, distribution}` (unsigned: no negative weight) + `of(pillar)` / `total()` · `ScoreConfig` (weights 35/15/30/20, `critical_cap_points` 40, one `Ramp` per factor) · `ScoreConfig::for_filters(&FilterConfig)` — freshness, probe, fees and the limits a scale starts from are READ from the filter config actually used by `evaluate` (no drift); `Default` = `for_filters(&FilterConfig::default())` · `ScoreConfig::validate(self)` → `ValidScoreConfig` | `ConfigError` (→ `filters` `ConfigError`: weights sum 100, cap < 100, ramps with two different ends, share ramps ≤ 10 000, probe priceable via `CurveState::buy_quote`) · `ValidScoreConfig` (private field, `Deref`, `TryFrom`, `Default`)
+- ✅ `report.rs`: `Pillar` · `Factor` (13, `Factor::pillar()`) · `Absence` (NotObserved / Stale / ObservedInTheFuture / Unusable) · `Outcome` (Graded / Missing) · `FactorScore` · `SubScore` / `SubScores` · `Positive` · `MissingData` · `Risk` (+ `level()`: Critical caps, Warning does not) · `Confidence{level, coverage_bps}` · `Score` · `NotScored` · `ScoreReport`
+- ✅ `score(obs, &FilterReport, &ValidScoreConfig, now) -> ScoreReport` — only `EligiblePaper` / `Watched` are scored (else `NotScored` with the blocking reasons); total = `min(Σ pillars, cap)` when a critical risk is present
+  - ✅ `grade_factor(factor, obs, cfg, now) -> Outcome` — one `match` over the 13 factors
+    - ✅ `usable(measure, cfg, now)` — value if present and fresh, else an `Absence` (twin of the filters' `fresh`)
+    - ✅ `share_grade` (share > 100 % → `Unusable`) · `slippage_grade` (→ `curve.rs` `buy_slippage_bps`) · `buy_pressure_grade` · `average_trade_grade` · `trades_per_buyer_grade` — ratios with a zero denominator → `Unusable`
+  - ✅ `sub_score(pillar, factors, cfg)` — `floor(weight × Σ grades / (count × 10 000))`, missing = 0, one single floor (`pub(super)`, tested directly)
+  - ✅ `risks_of(obs, filter, cfg, now)` — `ActiveAuthority` and `ArtificialVolume` (critical), then the filters' `NearThreshold` as `NearFilterLimit` (warning)
+  - ✅ `positives_of` · `missing_of` · `confidence_of` (weighted share of graded factors → High / Medium / Low)
+
+Tests: `curve.rs` (unit + proptest) · `filters/tests.rs` (spec § 16 fixtures + proptest) · `score/tests.rs` (config, derived-scale refusals, single-floor pillar, scales, § 16 fixtures, missing data, proptests: bounded, monotone, missing ≤ data, critical ⇒ cap, gate) · `tests/curve_oracle.rs` (cross-check against `pump-rust-client`, dev-dependency).

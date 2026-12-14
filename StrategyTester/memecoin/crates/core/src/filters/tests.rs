@@ -52,6 +52,7 @@ fn healthy() -> TokenObservation {
             },
             5,
         ),
+        ..TokenObservation::default()
     }
 }
 
@@ -575,6 +576,7 @@ fn arb_observation() -> impl Strategy<Value = TokenObservation> {
                     top10_share_bps: top10,
                     creator_sold_bps: sold,
                     authorities,
+                    ..TokenObservation::default()
                 }
             },
         )

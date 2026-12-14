@@ -7,11 +7,12 @@ use thiserror::Error;
 use super::observation::{Bps, FULL_BPS};
 use crate::curve::{CurveState, FeeBps, LAMPORTS_PER_SOL};
 
-/// A threshold that makes no sense, with the field name so the message tells what to fix.
+/// A threshold, weight or scale that makes no sense (filters and score share this error), with
+/// the field name so the message tells what to fix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-#[error("invalid filter config: {field}: {reason}")]
+#[error("invalid config: {field}: {reason}")]
 pub struct ConfigError {
-    /// Name of the offending field of [`FilterConfig`].
+    /// Name of the offending field.
     pub field: &'static str,
     /// Why it is refused.
     pub reason: &'static str,

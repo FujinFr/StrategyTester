@@ -14,7 +14,7 @@ use crate::curve::CurveState;
 pub type Bps = u32;
 
 /// 100 % in basis points: the largest value a share can take.
-pub(super) const FULL_BPS: Bps = crate::curve::FULL_BPS as Bps;
+pub(crate) const FULL_BPS: Bps = crate::curve::FULL_BPS as Bps;
 
 /// A value together with the instant (Unix seconds) it was observed.
 ///
@@ -57,4 +57,16 @@ pub struct TokenObservation {
     pub creator_sold_bps: Option<Measured<Bps>>,
     /// Mint / freeze authorities.
     pub authorities: Option<Measured<Authorities>>,
+
+    // The measures below are read by the opportunity score (`crate::score`) only: the filters
+    // ignore them, so a token without them is judged exactly as before.
+    /// Volume traded over the last 5 minutes (buys + sells), in lamports.
+    pub volume_5m_lamports: Option<Measured<u64>>,
+    /// Number of trades over the last 5 minutes.
+    pub trades_5m: Option<Measured<u32>>,
+    /// Distinct sellers over the last 5 minutes (a wallet count, never a count of independent investors).
+    pub distinct_sellers_5m: Option<Measured<u32>>,
+    /// Share of the 5-minute volume traded by wallets that both bought and sold the token inside
+    /// the window (repeated round trips: the usual shape of artificial volume).
+    pub round_trip_share_bps: Option<Measured<Bps>>,
 }
