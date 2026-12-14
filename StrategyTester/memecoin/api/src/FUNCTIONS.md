@@ -37,7 +37,7 @@ Has its own FUNCTIONS.md (module, Mongoose options, lifecycle service).
 
 ## common/
 - `filters/api-exception.filter.ts` — `ApiExceptionFilter`: every error → RFC 9457 problem details (`IProblemDetails`), 500 never leaks its message ✅
-- `guards/admin.guard.ts` — `AdminGuard`: Bearer ADMIN_API_TOKEN, compared with `safeEqual` ⬜ (not wired)
+- `guards/admin.guard.ts` — `AdminGuard`: Bearer ADMIN_API_TOKEN (scheme case-insensitive), compared with `safeEqual`; 401 when missing or wrong, checked before the validation pipes ✅ (used by `WalletsController` POST/DELETE)
 - `validators/is-solana-address.validator.ts` — `IsSolanaAddress()`: class-validator decorator, base58 decoding to 32 bytes (`isAddress` of @solana/addresses) ✅
 - `validators/is-iso-date-time.validator.ts` — `IsIsoDateTime()` + `parseIsoDateTime(value)`: only `YYYY-MM-DDTHH:mm:ss(.s{1,3})?(Z|±hh:mm)` and a real calendar day; returns the `Date` or undefined ✅
 - `interfaces/throttle.constants.ts` — `ONE_MINUTE_MS`
@@ -47,10 +47,10 @@ Has its own FUNCTIONS.md (module, Mongoose options, lifecycle service).
 - `withTimeout(promise, ms, what)` — rejects when the promise has not settled after `ms` (abandons it, does not cancel it) ✅
 
 ## utils/timing-safe.ts
-- `safeEqual(received, expected)` — constant-time compare via SHA-256 + timingSafeEqual ✅ (used by `HeliusAuthGuard`)
+- `safeEqual(received, expected)` — constant-time compare via SHA-256 + timingSafeEqual ✅ (used by `HeliusAuthGuard`, `AdminGuard`)
 
 ## utils/mongo-errors.ts
-- `isDuplicateKeyError(error)` — true for a MongoDB E11000 (unique index broken) ✅
+- `isDuplicateKeyError(error)` — true for a MongoDB E11000 (unique index broken) ✅ (used by `JobsRepository`, `WalletsRepository`)
 
 ## interfaces/memecoin.types.ts
 - `TOKEN_STATUSES` (value, the `enum` of the Token schema), `TokenStatus` (its type), `TweetVerdict` — types

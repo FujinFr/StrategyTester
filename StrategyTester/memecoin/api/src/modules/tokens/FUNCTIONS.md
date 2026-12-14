@@ -26,7 +26,7 @@
 - `TokensRepository.history(token, range, after, take)` — `capturedAt` ascending (unique per token: one index range scan, no SORT; `after.id` unused), `range` inclusive ✅
 
 ## utils/cursor.utils.ts
-- `encodeCursor(at, id)` · `decodeCursor(cursor)` — opaque base64url `{ at: ISO, id: hex }`; an invalid one → `BadRequestException` (400) ✅
+- `encodeCursor(at, id)` · `decodeCursor(cursor)` — opaque base64url `{ at: ISO, id: hex }`; an invalid one → `BadRequestException` (400) ✅ (also used by `WalletsService`)
 - `splitPage(rows, limit)` — rows fetched as `limit + 1` → `{ page, hasMore }` ✅
 
 ## utils/token-mapper.utils.ts (entity record → response DTO; dates ISO strings, Decimal128 → exact decimal strings)
