@@ -7,7 +7,8 @@ import { SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
 import { buildOpenApiDocument, SWAGGER_PATH } from './app.swagger';
-import { Env, nestLogLevels } from './config/env';
+import type { Env } from './config/env';
+import { nestLogLevels } from './config/env';
 
 async function bootstrap(): Promise<void> {
   const app: INestApplication = await NestFactory.create(AppModule);
