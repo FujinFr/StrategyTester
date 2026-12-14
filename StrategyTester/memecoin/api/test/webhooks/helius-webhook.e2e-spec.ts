@@ -2,7 +2,7 @@
 // reported as skipped, see utils/docker.ts). Spec §10.2 and §16: no secret or a wrong one → 401, invalid body → 400,
 // too large → 413, one job per transaction signature (Helius may resend), several events per delivery.
 // MongoDB: https://node.testcontainers.org/modules/mongodb/
-import { INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
 import type { Model } from 'mongoose';
