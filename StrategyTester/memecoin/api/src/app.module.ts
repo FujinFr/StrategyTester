@@ -15,8 +15,8 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module';
 /**
  * Root module. Domains (all routes live under /api/memecoin, see app.setup.ts):
  *   database/  the Mongoose connection (never blocks the start) and the index sync
- *   health     GET /health — the only domain with routes so far
- *   tokens · wallets · tweets · webhooks · paper — skeletons: services throw 'TODO', controllers have no route yet
+ *   health · tokens · paper   routes: /health, /tokens…, /positions, /portfolio (read side)
+ *   wallets · tweets · webhooks — skeletons: services throw 'TODO', controllers have no route yet
  * Every route: helmet headers (app.setup.ts) + a per-IP rate limit (ThrottlerGuard).
  * The env is read and validated when this file is imported: a test sets process.env before loading it.
  */

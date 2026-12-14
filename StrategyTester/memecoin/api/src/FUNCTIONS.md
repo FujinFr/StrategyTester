@@ -26,7 +26,7 @@ Layout mirrors `backend/src`: one Nest module per domain in `modules/`, each wit
   - cors is not set yet ⬜
 
 ## config/env.ts
-- `validateEnv(source)` — Zod-validated env (incl. `RATE_LIMIT_PER_MIN`, default 120): the `validate` hook of ConfigModule ✅
+- `validateEnv(source)` — Zod-validated env (incl. `RATE_LIMIT_PER_MIN`, default 120, and `PAPER_INITIAL_CAPITAL_LAMPORTS`, a u64 as digits, default 10 SOL): the `validate` hook of ConfigModule ✅
 - `nestLogLevels(level)` — LOG_LEVEL → Nest log levels ✅
 
 ## database/

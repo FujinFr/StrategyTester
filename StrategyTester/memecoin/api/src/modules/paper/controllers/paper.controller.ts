@@ -1,8 +1,38 @@
-// GET /portfolio, /positions, /performance · POST /paper-trading/start|stop (admin). No route yet.
+// GET /positions, /positions/:id, /portfolio (spec §14): one line each, delegated to PaperService. Read-only.
+// /performance and POST /paper-trading/start|stop (admin) have no route yet.
 // Live updates later: Server-Sent Events (@Sse) + EventSource on the front.
-import { Controller } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Param, Query } from '@nestjs/common';
+import { ApiBadRequestResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ListPositionsQueryDto, PositionParamsDto } from '../dto/paper.dto';
+import { PortfolioDto, PositionDetailDto, PositionPageDto } from '../dto/paper-response.dto';
+import { PaperService } from '../services/paper.service';
 
 @ApiTags('Paper trading')
 @Controller()
-export class PaperController {}
+export class PaperController {
+  constructor(private readonly paperService: PaperService) {}
+
+  @ApiOperation({ summary: 'Paper positions, newest first, paginated by cursor' })
+  @ApiOkResponse({ type: PositionPageDto })
+  @ApiBadRequestResponse({ description: 'Invalid status, limit or cursor' })
+  @Get('positions')
+  list(@Query() query: ListPositionsQueryDto): Promise<PositionPageDto> {
+    return this.paperService.list(query);
+  }
+
+  @ApiOperation({ summary: 'One paper position and its decision journal (trades)' })
+  @ApiOkResponse({ type: PositionDetailDto })
+  @ApiBadRequestResponse({ description: 'The id is not an ObjectId' })
+  @ApiNotFoundResponse({ description: 'Unknown position' })
+  @Get('positions/:id')
+  get(@Param() params: PositionParamsDto): Promise<PositionDetailDto> {
+    return this.paperService.get(params.id);
+  }
+
+  @ApiOperation({ summary: 'Simulated capital, realized PnL and positions by status' })
+  @ApiOkResponse({ type: PortfolioDto })
+  @Get('portfolio')
+  portfolio(): Promise<PortfolioDto> {
+    return this.paperService.portfolio();
+  }
+}
