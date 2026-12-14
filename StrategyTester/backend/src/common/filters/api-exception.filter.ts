@@ -16,6 +16,9 @@ import { MarketDataRequestError, MarketDataUnavailableError } from '../../market
 import { AiUnavailableError, RuleGenerationError } from '../../strategy/errors/strategy.errors';
 import { IProblemDetails, NOT_FROM_ENGINE } from '../interfaces/problem-details.interface';
 
+// `status` is a plain number: comparing it to the enum member directly trips no-unsafe-enum-comparison
+const TOO_MANY_REQUESTS: number = HttpStatus.TOO_MANY_REQUESTS;
+
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(ApiExceptionFilter.name);
@@ -36,7 +39,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
       engineCode,
     };
     const response: Response = http.getResponse<Response>();
-    if (status === HttpStatus.TOO_MANY_REQUESTS) {
+    if (status === TOO_MANY_REQUESTS) {
       setStandardRetryAfter(response);
     }
     response.status(status).type('application/problem+json').json(body);
@@ -97,7 +100,7 @@ function isBodyParserError(exception: unknown): exception is { status: number; m
 function httpDetail(exception: HttpException): string {
   const response: string | object = exception.getResponse();
   if (typeof response === 'object' && response !== null && 'message' in response) {
-    const message = (response as { message: unknown }).message;
+    const message = response.message;
     return Array.isArray(message) ? message.join(', ') : String(message);
   }
   return exception.message;

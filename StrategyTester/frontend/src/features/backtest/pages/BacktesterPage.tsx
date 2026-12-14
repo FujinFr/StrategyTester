@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { type BacktestRequest, type BacktestResponse } from '../types';
 import { runBacktest } from '../api/client';
-import { errorMessage } from '../utils/error-message';
+import { describeHttpError, type ErrorDescription } from '../utils/describe-http-error';
 import StrategyForm from '../components/StrategyForm';
 import { useNavigate } from 'react-router-dom';
 import { Card, ErrorMessage, Loader, PageHeader } from '@/common/components';
@@ -10,7 +10,7 @@ import { Card, ErrorMessage, Loader, PageHeader } from '@/common/components';
 // page avec le form ET le bouton pour run le submit
 function BacktesterPage() {
 
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorDescription | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const navigate = useNavigate();
 
@@ -24,7 +24,7 @@ function BacktesterPage() {
       // envoie les resultats a la page dediee
       navigate('/results', { state: resOfBacktest });
     } catch (e) {
-      setError(errorMessage(e));
+      setError(describeHttpError(e));
     } finally {
       setLoading(false);
     }
@@ -43,7 +43,7 @@ function BacktesterPage() {
         <StrategyForm onRun={handleRunBacktest} loading={loading} />
       </Card>
       <Loader active={loading} label="Backtest en cours" />
-      <ErrorMessage message={error} />
+      <ErrorMessage title={error?.title} message={error?.detail} />
     </div>
   )
 }

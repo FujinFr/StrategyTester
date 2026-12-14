@@ -1,9 +1,20 @@
 #include "rules/parser/rule_parser.hpp"
 
+#include "indicators/ad/ad_node.hpp"
+#include "indicators/adosc/adosc_node.hpp"
 #include "indicators/aroon/aroon_node.hpp"
+#include "indicators/avgprice/avgprice_node.hpp"
 #include "indicators/atr/atr_node.hpp"
 #include "indicators/bbands/bbands_node.hpp"
 #include "indicators/macd/macd_node.hpp"
+#include "indicators/medprice/medprice_node.hpp"
+#include "indicators/mfi/mfi_node.hpp"
+#include "indicators/obv/obv_node.hpp"
+#include "indicators/sar/sar_node.hpp"
+#include "indicators/trange/trange_node.hpp"
+#include "indicators/typprice/typprice_node.hpp"
+#include "indicators/ultosc/ultosc_node.hpp"
+#include "indicators/wclprice/wclprice_node.hpp"
 #include "indicators/stoch/stoch_node.hpp"
 #include "indicators/stoch/stoch_output.hpp"
 #include "indicators/stochrsi/stochrsi_node.hpp"
@@ -82,6 +93,10 @@ namespace st {
             {"stoch", {"fastk_period", "slowk_period", "slowd_period", "output"}},
             {"stochrsi", {"source", "period", "fastk_period", "fastd_period", "output"}},
             {"aroon", {"period", "output"}},
+            {"trange", {}}, {"obv", {}}, {"ad", {}},
+            {"avgprice", {}}, {"medprice", {}}, {"typprice", {}}, {"wclprice", {}},
+            {"adosc", {"fast_period", "slow_period"}}, {"mfi", {"period"}},
+            {"sar", {"acceleration", "maximum"}}, {"ultosc", {"period1", "period2", "period3"}},
             {"atr", {"period"}}, {"natr", {"period"}}, {"adx", {"period"}}, {"adxr", {"period"}}, {"cci", {"period"}}, {"willr", {"period"}}, {"dx", {"period"}},
             {"gt", {"left", "right"}}, {"gte", {"left", "right"}}, {"lt", {"left", "right"}},
             {"lte", {"left", "right"}}, {"eq", {"left", "right"}}, {"neq", {"left", "right"}},
@@ -112,11 +127,6 @@ namespace st {
             DepthGuard(const DepthGuard &) = delete;
             DepthGuard &operator=(const DepthGuard &) = delete;
         };
-
-        // Indicators the schema lists but the engine does not compute yet.
-        const char *const kNotImplemented[] = {
-            "trange", "obv", "ad", "adosc", "mfi",
-            "avgprice", "medprice", "typprice", "wclprice", "sar", "ultosc"};
 
         [[noreturn]] void fail(const std::string &path, const std::string &why)
         {
@@ -217,6 +227,27 @@ namespace st {
             return value;
         }
 
+        // finite number in ]0, 1] (schema: exclusiveMinimum 0, maximum 1); an absent key gives `defaultValue`
+        double unitStepOf(const json &node, const char *key, const std::string &path, double defaultValue)
+        {
+            const auto it = node.find(key);
+            if (it == node.end())
+            {
+                return defaultValue;
+            }
+            const std::string at = path + "." + key;
+            if (!it->is_number())
+            {
+                fail(at, "expected a number");
+            }
+            const double value = it->get<double>();
+            if (!std::isfinite(value) || value <= 0.0 || value > 1.0)
+            {
+                fail(at, "must be in ]0, 1]");
+            }
+            return value;
+        }
+
         // the string at `key` mapped to its enum; `choices` keeps the schema's order for the error message
         template <typename Enum>
         Enum enumOf(const json &node, const char *key, const std::string &path,
@@ -244,13 +275,6 @@ namespace st {
 
         [[noreturn]] void unknownType(const std::string &type, const std::string &path)
         {
-            for (const char *name : kNotImplemented)
-            {
-                if (type == name)
-                {
-                    fail(path, "type '" + type + "' not implemented yet");
-                }
-            }
             fail(path + ".type", "unknown '" + type + "'");
         }
 
@@ -377,6 +401,45 @@ namespace st {
             return withPath(path, [&] { return std::make_unique<AroonNode>(period, output); });
         }
 
+        // leaf with no parameter at all (trange, obv, ad, price transforms): the allowed-keys table already refused any extra key
+        template <typename Node>
+        std::unique_ptr<ValueNode> leafNode(const json &, const std::string &)
+        {
+            return std::make_unique<Node>();
+        }
+
+        // Chaikin A/D oscillator: 2 optional periods (schema defaults 3/10); fast < slow is checked by the node
+        std::unique_ptr<ValueNode> adoscNode(const json &node, const std::string &path)
+        {
+            const int fast = optionalPeriodOf(node, "fast_period", path, 3);
+            const int slow = optionalPeriodOf(node, "slow_period", path, 10);
+            return withPath(path, [&] { return std::make_unique<AdoscNode>(fast, slow); });
+        }
+
+        // Money flow index: required period (no default in the schema)
+        std::unique_ptr<ValueNode> mfiNode(const json &node, const std::string &path)
+        {
+            const int period = periodOf(node, "period", path);
+            return withPath(path, [&] { return std::make_unique<MfiNode>(period); });
+        }
+
+        // Parabolic SAR: 2 optional steps (schema defaults 0.02 / 0.2); acceleration <= maximum is checked by the node
+        std::unique_ptr<ValueNode> sarNode(const json &node, const std::string &path)
+        {
+            const double acceleration = unitStepOf(node, "acceleration", path, 0.02);
+            const double maximum = unitStepOf(node, "maximum", path, 0.2);
+            return withPath(path, [&] { return std::make_unique<SarNode>(acceleration, maximum); });
+        }
+
+        // Ultimate oscillator: 3 optional periods (schema defaults 7/14/28); strictly increasing is checked by the node
+        std::unique_ptr<ValueNode> ultoscNode(const json &node, const std::string &path)
+        {
+            const int period1 = optionalPeriodOf(node, "period1", path, 7);
+            const int period2 = optionalPeriodOf(node, "period2", path, 14);
+            const int period3 = optionalPeriodOf(node, "period3", path, 28);
+            return withPath(path, [&] { return std::make_unique<UltoscNode>(period1, period2, period3); });
+        }
+
         using ValueBuilder = std::unique_ptr<ValueNode> (*)(const json &, const std::string &);
 
         std::unique_ptr<ValueNode> parseValue(const json &node, const std::string &path)
@@ -451,8 +514,26 @@ namespace st {
                 {"cci", &hlcNode<CciNode>},
                 {"willr", &hlcNode<WillrNode>},
                 {"dx", &hlcNode<DxNode>},
+                {"mfi", &mfiNode},
+                {"ultosc", &ultoscNode},
             };
             if (const auto build = hlcNodes.find(type); build != hlcNodes.end())
+            {
+                return build->second(node, path);
+            }
+            // parameterless leaves, then the leaves with their own parameters
+            static const std::unordered_map<std::string, ValueBuilder> otherLeaves = {
+                {"trange", &leafNode<TrangeNode>},
+                {"obv", &leafNode<ObvNode>},
+                {"ad", &leafNode<AdNode>},
+                {"avgprice", &leafNode<AvgpriceNode>},
+                {"medprice", &leafNode<MedpriceNode>},
+                {"typprice", &leafNode<TyppriceNode>},
+                {"wclprice", &leafNode<WclpriceNode>},
+                {"adosc", &adoscNode},
+                {"sar", &sarNode},
+            };
+            if (const auto build = otherLeaves.find(type); build != otherLeaves.end())
             {
                 return build->second(node, path);
             }

@@ -3,6 +3,7 @@
 #   make test-rules     => assertions des noeuds d'AST (Voie B), cible isolee
 #   make run-backend    => API Node :8080 (recompile la lib C++ avant)
 #   make test-backend   => tests du backend (pont koffi + HTTP)
+#   make smoke-ollama   => test de fumee opt-in avec un vrai Ollama (OLLAMA_MODEL requis), hors CI
 #   make run-frontend   => front Vite :5173
 
 ENGINE_BUILD := engine/build
@@ -60,6 +61,12 @@ test-indicators:
 	cmake --build $(TESTS_BUILD) --target test_indicators
 	./$(TESTS_BUILD)/test_indicators
 
+# Voie B catalogue wave 3: the 11 OHLCV leaves vs hand-computed values and naive oracles.
+test-catalogue:
+	cmake -S engine/tests -B $(TESTS_BUILD) $(VCPKG_FLAGS)
+	cmake --build $(TESTS_BUILD) --target test_catalogue
+	./$(TESTS_BUILD)/test_catalogue
+
 test-parser:
 	cmake -S engine/tests -B $(TESTS_BUILD) $(VCPKG_FLAGS)
 	cmake --build $(TESTS_BUILD) --target test_parser
@@ -71,6 +78,13 @@ run-backend: build-engine
 test-backend: build-engine
 	cd backend && ENGINE_LIB_PATH=$(ENGINE_LIB) npm test
 
+# Opt-in smoke test with a REAL Ollama (never in CI, not part of test-backend): French sentences go through
+# /api/strategy/parse then /api/backtest/rule on frozen candles; the report lands in backend/smoke-reports/ (git-ignored).
+#   OLLAMA_MODEL=qwen3:30b-a3b make smoke-ollama     (OLLAMA_URL defaults to http://localhost:11434)
+smoke-ollama: build-engine
+	@test -n "$(OLLAMA_MODEL)" || { echo "OLLAMA_MODEL is required, e.g. OLLAMA_MODEL=qwen3:30b-a3b make smoke-ollama"; exit 1; }
+	cd backend && ENGINE_LIB_PATH=$(ENGINE_LIB) npm run smoke:ollama
+
 run-frontend:
 	cd frontend && npm run dev
 
@@ -78,4 +92,4 @@ clean:
 	rm -rf $(ENGINE_BUILD) $(TESTS_BUILD)
 	rm -rf backend/dist
 
-.PHONY: build-engine run-engine test-engine test-rules test-guards test-equivalence test-indicators test-parser run-backend test-backend run-frontend clean
+.PHONY: build-engine run-engine test-engine test-rules test-guards test-equivalence test-indicators test-catalogue test-parser run-backend test-backend run-frontend clean

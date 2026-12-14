@@ -64,7 +64,11 @@
         { "$ref": "#/$defs/v_stochrsi" },
         { "$ref": "#/$defs/v_aroon" },
         { "$ref": "#/$defs/v_volatility" },
-        { "$ref": "#/$defs/v_volume" },
+        { "$ref": "#/$defs/v_trange" },
+        { "$ref": "#/$defs/v_obv" },
+        { "$ref": "#/$defs/v_ad" },
+        { "$ref": "#/$defs/v_adosc" },
+        { "$ref": "#/$defs/v_mfi" },
         { "$ref": "#/$defs/v_priceTransform" },
         { "$ref": "#/$defs/v_sar" },
         { "$ref": "#/$defs/v_ultosc" }
@@ -163,8 +167,8 @@
       "properties": {
         "type": { "const": "macd" },
         "source": { "$ref": "#/$defs/valueNode" },
-        "fast_period": { "$ref": "#/$defs/period", "default": 12 },
-        "slow_period": { "$ref": "#/$defs/period", "default": 26 },
+        "fast_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "default": 12 },
+        "slow_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "default": 26 },
         "signal_period": { "$ref": "#/$defs/period", "default": 9 },
         "output": {
           "enum": ["macd", "signal", "hist"],
@@ -181,7 +185,7 @@
       "properties": {
         "type": { "const": "bbands" },
         "source": { "$ref": "#/$defs/valueNode" },
-        "period": { "$ref": "#/$defs/period" },
+        "period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2 },
         "stddev_up": { "$ref": "#/$defs/positiveNumber", "default": 2 },
         "stddev_down": { "$ref": "#/$defs/positiveNumber", "default": 2 },
         "output": { "enum": ["upper", "middle", "lower"] }
@@ -211,7 +215,7 @@
       "properties": {
         "type": { "const": "stochrsi" },
         "source": { "$ref": "#/$defs/valueNode" },
-        "period": { "$ref": "#/$defs/period", "default": 14 },
+        "period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "default": 14 },
         "fastk_period": { "$ref": "#/$defs/period", "default": 5 },
         "fastd_period": { "$ref": "#/$defs/period", "default": 3 },
         "output": { "enum": ["k", "d"] }
@@ -225,7 +229,7 @@
       "required": ["type", "period", "output"],
       "properties": {
         "type": { "const": "aroon" },
-        "period": { "$ref": "#/$defs/period" },
+        "period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2 },
         "output": { "enum": ["up", "down", "osc"] }
       }
     },
@@ -235,32 +239,71 @@
       "description": "Pas de champ source : ces indicateurs ont besoin de plusieurs series et les lisent directement dans les bougies.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["type"],
+      "required": ["type", "period"],
       "properties": {
-        "type": { "enum": ["atr", "natr", "trange", "adx", "adxr", "cci", "willr", "dx"] },
+        "type": { "enum": ["atr", "natr", "adx", "adxr", "cci", "willr", "dx"] },
         "period": { "$ref": "#/$defs/period" }
       },
-      "allOf": [
-        {
-          "if": { "properties": { "type": { "const": "trange" } }, "required": ["type"] },
-          "then": { "not": { "required": ["period"] } },
-          "else": { "required": ["period"] }
-        }
-      ],
       "examples": [{ "type": "atr", "period": 14 }]
     },
 
-    "v_volume": {
-      "title": "Indicateurs de volume (lisent close/volume, parfois high/low)",
+    "v_trange": {
+      "title": "True Range (lit high/low/close, aucun parametre)",
       "type": "object",
       "additionalProperties": false,
       "required": ["type"],
       "properties": {
-        "type": { "enum": ["obv", "ad", "adosc", "mfi"] },
-        "period": { "$ref": "#/$defs/period" },
-        "fast_period": { "$ref": "#/$defs/period", "default": 3 },
-        "slow_period": { "$ref": "#/$defs/period", "default": 10 }
-      }
+        "type": { "const": "trange" }
+      },
+      "examples": [{ "type": "trange" }]
+    },
+
+    "v_obv": {
+      "title": "On Balance Volume (lit close et volume, aucun parametre)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "obv" }
+      },
+      "examples": [{ "type": "obv" }]
+    },
+
+    "v_ad": {
+      "title": "Accumulation/Distribution (lit high/low/close/volume, aucun parametre)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "ad" }
+      },
+      "examples": [{ "type": "ad" }]
+    },
+
+    "v_adosc": {
+      "title": "Chaikin A/D Oscillator (lit high/low/close/volume)",
+      "description": "fast_period < slow_period, tenu par le moteur (JSON Schema ne compare pas deux champs).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "adosc" },
+        "fast_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "default": 3 },
+        "slow_period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2, "default": 10 }
+      },
+      "examples": [{ "type": "adosc", "fast_period": 3, "slow_period": 10 }]
+    },
+
+    "v_mfi": {
+      "title": "Money Flow Index (lit high/low/close/volume)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "period"],
+      "properties": {
+        "type": { "const": "mfi" },
+        "period": { "$ref": "#/$defs/period", "type": "integer", "minimum": 2 }
+      },
+      "examples": [{ "type": "mfi", "period": 14 }]
     },
 
     "v_priceTransform": {
@@ -275,6 +318,7 @@
 
     "v_sar": {
       "title": "Parabolic SAR",
+      "description": "acceleration <= maximum, tenu par le moteur (JSON Schema ne compare pas deux champs).",
       "type": "object",
       "additionalProperties": false,
       "required": ["type"],
@@ -287,6 +331,7 @@
 
     "v_ultosc": {
       "title": "Ultimate Oscillator (3 periodes)",
+      "description": "period1 < period2 < period3, tenu par le moteur (JSON Schema ne compare pas plusieurs champs).",
       "type": "object",
       "additionalProperties": false,
       "required": ["type"],

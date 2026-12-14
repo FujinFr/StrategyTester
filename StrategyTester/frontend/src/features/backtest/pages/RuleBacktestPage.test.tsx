@@ -69,7 +69,7 @@ describe('RuleBacktestPage', () => {
     const user = userEvent.setup();
     renderPage();
     await translate(user);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Service unavailable: Local AI unavailable');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Service indisponible.*Local AI unavailable/s);
   });
 
   it('shows the engine message when the backtest rejects the rule', async () => {
@@ -82,7 +82,22 @@ describe('RuleBacktestPage', () => {
     await screen.findByText('SMA(10) > SMA(30)');
     await fillMarket(user);
     await user.click(screen.getByRole('button', { name: /lancer le backtest/i }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Impossible value: window too short');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Valeur impossible.*window too short/s);
+  });
+
+  it('shows the targeted message with the JSON path when the rule is invalid (400, engineCode 5)', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json(200, { rule, attempts: 1 }))
+      .mockResolvedValueOnce(json(400, { status: 400, detail: 'long.left.period: must be in [1, 5000], got 0', engineCode: 5 }));
+    const user = userEvent.setup();
+    renderPage();
+    await translate(user);
+    await screen.findByText('SMA(10) > SMA(30)');
+    await fillMarket(user);
+    await user.click(screen.getByRole('button', { name: /lancer le backtest/i }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Règle invalide');
+    expect(alert).toHaveTextContent('long.left.period: must be in [1, 5000], got 0');
   });
 
   it('hides the previous rule as soon as the text is edited', async () => {
@@ -101,7 +116,7 @@ describe('RuleBacktestPage', () => {
     const user = userEvent.setup();
     renderPage();
     await translate(user);
-    expect(await screen.findByRole('alert')).toHaveTextContent(/rephrase/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Reformulez votre stratégie/);
   });
 
   it('reports a network failure', async () => {
@@ -109,7 +124,7 @@ describe('RuleBacktestPage', () => {
     const user = userEvent.setup();
     renderPage();
     await translate(user);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Network error: Failed to fetch');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Serveur injoignable.*Failed to fetch/s);
   });
 
   it('disables Translate while the text is blank', () => {

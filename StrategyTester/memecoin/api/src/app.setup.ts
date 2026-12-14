@@ -1,12 +1,19 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { json } from 'express';
 import helmet from 'helmet';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
+import { HELIUS_BODY_LIMIT, HELIUS_ROUTE, WEBHOOKS_ROUTE } from './modules/webhooks/webhooks.constants';
+
+const API_PREFIX = 'api/memecoin';
 
 /** Security headers, global prefix, validation and error filter: shared by main.ts and the e2e tests. */
 export function configureApp(app: INestApplication): void {
   // helmet defaults: CSP, nosniff, frame-ancestors none, HSTS… Swagger UI's assets are same-origin files.
   app.use(helmet());
-  app.setGlobalPrefix('api/memecoin');
+  // the Helius route has its own body limit: this parser is registered before Nest's default one (added at init),
+  // which then skips a body that is already parsed
+  app.use(`/${API_PREFIX}/${WEBHOOKS_ROUTE}/${HELIUS_ROUTE}`, json({ limit: HELIUS_BODY_LIMIT }));
+  app.setGlobalPrefix(API_PREFIX);
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new ApiExceptionFilter());
 }

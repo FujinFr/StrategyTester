@@ -31,7 +31,18 @@ set(VOIE_B_SRC
   ${ENGINE_SRC}/src/indicators/bbands/bbands_node.cpp
   ${ENGINE_SRC}/src/indicators/stoch/stoch_node.cpp
   ${ENGINE_SRC}/src/indicators/aroon/aroon_node.cpp
-  ${ENGINE_SRC}/src/indicators/stochrsi/stochrsi_node.cpp)
+  ${ENGINE_SRC}/src/indicators/stochrsi/stochrsi_node.cpp
+  ${ENGINE_SRC}/src/indicators/ad/ad_node.cpp
+  ${ENGINE_SRC}/src/indicators/adosc/adosc_node.cpp
+  ${ENGINE_SRC}/src/indicators/avgprice/avgprice_node.cpp
+  ${ENGINE_SRC}/src/indicators/medprice/medprice_node.cpp
+  ${ENGINE_SRC}/src/indicators/mfi/mfi_node.cpp
+  ${ENGINE_SRC}/src/indicators/obv/obv_node.cpp
+  ${ENGINE_SRC}/src/indicators/sar/sar_node.cpp
+  ${ENGINE_SRC}/src/indicators/trange/trange_node.cpp
+  ${ENGINE_SRC}/src/indicators/typprice/typprice_node.cpp
+  ${ENGINE_SRC}/src/indicators/ultosc/ultosc_node.cpp
+  ${ENGINE_SRC}/src/indicators/wclprice/wclprice_node.cpp)
 
 # tests for the engine itself (not the API)
 add_executable(test_sma_crossover
@@ -132,7 +143,18 @@ add_executable(test_indicators EXCLUDE_FROM_ALL
   ${ENGINE_SRC}/src/indicators/bbands/bbands_node.cpp
   ${ENGINE_SRC}/src/indicators/stoch/stoch_node.cpp
   ${ENGINE_SRC}/src/indicators/aroon/aroon_node.cpp
-  ${ENGINE_SRC}/src/indicators/stochrsi/stochrsi_node.cpp)
+  ${ENGINE_SRC}/src/indicators/stochrsi/stochrsi_node.cpp
+  ${ENGINE_SRC}/src/indicators/ad/ad_node.cpp
+  ${ENGINE_SRC}/src/indicators/adosc/adosc_node.cpp
+  ${ENGINE_SRC}/src/indicators/avgprice/avgprice_node.cpp
+  ${ENGINE_SRC}/src/indicators/medprice/medprice_node.cpp
+  ${ENGINE_SRC}/src/indicators/mfi/mfi_node.cpp
+  ${ENGINE_SRC}/src/indicators/obv/obv_node.cpp
+  ${ENGINE_SRC}/src/indicators/sar/sar_node.cpp
+  ${ENGINE_SRC}/src/indicators/trange/trange_node.cpp
+  ${ENGINE_SRC}/src/indicators/typprice/typprice_node.cpp
+  ${ENGINE_SRC}/src/indicators/ultosc/ultosc_node.cpp
+  ${ENGINE_SRC}/src/indicators/wclprice/wclprice_node.cpp)
 
 target_include_directories(test_indicators PRIVATE ${ENGINE_SRC}/src)
 target_link_libraries(test_indicators PRIVATE ta-lib::ta-lib)
@@ -149,3 +171,24 @@ add_executable(test_parser EXCLUDE_FROM_ALL
 target_include_directories(test_parser PRIVATE ${ENGINE_SRC}/src)
 target_compile_definitions(test_parser PRIVATE SCHEMA_EXAMPLES_DIR="${ENGINE_SRC}/../schema/examples")
 target_link_libraries(test_parser PRIVATE ta-lib::ta-lib nlohmann_json::nlohmann_json)
+
+# Voie B catalogue wave 3: the 11 OHLCV leaves (trange, price transforms, sar, ultosc, obv, ad, adosc, mfi)
+# against hand-computed values, naive oracles and TA-Lib's lookbacks.
+add_executable(test_catalogue EXCLUDE_FROM_ALL
+  test_catalogue.cpp
+  ${ENGINE_SRC}/src/indicators/talib/talib_series.cpp
+  ${ENGINE_SRC}/src/indicators/talib/talib_cached_node.cpp
+  ${ENGINE_SRC}/src/indicators/ad/ad_node.cpp
+  ${ENGINE_SRC}/src/indicators/adosc/adosc_node.cpp
+  ${ENGINE_SRC}/src/indicators/avgprice/avgprice_node.cpp
+  ${ENGINE_SRC}/src/indicators/medprice/medprice_node.cpp
+  ${ENGINE_SRC}/src/indicators/mfi/mfi_node.cpp
+  ${ENGINE_SRC}/src/indicators/obv/obv_node.cpp
+  ${ENGINE_SRC}/src/indicators/sar/sar_node.cpp
+  ${ENGINE_SRC}/src/indicators/trange/trange_node.cpp
+  ${ENGINE_SRC}/src/indicators/typprice/typprice_node.cpp
+  ${ENGINE_SRC}/src/indicators/ultosc/ultosc_node.cpp
+  ${ENGINE_SRC}/src/indicators/wclprice/wclprice_node.cpp)
+
+target_include_directories(test_catalogue PRIVATE ${ENGINE_SRC}/src)
+target_link_libraries(test_catalogue PRIVATE ta-lib::ta-lib)

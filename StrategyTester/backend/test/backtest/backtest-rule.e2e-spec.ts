@@ -2,16 +2,16 @@
 // pipeline (validation + filter). Candles are fixed: there is no real market source yet.
 import fs from 'node:fs';
 import path from 'node:path';
-import { INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
 import { ENV } from '../../src/config/config.constants';
 import { MAX_RULE_BYTES } from '../../src/engine/interfaces/engine.interface'; // mirror of the C++ kMaxRuleBytes
-import { configureApp } from '../../src/app.setup';
 import type { ICandle } from '../../src/market-data/interfaces/candle.interface';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
 import { RULE_SCHEMA_PATH, testEnv } from '../utils/test-env';
+import { MARKET, createTestApp } from '../utils/test-app';
 
 const env = testEnv;
 const EXAMPLES_DIR = path.join(path.dirname(RULE_SCHEMA_PATH), 'examples');
@@ -24,28 +24,17 @@ const smaRule = (fast: number, slow: number): string => JSON.stringify({
   short: { type: 'lt', left: { type: 'sma', period: fast }, right: { type: 'sma', period: slow } },
 });
 
-const market = { coin: 'BTC', initialCapital: 10000, feeBps: 10, beginTime: 0, endTime: 2e9 };
-const body = { ...market, ruleJson: smaRule(10, 30) };
+const body = { ...MARKET, ruleJson: smaRule(10, 30) };
 
 const fixedCandles: ICandle[] = Array.from({ length: 400 }, (_, k) => {
   const p = 100 + k + 5 * Math.sin(k / 10);
   return { time: 1577836800 + k * 86400, open: p, high: p, low: p, close: p, volume: 1000 };
 });
 
-async function createApp(candles?: ICandle[]): Promise<INestApplication> {
-  let builder = Test.createTestingModule({ imports: [AppModule] }).overrideProvider(ENV).useValue(env);
-  if (candles) {
-    builder = builder.overrideProvider(MarketDataRepository).useValue({ findCandles: async () => candles });
-  }
-  const app = (await builder.compile()).createNestApplication({ logger: false });
-  configureApp(app);
-  return app.init();
-}
-
 describe('POST /api/backtest/rule', () => {
   let app: INestApplication;
-  beforeAll(async () => { app = await createApp(fixedCandles); });
-  afterAll(async () => { await app.close(); });
+  beforeAll(async () => { app = await createTestApp(env, fixedCandles); });
+  afterAll(async () => { await app?.close(); });
 
   const post = (payload: object) => request(app.getHttpServer()).post('/api/backtest/rule').send(payload);
 
@@ -60,7 +49,7 @@ describe('POST /api/backtest/rule', () => {
   it('gives exactly the same result as Voie A SmaCrossover(10, 30) on the same candles', async () => {
     const ruleRes = await post(body);
     const voieA = await request(app.getHttpServer()).post('/api/backtest')
-      .send({ ...market, strategyId: 0, params: [10, 30] });
+      .send({ ...MARKET, strategyId: 0, params: [10, 30] });
     expect(voieA.status).toBe(200);
     // TA_SMA and the rolling sum add in a different order: exact on trades, 1e-9-close on numbers
     expect(ruleRes.body.trades.map((t: { side: string; entryTime: number; exitTime: number }) =>
@@ -87,7 +76,7 @@ describe('POST /api/backtest/rule', () => {
   it.each(['03-macd-filtre-tendance.json', '04-bollinger-volume.json'])(
     'runs the schema example %s end to end (200, finite metrics)', async (file) => {
       const ruleJson: string = fs.readFileSync(path.join(EXAMPLES_DIR, file), 'utf8');
-      const res = await post({ ...market, ruleJson });
+      const res = await post({ ...MARKET, ruleJson });
       expect(res.status).toBe(200);
       expect(res.body.equity).toHaveLength(fixedCandles.length);
       for (const value of Object.values(res.body.metrics as Record<string, number>)) {
@@ -105,6 +94,41 @@ describe('POST /api/backtest/rule', () => {
     expect(res.status).toBe(400);
     expect(res.body.engineCode).toBe(5);
     expect(res.body.detail).toMatch(/fast_period/);
+  });
+
+  // OHLCV catalogue (S10-3): the leaves read high/low/close/volume straight from the candles
+  const gtZero = (node: object): string => JSON.stringify({
+    version: 1,
+    long: { type: 'gt', left: node, right: { type: 'const', value: 0 } },
+  });
+
+  it('runs a rule with mfi, obv and ad end to end (200, finite metrics)', async () => {
+    const ruleJson = JSON.stringify({
+      version: 1,
+      long: { type: 'and', operands: [
+        { type: 'gt', left: { type: 'mfi', period: 14 }, right: { type: 'const', value: 50 } },
+        { type: 'gt', left: { type: 'obv' }, right: { type: 'sma', period: 20, source: { type: 'obv' } } },
+      ] },
+      short: { type: 'lt', left: { type: 'ad' }, right: { type: 'const', value: 0 } },
+    });
+    const res = await post({ ...market, ruleJson });
+    expect(res.status).toBe(200);
+    expect(res.body.equity).toHaveLength(fixedCandles.length);
+    for (const value of Object.values(res.body.metrics as Record<string, number>)) {
+      expect(Number.isFinite(value)).toBe(true);
+    }
+  });
+
+  it.each([
+    [{ type: 'sar', acceleration: 0.5, maximum: 0.1 }, /acceleration/],
+    [{ type: 'ultosc', period1: 28, period2: 14, period3: 7 }, /strictly increasing/],
+    [{ type: 'adosc', fast_period: 10, slow_period: 3 }, /fast_period/],
+  ])('answers 400 with engineCode 5 and the JSON path on the incoherent %j', async (node, detail) => {
+    const res = await post({ ...market, ruleJson: gtZero(node) });
+    expect(res.status).toBe(400);
+    expect(res.body.engineCode).toBe(5);
+    expect(res.body.detail).toMatch(/long\.left/);
+    expect(res.body.detail).toMatch(detail);
   });
 
   it('refuses text that is not a JSON object/array at the door (DTO, engineCode -1)', async () => {
@@ -190,7 +214,7 @@ describe('POST /api/backtest/rule', () => {
 
   it('answers 503 when Hyperliquid is unreachable', async () => {
     jest.spyOn(global, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
-    const real = await createApp();
+    const real = await createTestApp(env);
     try {
       const res = await request(real.getHttpServer()).post('/api/backtest/rule').send(body);
       expect(res.status).toBe(503);
@@ -204,8 +228,8 @@ describe('POST /api/backtest/rule', () => {
 // Multi-output indicators, wave 2 (S10-2): stoch / stochrsi / aroon. Separate describe to merge cleanly with S10-1.
 describe('POST /api/backtest/rule — stoch / stochrsi (S10-2)', () => {
   let app: INestApplication;
-  beforeAll(async () => { app = await createApp(fixedCandles); });
-  afterAll(async () => { await app.close(); });
+  beforeAll(async () => { app = await createTestApp(env, fixedCandles); });
+  afterAll(async () => { await app?.close(); });
 
   const post = (payload: object) => request(app.getHttpServer()).post('/api/backtest/rule').send(payload);
   const longOnly = (left: object) => JSON.stringify({
@@ -216,7 +240,7 @@ describe('POST /api/backtest/rule — stoch / stochrsi (S10-2)', () => {
   // Only the 200 + finite metrics are checked: the example may make no trade on fixedCandles (high = low = close).
   it('runs the schema example 05-stoch-filtre-volatilite.json end to end (200, finite metrics)', async () => {
     const ruleJson = fs.readFileSync(path.join(EXAMPLES_DIR, '05-stoch-filtre-volatilite.json'), 'utf8');
-    const res = await post({ ...market, ruleJson });
+    const res = await post({ ...MARKET, ruleJson });
     expect(res.status).toBe(200);
     expect(res.body.equity).toHaveLength(fixedCandles.length);
     for (const value of Object.values(res.body.metrics as Record<string, number>)) {
@@ -229,14 +253,14 @@ describe('POST /api/backtest/rule — stoch / stochrsi (S10-2)', () => {
       type: 'stochrsi', source: { type: 'field', name: 'close' },
       period: 14, fastk_period: 5, fastd_period: 3, output: 'k',
     };
-    const res = await post({ ...market, ruleJson: longOnly(stochrsi) });
+    const res = await post({ ...MARKET, ruleJson: longOnly(stochrsi) });
     expect(res.status).toBe(200);
   });
 
   it('answers 400 with engineCode 5 on the old stochrsi format (slowk_period, no period)', async () => {
     // refused by the C++ parser (unknown key), not by ajv: ajv only guards /api/strategy/parse
     const old = { type: 'stochrsi', fastk_period: 14, slowk_period: 3, slowd_period: 3, output: 'k' };
-    const res = await post({ ...market, ruleJson: longOnly(old) });
+    const res = await post({ ...MARKET, ruleJson: longOnly(old) });
     expect(res.status).toBe(400);
     expect(res.body.engineCode).toBe(5);
     expect(res.body.detail).toMatch(/long\.left/);
