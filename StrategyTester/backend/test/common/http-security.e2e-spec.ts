@@ -1,12 +1,7 @@
 // HTTP hardening: helmet headers on every answer, and a per-IP rate limit on the backtests
 // (a backtest or an AI parse is CPU-bound: without a limit one client can saturate the machine).
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { AppModule } from '../../src/app.module';
-import { ENV } from '../../src/config/config.constants';
-import { configureApp } from '../../src/app.setup';
-import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
 import { StrategyParseService } from '../../src/strategy/services/strategy-parse.service';
 import { testEnv } from '../utils/test-env';
 import { MARKET, createTestApp } from '../utils/test-app';
