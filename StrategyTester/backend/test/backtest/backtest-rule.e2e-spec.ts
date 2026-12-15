@@ -3,13 +3,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { AppModule } from '../../src/app.module';
-import { ENV } from '../../src/config/config.constants';
 import { MAX_RULE_BYTES } from '../../src/engine/interfaces/engine.interface'; // mirror of the C++ kMaxRuleBytes
 import type { ICandle } from '../../src/market-data/interfaces/candle.interface';
-import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
 import { RULE_SCHEMA_PATH, testEnv } from '../utils/test-env';
 import { MARKET, createTestApp } from '../utils/test-app';
 
