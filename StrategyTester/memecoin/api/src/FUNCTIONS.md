@@ -37,11 +37,11 @@ Has its own FUNCTIONS.md (module, Mongoose options, lifecycle service).
 
 ## common/
 - `filters/api-exception.filter.ts` — `ApiExceptionFilter`: every error → RFC 9457 problem details (`IProblemDetails`), 500 never leaks its message ✅
-- `guards/admin.guard.ts` — `AdminGuard`: Bearer ADMIN_API_TOKEN, compared with `safeEqual` ⬜ (not wired)
+- `guards/admin.guard.ts` — `AdminGuard`: Bearer ADMIN_API_TOKEN (scheme case-insensitive), compared with `safeEqual`; 401 when missing or wrong, checked before the validation pipes ✅ (used by `WalletsController` POST/DELETE)
 - `validators/is-solana-address.validator.ts` — `IsSolanaAddress()`: class-validator decorator, base58 decoding to 32 bytes (`isAddress` of @solana/addresses) ✅
 - `validators/is-iso-date-time.validator.ts` — `IsIsoDateTime()` + `parseIsoDateTime(value)`: only `YYYY-MM-DDTHH:mm:ss(.s{1,3})?(Z|±hh:mm)` and a real calendar day; returns the `Date` or undefined ✅
 - `interfaces/throttle.constants.ts` — `ONE_MINUTE_MS`
-- `pagination/` — keyset pagination shared by every list (tokens, history, paper positions): extend, never copy ✅
+- `pagination/` — keyset pagination shared by every list (tokens, history, paper positions, watched wallets): extend, never copy ✅
   - `dto/page-query.dto.ts` — `PageQueryDto`: `limit` 1..200 (default 50) + opaque `cursor` (≤ 200 chars)
   - `interfaces/cursor.interface.ts` — `ICursor { at, id }`
   - `utils/cursor.utils.ts` — `encodeCursor(at, id)` · `decodeCursor(cursor)` (base64url `{ at: ISO, id: hex }`, anything else → 400) · `splitPage(rows, limit)` (rows fetched as `limit + 1` → `{ page, hasMore }`)
@@ -51,7 +51,7 @@ Has its own FUNCTIONS.md (module, Mongoose options, lifecycle service).
 - `withTimeout(promise, ms, what)` — rejects when the promise has not settled after `ms` (abandons it, does not cancel it) ✅
 
 ## utils/timing-safe.ts
-- `safeEqual(received, expected)` — constant-time compare via SHA-256 + timingSafeEqual ✅ (used by `HeliusAuthGuard`)
+- `safeEqual(received, expected)` — constant-time compare via SHA-256 + timingSafeEqual ✅ (used by `HeliusAuthGuard`, `AdminGuard`)
 
 ## utils/decimal128.ts
 - `decimalToU64(amount)` — exact u64 of a Decimal128 whatever its exponent (`1E+3`, `15.0`); null for a fraction, a negative, > 2^64 − 1, NaN (NUM-12) ✅
@@ -59,7 +59,7 @@ Has its own FUNCTIONS.md (module, Mongoose options, lifecycle service).
 - `decimalToString(amount)` — response text of an amount: plain digits for a u64, the stored text otherwise (never rounded) ✅ (used by the tokens and paper mappers)
 
 ## utils/mongo-errors.ts
-- `isDuplicateKeyError(error)` — true for a MongoDB E11000 (unique index broken) ✅
+- `isDuplicateKeyError(error)` — true for a MongoDB E11000 (unique index broken) ✅ (used by `JobsRepository`, `WalletsRepository`)
 
 ## interfaces/memecoin.types.ts
 - `TOKEN_STATUSES` (value, the `enum` of the Token schema), `TokenStatus` (its type), `TweetVerdict` — types

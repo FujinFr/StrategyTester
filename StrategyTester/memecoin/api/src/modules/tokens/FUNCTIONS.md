@@ -26,7 +26,7 @@
 - `TokensRepository.history(token, range, after, take)` — `capturedAt` ascending (unique per token: one index range scan, no SORT; `after.id` unused), `range` inclusive ✅
 
 ## Pagination
-`decodeCursor` · `encodeCursor` · `splitPage` · `ICursor` · `PageQueryDto` → `src/common/pagination/` (shared with `paper`).
+`decodeCursor` · `encodeCursor` · `splitPage` · `ICursor` · `PageQueryDto` → `src/common/pagination/` (shared with `paper` and `wallets`).
 
 ## utils/token-mapper.utils.ts (entity record → response DTO; dates ISO strings, Decimal128 → exact decimal strings)
 - every amount → `decimalToString` (src/utils/decimal128.ts): plain digits for a u64, the stored text otherwise ✅
