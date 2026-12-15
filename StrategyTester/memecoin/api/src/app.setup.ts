@@ -1,4 +1,5 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
 import { json } from 'express';
 import helmet from 'helmet';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
@@ -13,6 +14,8 @@ export function configureApp(app: INestApplication): void {
   // the Helius route has its own body limit: this parser is registered before Nest's default one (added at init),
   // which then skips a body that is already parsed
   app.use(`/${API_PREFIX}/${WEBHOOKS_ROUTE}/${HELIUS_ROUTE}`, json({ limit: HELIUS_BODY_LIMIT }));
+  // Nest 11 only compares the middleware name ('jsonParser') and would skip its own global parser, leaving req.body undefined elsewhere
+  app.use(json());
   app.setGlobalPrefix(API_PREFIX);
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new ApiExceptionFilter());

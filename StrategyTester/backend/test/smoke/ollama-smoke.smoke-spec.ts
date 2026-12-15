@@ -4,7 +4,7 @@
 // It measures, it does not gate: each sentence records its result, the report tells how well the AI does.
 import fs from 'node:fs';
 import path from 'node:path';
-import { INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { Env } from '../../src/config/env';
 import { MAX_PARSE_ATTEMPTS } from '../../src/strategy/strategy.constants';

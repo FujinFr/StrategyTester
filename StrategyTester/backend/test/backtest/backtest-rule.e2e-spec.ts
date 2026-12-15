@@ -3,13 +3,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { AppModule } from '../../src/app.module';
-import { ENV } from '../../src/config/config.constants';
 import { MAX_RULE_BYTES } from '../../src/engine/interfaces/engine.interface'; // mirror of the C++ kMaxRuleBytes
 import type { ICandle } from '../../src/market-data/interfaces/candle.interface';
-import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
 import { RULE_SCHEMA_PATH, testEnv } from '../utils/test-env';
 import { MARKET, createTestApp } from '../utils/test-app';
 
@@ -111,7 +107,7 @@ describe('POST /api/backtest/rule', () => {
       ] },
       short: { type: 'lt', left: { type: 'ad' }, right: { type: 'const', value: 0 } },
     });
-    const res = await post({ ...market, ruleJson });
+    const res = await post({ ...MARKET, ruleJson });
     expect(res.status).toBe(200);
     expect(res.body.equity).toHaveLength(fixedCandles.length);
     for (const value of Object.values(res.body.metrics as Record<string, number>)) {
@@ -124,7 +120,7 @@ describe('POST /api/backtest/rule', () => {
     [{ type: 'ultosc', period1: 28, period2: 14, period3: 7 }, /strictly increasing/],
     [{ type: 'adosc', fast_period: 10, slow_period: 3 }, /fast_period/],
   ])('answers 400 with engineCode 5 and the JSON path on the incoherent %j', async (node, detail) => {
-    const res = await post({ ...market, ruleJson: gtZero(node) });
+    const res = await post({ ...MARKET, ruleJson: gtZero(node) });
     expect(res.status).toBe(400);
     expect(res.body.engineCode).toBe(5);
     expect(res.body.detail).toMatch(/long\.left/);
