@@ -7,3 +7,11 @@ export const JOB_KINDS = ['walletEvent'] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 export const JOB_STATUSES = ['pending'] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
+
+// Paper trading (spec §11). `unevaluable` is a status, never a price of 0: no price is ever invented.
+export const POSITION_STATUSES = ['open', 'closed', 'unevaluable'] as const;
+export type PositionStatus = (typeof POSITION_STATUSES)[number];
+export const EXIT_REASONS = ['takeProfit', 'stopLoss', 'maxDuration', 'manual', 'unevaluable'] as const;
+export type ExitReason = (typeof EXIT_REASONS)[number];
+export const TRADE_SIDES = ['buy', 'sell'] as const;
+export type TradeSide = (typeof TRADE_SIDES)[number];

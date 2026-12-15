@@ -30,6 +30,7 @@
 - `splitPage(rows, limit)` — rows fetched as `limit + 1` → `{ page, hasMore }` ✅
 
 ## utils/token-mapper.utils.ts (entity record → response DTO; dates ISO strings, Decimal128 → exact decimal strings)
+- every amount → `decimalToString` (src/utils/decimal128.ts): plain digits for a u64, the stored text otherwise ✅
 - `toTokenDto(token)` · `toSnapshotDto(snapshot)` · `toTokenDetailDto(token, latest)` ✅
 
 ## interfaces/token-records.interface.ts

@@ -26,7 +26,7 @@ Layout mirrors `backend/src`: one Nest module per domain in `modules/`, each wit
   - cors is not set yet ⬜
 
 ## config/env.ts
-- `validateEnv(source)` — Zod-validated env (incl. `RATE_LIMIT_PER_MIN`, default 120): the `validate` hook of ConfigModule ✅
+- `validateEnv(source)` — Zod-validated env (incl. `RATE_LIMIT_PER_MIN`, default 120, and `PAPER_INITIAL_CAPITAL_LAMPORTS`, a u64 as digits, default 10 SOL): the `validate` hook of ConfigModule ✅
 - `nestLogLevels(level)` — LOG_LEVEL → Nest log levels ✅
 
 ## database/
@@ -48,6 +48,11 @@ Has its own FUNCTIONS.md (module, Mongoose options, lifecycle service).
 
 ## utils/timing-safe.ts
 - `safeEqual(received, expected)` — constant-time compare via SHA-256 + timingSafeEqual ✅ (used by `HeliusAuthGuard`, `AdminGuard`)
+
+## utils/decimal128.ts
+- `decimalToU64(amount)` — exact u64 of a Decimal128 whatever its exponent (`1E+3`, `15.0`); null for a fraction, a negative, > 2^64 − 1, NaN (NUM-12) ✅
+  - `scaleToInteger(digits, exponent)` — digits × 10^exponent when integer, refuses > 20 digits before building the power ✅ (private)
+- `decimalToString(amount)` — response text of an amount: plain digits for a u64, the stored text otherwise (never rounded) ✅ (used by the tokens and paper mappers)
 
 ## utils/mongo-errors.ts
 - `isDuplicateKeyError(error)` — true for a MongoDB E11000 (unique index broken) ✅ (used by `JobsRepository`, `WalletsRepository`)

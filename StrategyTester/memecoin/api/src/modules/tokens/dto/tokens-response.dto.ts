@@ -26,16 +26,16 @@ export class CurveSnapshotDto {
   @ApiProperty({ format: 'date-time', description: 'Instant the bonding-curve state was read (ISO 8601)' })
   capturedAt: string;
 
-  @ApiProperty({ example: '30000000000', description: 'Virtual SOL reserves of the curve, in lamports (u64 as a decimal string)' })
+  @ApiProperty({ example: '30000000000', description: 'Virtual SOL reserves of the curve, in lamports (a u64 in plain digits; a stored value that is not a u64 is served as is, never rounded)' })
   virtualSolReserves: string;
 
-  @ApiProperty({ example: '1073000000000000', description: 'Virtual token reserves of the curve, in smallest token units (u64 as a decimal string)' })
+  @ApiProperty({ example: '1073000000000000', description: 'Virtual token reserves of the curve, in smallest token units (a u64 in plain digits; a stored value that is not a u64 is served as is, never rounded)' })
   virtualTokenReserves: string;
 
-  @ApiProperty({ example: '0', description: 'Real SOL reserves held by the curve, in lamports (u64 as a decimal string)' })
+  @ApiProperty({ example: '0', description: 'Real SOL reserves held by the curve, in lamports (a u64 in plain digits; a stored value that is not a u64 is served as is, never rounded)' })
   realSolReserves: string;
 
-  @ApiProperty({ example: '793100000000000', description: 'Real token reserves held by the curve, in smallest token units (u64 as a decimal string)' })
+  @ApiProperty({ example: '793100000000000', description: 'Real token reserves held by the curve, in smallest token units (a u64 in plain digits; a stored value that is not a u64 is served as is, never rounded)' })
   realTokenReserves: string;
 
   @ApiProperty({ description: 'True once the curve is completed and the token has graduated' })

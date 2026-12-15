@@ -2,6 +2,8 @@
 import type { LogLevel } from '@nestjs/common';
 import { z } from 'zod';
 
+const U64_MAX = 18446744073709551615n;
+
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().default(3001),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
@@ -11,6 +13,9 @@ const EnvSchema = z.object({
   HELIUS_WEBHOOK_AUTH_SECRET: z.string().min(32),
   /** Requests per minute and per IP, every route. */
   RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(120),
+  /** Simulated starting capital of the paper portfolio, in lamports: a u64 as decimal text (it can exceed 2^53). Default 10 SOL. */
+  PAPER_INITIAL_CAPITAL_LAMPORTS: z.string().regex(/^(0|[1-9]\d{0,19})$/, 'must be a u64 as decimal digits')
+    .refine((value) => BigInt(value) <= U64_MAX, 'must not exceed 18446744073709551615').default('10000000000'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
