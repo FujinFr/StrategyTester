@@ -5,6 +5,37 @@
 > Format: caller first, the functions it calls indented below, one short line each.
 > ✅ written · ⬜ planned (stub or not created yet) · `→ path` = defined in another file.
 
-Role: ingestion, pipeline, paper trading — adapters hold no business rule.
+Role: ingestion, pipeline, paper trading — adapters hold no business rule. READ-ONLY: it never signs
+nor sends a transaction. The worker creates no index: the API's `syncIndexes` owns schema and indexes.
 
-No function yet — files are created as the work goes. Add each one here when it is written.
+## main.rs — binary
+- ✅ `main()` — settings → signal task (before any slow step) → Mongo client (`server_selection_timeout` 5 s unless the URI sets one) + ping → refuses to start without the unique `tokens.mint` index → `run_ingestion`
+  - ✅ `cancel_on_signal(token)` — Ctrl-C / SIGTERM → `token.cancel()`
+  - → `Settings::from_env`, `unique_mint_index_exists`, `MongoTokenSink::new`, `run_ingestion`
+
+## settings.rs — environment, validated at start
+- ✅ `Settings::from_env()` / `from_environment(env)` — `MONGODB_URI`, `PUMPPORTAL_WS_URL`, `RECONNECT_MIN_MS`, `RECONNECT_MAX_MS`, `IDLE_TIMEOUT_SECS`
+  - ✅ `validate(raw)` → `database_name(uri)` (the URI must name the database) · `check_ws_url(url)` (ws/wss + host)
+- ✅ `Secret` — `Debug`/`Display` print `***`; `expose()` only where the value goes to a driver
+- ✅ `ws_host_for_logs(url)` — host only, safe to log
+
+## ingest/ — discovery of new tokens
+- ✅ `event.rs` `parse_new_token(&str) -> Result<NewTokenEvent, ParseError>` — pure; requires `txType == "create"`, `mint`, `traderPublicKey`, `name`, `symbol` (the last two cleaned, not refused; refused only if empty once cleaned); numeric fields deliberately NOT read (units unconfirmed)
+  - ✅ `is_base58_address` · `sanitize_text` (drops control chars + bidi overrides, trims, caps at 256 chars) → `is_direction_override` · `snippet` (bounded text for errors)
+- ✅ `sink.rs` `trait TokenSink { record(&NewTokenEvent, received_at) -> Result<RecordOutcome, SinkError> }` — idempotent per mint · `RecordOutcome{Inserted, AlreadyKnown}` · `SinkError{message}`
+- ✅ `run.rs` `run_ingestion(config, &sink, &cancel)` — reconnect loop (backon: exponential, jitter, reset after a healthy session)
+  - ✅ `IngestConfig{url, reconnect_min, reconnect_max, idle_timeout, healthy_after}` · `SessionEnd{Cancelled, Closed, Failed}` (+ `reason()`)
+  - ✅ `run_session` — connect (timeout) → send `SUBSCRIBE_NEW_TOKEN` → read loop (`biased` `select!`: cancellation first); idle = no TEXT message for `idle_timeout` (pings do not count); each write bounded by `SINK_TIMEOUT` (10 s, retries included) and cancellable
+    - ✅ `handle_text(text, &sink, received_at)` — parse then record; `received_at` taken at reception; never stops the loop
+      - ✅ `record_with_retry(sink, event, received_at)` — `SINK_ATTEMPTS` (3) tries in all, short `backon` exponential wait (100 ms → 1 s) between them; then the token is dropped (decision, logged)
+  - ✅ `new_backoff(config)` · `socket_limits()` (256 KiB max message)
+
+## store/ — MongoDB side
+- ✅ `token.rs` `TokenDoc` (mirror of `token.entity.ts`, camelCase) · `TokenStatus` (mirror of `TOKEN_STATUSES`) · `TokenDoc::from_event(event, received_at)` — seconds/ms conversion made explicit
+- ✅ `indexes.rs` `unique_mint_index_exists(&Database) -> Result<bool>` — start-up guard: `tokens` has a unique, non-partial index on `mint` alone (missing collection = `false`); the worker still creates NO index
+  - ✅ `has_unique_mint_index(&[IndexModel])` (pure) → `is_single_key_on_mint` · `is_namespace_not_found` (code 26) · `TOKENS_COLLECTION` (also used by `mongo_sink.rs`)
+- ✅ `mongo_sink.rs` `MongoTokenSink::record` — `update_one({mint}, {$setOnInsert}).upsert(true)`; duplicate-key error (`is_duplicate_key`, code 11000) = already known
+
+Tests: unit in each module · `tests/ingest_loop.rs` (fake WS server on 127.0.0.1, `FakeSink` / `FlakySink` / `BrokenSink` / `HangingSink`) · `tests/mongo_sink.rs` (3 tests, `#[ignore]`, need `MONGODB_TEST_URI` — see the file header) · `tests/common/mod.rs` (helpers).
+
+Dependencies: the worker no longer lists `reqwest`, `governor`, `helius`, `pump-rust-client` (unused; `pump-rust-client` can build transactions, which this read-only worker must never do). They come back with the wave that uses them.

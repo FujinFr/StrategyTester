@@ -1,0 +1,215 @@
+// Each test file uses a different part of this module: unused items are expected.
+#![allow(dead_code)]
+
+//! Shared by the integration tests: an in-memory sink and a fake PumpPortal server.
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use futures_util::{SinkExt, StreamExt};
+use memecoin_worker::ingest::{IngestConfig, NewTokenEvent, RecordOutcome, SinkError, TokenSink};
+use memecoin_worker::settings::Secret;
+use tokio::net::TcpListener;
+use tokio_tungstenite::accept_async;
+use tokio_tungstenite::tungstenite::Message;
+
+/// What the fake storage keeps per mint: the event and the instant it was received.
+pub type Stored = HashMap<String, (NewTokenEvent, DateTime<Utc>)>;
+
+/// Fake storage: one entry per mint, like the real `tokens` collection with its unique index.
+///
+/// `Arc<Mutex<..>>`: `Arc` lets the test and the loop both hold the same map (shared ownership,
+/// reference-counted), `Mutex` makes the access exclusive. Cloning a `FakeSink` clones the `Arc`,
+/// not the map.
+#[derive(Clone, Default)]
+pub struct FakeSink {
+    pub tokens: Arc<Mutex<Stored>>,
+}
+
+impl FakeSink {
+    pub fn count(&self) -> usize {
+        self.tokens.lock().unwrap().len()
+    }
+}
+
+impl TokenSink for FakeSink {
+    async fn record(
+        &self,
+        event: &NewTokenEvent,
+        received_at: DateTime<Utc>,
+    ) -> Result<RecordOutcome, SinkError> {
+        let mut tokens = self.tokens.lock().unwrap();
+        if tokens.contains_key(&event.mint) {
+            return Ok(RecordOutcome::AlreadyKnown);
+        }
+        tokens.insert(event.mint.clone(), (event.clone(), received_at));
+        Ok(RecordOutcome::Inserted)
+    }
+}
+
+/// A sink that always fails: the loop must log and keep reading.
+#[derive(Clone, Default)]
+pub struct BrokenSink {
+    pub calls: Arc<AtomicUsize>,
+}
+
+/// A sink that fails its first `fail_first` calls, then behaves like [`FakeSink`]
+/// (a database that blinks: a failover, a dropped connection).
+#[derive(Clone)]
+pub struct FlakySink {
+    pub inner: FakeSink,
+    pub calls: Arc<AtomicUsize>,
+    pub fail_first: usize,
+}
+
+impl FlakySink {
+    pub fn new(fail_first: usize) -> Self {
+        Self {
+            inner: FakeSink::default(),
+            calls: Arc::default(),
+            fail_first,
+        }
+    }
+}
+
+impl TokenSink for FlakySink {
+    async fn record(
+        &self,
+        event: &NewTokenEvent,
+        received_at: DateTime<Utc>,
+    ) -> Result<RecordOutcome, SinkError> {
+        let call = self.calls.fetch_add(1, Ordering::SeqCst);
+        if call < self.fail_first {
+            return Err(SinkError {
+                message: "temporary failure".into(),
+            });
+        }
+        self.inner.record(event, received_at).await
+    }
+}
+
+/// A sink that never answers (a database that hangs).
+pub struct HangingSink;
+
+impl TokenSink for HangingSink {
+    async fn record(
+        &self,
+        _: &NewTokenEvent,
+        _: DateTime<Utc>,
+    ) -> Result<RecordOutcome, SinkError> {
+        std::future::pending().await
+    }
+}
+
+impl TokenSink for BrokenSink {
+    async fn record(
+        &self,
+        _: &NewTokenEvent,
+        _: DateTime<Utc>,
+    ) -> Result<RecordOutcome, SinkError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Err(SinkError {
+            message: "database is down".into(),
+        })
+    }
+}
+
+/// A base58-shaped 44-character address, different for each `n`.
+pub fn address(n: u32) -> String {
+    let alphabet = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    (0..44)
+        .map(|i| alphabet[((n as usize + 1) * (i + 7)) % alphabet.len()] as char)
+        .collect()
+}
+
+pub fn create_event(n: u32) -> String {
+    format!(
+        r#"{{"txType":"create","mint":"{}","traderPublicKey":"{}","name":"Token {n}","symbol":"T{n}","initialBuy":1.5,"pool":"pump"}}"#,
+        address(n),
+        address(1_000 + n)
+    )
+}
+
+pub fn config_for(addr: SocketAddr) -> IngestConfig {
+    IngestConfig {
+        url: Secret::new(format!("ws://{addr}")),
+        reconnect_min: Duration::from_millis(20),
+        reconnect_max: Duration::from_millis(80),
+        idle_timeout: Duration::from_secs(5),
+        healthy_after: Duration::from_secs(30),
+    }
+}
+
+/// What the fake server does with one accepted connection.
+pub enum Script {
+    /// Send these text messages, then hold the connection open until the client leaves.
+    SendAndHold(Vec<String>),
+    /// Send these text messages, then drop the connection (a network cut).
+    SendAndDrop(Vec<String>),
+}
+
+/// A local websocket server on 127.0.0.1 playing one `Script` per incoming connection, in order.
+/// Returns its address and every text message the client sent (one subscription per connection
+/// is expected, nothing else).
+pub async fn fake_server(scripts: Vec<Script>) -> (SocketAddr, Arc<Mutex<Vec<String>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let subscriptions = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&subscriptions);
+    tokio::spawn(async move {
+        for script in scripts {
+            let Ok((stream, _)) = listener.accept().await else {
+                return;
+            };
+            let Ok(mut ws) = accept_async(stream).await else {
+                continue;
+            };
+            // First message of every connection must be the subscription.
+            if let Some(Ok(Message::Text(text))) = ws.next().await {
+                seen.lock().unwrap().push(text.to_string());
+            }
+            match script {
+                Script::SendAndHold(messages) => {
+                    for message in messages {
+                        // The client may already have left (size limit): not an error here.
+                        if ws.send(Message::text(message)).await.is_err() {
+                            break;
+                        }
+                    }
+                    // Hold until the client closes or drops, recording EVERYTHING it sends: a
+                    // second client message (a paid subscription, say) would show up in the test.
+                    while let Some(Ok(frame)) = ws.next().await {
+                        if let Message::Text(text) = frame {
+                            seen.lock().unwrap().push(text.to_string());
+                        }
+                    }
+                }
+                Script::SendAndDrop(messages) => {
+                    for message in messages {
+                        // The client may already have left (size limit): not an error here.
+                        if ws.send(Message::text(message)).await.is_err() {
+                            break;
+                        }
+                    }
+                    drop(ws); // no Close frame: an abrupt cut
+                }
+            }
+        }
+    });
+    (addr, subscriptions)
+}
+
+/// Polls `condition` for up to 5 seconds (tests wait for effects, not for fixed delays).
+pub async fn wait_until(mut condition: impl FnMut() -> bool) {
+    for _ in 0..250 {
+        if condition() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("condition not reached within 5 s");
+}
