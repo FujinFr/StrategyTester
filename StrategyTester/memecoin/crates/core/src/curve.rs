@@ -396,7 +396,7 @@ impl CurveState {
     }
 
     /// Refuses a curve that cannot be priced: complete, or with impossible reserves.
-    fn check_tradable(&self) -> Result<()> {
+    pub(crate) fn check_tradable(&self) -> Result<()> {
         if self.complete {
             return Err(CoreError::CurveComplete);
         }
