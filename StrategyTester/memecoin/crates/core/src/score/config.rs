@@ -8,7 +8,7 @@ use std::ops::Deref;
 
 use super::report::Pillar;
 use crate::curve::{CurveState, FeeBps, LAMPORTS_PER_SOL};
-use crate::filters::{Bps, ConfigError, FULL_BPS, FilterConfig};
+use crate::filters::{Bps, ConfigError, FULL_BPS, FilterConfig, ValidConfig};
 
 /// A linear scale: `worst` earns 0, `best` earns 10 000 bps, linear in between, clamped outside.
 ///
@@ -87,6 +87,7 @@ pub struct ScoreConfig {
     /// Highest total a token carrying a critical risk can reach. Must stay below 100.
     pub critical_cap_points: u32,
     /// A round-trip share at or above this is a critical risk (artificial volume).
+    /// `round_trip_share.worst` may not exceed it, so a critical share never earns points.
     pub critical_round_trip_bps: Bps,
     /// A measurement older than this (seconds) is missing for the score.
     pub max_data_age_secs: u64,
@@ -108,7 +109,8 @@ pub struct ScoreConfig {
     pub early_buy_share: Ramp,
     /// Share of their position the creator sold, bps. Lower is better.
     pub creator_sold: Ramp,
-    /// Round-trip share of the volume, bps. Lower is better.
+    /// Round-trip share of the volume, bps. Lower is better. Its `worst` end must be at most
+    /// `critical_round_trip_bps`.
     pub round_trip_share: Ramp,
     /// Real SOL in the curve, lamports. Higher is better.
     pub curve_depth_lamports: Ramp,
@@ -160,9 +162,10 @@ impl TryFrom<ScoreConfig> for ValidScoreConfig {
 const DEFAULT_CRITICAL_ROUND_TRIP_BPS: Bps = 3_000;
 
 impl Default for ScoreConfig {
-    /// The score config that goes with the default filter config.
+    /// The score config that goes with the default filter config (not validated: a starting point
+    /// for `ScoreConfig { field: …, ..ScoreConfig::default() }`, which `validate` then checks).
     fn default() -> Self {
-        Self::for_filters(&FilterConfig::default())
+        Self::derived_from(&FilterConfig::default())
     }
 }
 
@@ -172,7 +175,19 @@ impl ScoreConfig {
     /// `filters`**, never copied. Build the score config from the same `FilterConfig` that built
     /// the `ValidConfig` given to `evaluate`: a token the filters call fresh is then fresh for the
     /// score too, and a scale starts at the limit the filters really apply.
-    pub fn for_filters(filters: &FilterConfig) -> Self {
+    ///
+    /// Takes the [`ValidConfig`] itself, so the score is built from the very config `evaluate`
+    /// runs with. Validated on the spot: a filter limit that reaches the far end of a scale (a
+    /// flat or inverted scale) is an `Err`, never a config that grades the wrong way. The error
+    /// names the **score** field whose scale degenerated (`top10_share` for a too-low
+    /// `max_top10_share_bps`), not the filter field.
+    pub fn for_filters(filters: &ValidConfig) -> Result<ValidScoreConfig, ConfigError> {
+        // `&ValidConfig` derefs to `&FilterConfig`: only a config `evaluate` accepts can feed the score.
+        Self::derived_from(filters).validate()
+    }
+
+    /// The values of [`for_filters`](Self::for_filters), before validation.
+    fn derived_from(filters: &FilterConfig) -> Self {
         let sol = LAMPORTS_PER_SOL;
         Self {
             weights: ScoreWeights {
@@ -226,13 +241,13 @@ impl ScoreConfig {
     pub fn validate(self) -> Result<ValidScoreConfig, ConfigError> {
         let weights_total = self.weights.total();
         if weights_total != 100 {
-            return Err(invalid(
+            return Err(ConfigError::new(
                 "weights",
                 "the four weights must sum to exactly 100",
             ));
         }
         if u64::from(self.critical_cap_points) >= weights_total {
-            return Err(invalid(
+            return Err(ConfigError::new(
                 "critical_cap_points",
                 "must stay below 100: a cap at the maximum would let the other pillars compensate a critical risk",
             ));
@@ -251,33 +266,44 @@ impl ScoreConfig {
         ];
         for (field, value) in shares {
             if value > FULL_BPS {
-                return Err(invalid(field, "cannot exceed 10 000 bps (100 %)"));
+                return Err(ConfigError::new(field, "cannot exceed 10 000 bps (100 %)"));
             }
         }
         if self.medium_confidence_min_coverage_bps > self.high_confidence_min_coverage_bps {
-            return Err(invalid(
+            return Err(ConfigError::new(
                 "medium_confidence_min_coverage_bps",
                 "must not exceed the high confidence threshold",
             ));
         }
         if self.max_data_age_secs == 0 {
-            return Err(invalid("max_data_age_secs", "must be greater than zero"));
+            return Err(ConfigError::new(
+                "max_data_age_secs",
+                "must be greater than zero",
+            ));
         }
         // 0 would make every measured token a critical risk (any share is >= 0).
         if self.critical_round_trip_bps == 0 {
-            return Err(invalid(
+            return Err(ConfigError::new(
                 "critical_round_trip_bps",
                 "must be greater than zero, otherwise every measured token would be critical",
             ));
         }
         self.validate_ramps()?;
+        // A share from `critical_round_trip_bps` is a critical risk: it must earn nothing on its
+        // scale, so the scale's worst end may not lie above the critical threshold.
+        if self.round_trip_share.worst > u64::from(self.critical_round_trip_bps) {
+            return Err(ConfigError::new(
+                "round_trip_share",
+                "its worst end must not exceed critical_round_trip_bps (a critical share would earn points)",
+            ));
+        }
         // Same guard as the filters: the probe must be priceable on a fresh curve, otherwise the
         // slippage factor would be missing for every token because of the config.
         if CurveState::INITIAL
             .buy_quote(self.slippage_probe_lamports, self.fees)
             .is_err()
         {
-            return Err(invalid(
+            return Err(ConfigError::new(
                 "slippage_probe_lamports",
                 "cannot be priced on a fresh curve (too small for the fees, or larger than the curve sells)",
             ));
@@ -320,7 +346,7 @@ impl ScoreConfig {
         ];
         for (field, ramp, better, is_share) in ramps {
             if ramp.worst == ramp.best {
-                return Err(invalid(
+                return Err(ConfigError::new(
                     field,
                     "worst and best must differ, otherwise the scale grades nothing",
                 ));
@@ -331,13 +357,16 @@ impl ScoreConfig {
                 Higher => ramp.best < ramp.worst,
             };
             if inverted {
-                return Err(invalid(
+                return Err(ConfigError::new(
                     field,
                     "the scale points the wrong way for this factor",
                 ));
             }
             if is_share && ramp.worst.max(ramp.best) > u64::from(FULL_BPS) {
-                return Err(invalid(field, "a share cannot exceed 10 000 bps (100 %)"));
+                return Err(ConfigError::new(
+                    field,
+                    "a share cannot exceed 10 000 bps (100 %)",
+                ));
             }
         }
         Ok(())
@@ -351,8 +380,4 @@ enum Better {
     Lower,
     /// A large value is good (a volume, a number of buyers).
     Higher,
-}
-
-fn invalid(field: &'static str, reason: &'static str) -> ConfigError {
-    ConfigError { field, reason }
 }

@@ -160,14 +160,14 @@ fn a_score_config_follows_the_filter_config_it_is_built_from() {
         min_real_sol_lamports: 7 * SOL,
         ..FilterConfig::default()
     };
-    let score_cfg: ValidScoreConfig = ScoreConfig::for_filters(&filters)
-        .validate()
-        .expect("derived from a valid filter config");
+    let score_cfg: ValidScoreConfig =
+        ScoreConfig::for_filters(&filters.validate().expect("a valid filter config"))
+            .expect("derived from a valid filter config");
     assert_eq!(score_cfg.max_data_age_secs, 300);
     assert_eq!(score_cfg.curve_depth_lamports.worst, 7 * SOL);
     assert_eq!(
         ScoreConfig::default(),
-        ScoreConfig::for_filters(&FilterConfig::default())
+        *ScoreConfig::for_filters(&ValidConfig::default()).expect("the defaults are valid")
     );
 
     let old_but_fresh_for_the_filters = TokenObservation {
@@ -221,11 +221,34 @@ fn a_filter_limit_that_meets_the_far_end_of_a_scale_is_refused_by_name() {
         ),
     ];
     for (filters, field) in cases {
-        let err: ConfigError = ScoreConfig::for_filters(&filters)
-            .validate()
-            .expect_err("a degenerate scale must be refused");
+        // `for_filters` validates: a degenerate scale cannot even be built, let alone graded.
+        let err: ConfigError =
+            ScoreConfig::for_filters(&filters.validate().expect("the filters accept it"))
+                .expect_err("a degenerate scale must be refused");
         assert_eq!(err.field, field);
     }
+}
+
+#[test]
+fn a_round_trip_scale_that_still_grades_a_critical_share_is_refused() {
+    // A share from `critical_round_trip_bps` is a critical risk: it must earn nothing on its
+    // scale. Lowering the critical threshold without the scale's worst end would leave shares
+    // between the two both "critical" and graded above 0.
+    let err: ConfigError = ScoreConfig {
+        critical_round_trip_bps: 2_000, // the default scale still grades up to 3 000
+        ..ScoreConfig::default()
+    }
+    .validate()
+    .expect_err("a critical share must not earn points");
+    assert_eq!(err.field, "round_trip_share");
+
+    // A scale that reaches 0 before the critical threshold is fine: stricter, never contradictory.
+    ScoreConfig {
+        critical_round_trip_bps: 4_000,
+        ..ScoreConfig::default()
+    }
+    .validate()
+    .expect("a scale ending below the critical share is valid");
 }
 
 #[test]
