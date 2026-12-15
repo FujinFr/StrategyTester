@@ -1,7 +1,7 @@
 // Shared setup of the e2e specs: the real Nest pipeline (AppModule + configureApp) with the env and, optionally,
 // the market data and other providers replaced. One place instead of a copy per spec.
-import { INestApplication } from '@nestjs/common';
-import { Test, TestingModuleBuilder } from '@nestjs/testing';
+import type { INestApplication } from '@nestjs/common';
+import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import { ENV } from '../../src/config/config.constants';
