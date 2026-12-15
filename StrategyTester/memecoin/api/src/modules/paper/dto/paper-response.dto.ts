@@ -21,13 +21,13 @@ export class PositionDto {
   @ApiProperty({ type: String, format: 'date-time', nullable: true, description: 'Instant the position was closed (ISO 8601), null while open' })
   closedAt: string | null;
 
-  @ApiProperty({ example: '1000000000', description: 'SOL paid at entry, in lamports (u64 as a decimal string)' })
+  @ApiProperty({ example: '1000000000', description: 'SOL paid at entry, in lamports (a u64 in plain digits; a stored value that is not a u64 is served as is, never rounded)' })
   entrySolLamports: string;
 
-  @ApiProperty({ example: '35000000000000', description: 'Tokens received at entry, in smallest token units (u64 as a decimal string)' })
+  @ApiProperty({ example: '35000000000000', description: 'Tokens received at entry, in smallest token units (a u64 in plain digits; a stored value that is not a u64 is served as is, never rounded)' })
   tokensQty: string;
 
-  @ApiProperty({ type: String, nullable: true, example: '1200000000', description: 'SOL received at exit, in lamports (u64 as a decimal string), null until the exit is computed' })
+  @ApiProperty({ type: String, nullable: true, example: '1200000000', description: 'SOL received at exit, in lamports (a u64 in plain digits; a stored value that is not a u64 is served as is, never rounded), null until the exit is computed' })
   exitSolLamports: string | null;
 
   @ApiProperty({ type: String, enum: EXIT_REASONS, nullable: true, description: 'Why the position was closed, null while open' })
@@ -47,10 +47,10 @@ export class TradeDto {
   @ApiProperty({ format: 'date-time', description: 'Instant of the simulated execution (ISO 8601)' })
   at: string;
 
-  @ApiProperty({ example: '1000000000', description: 'SOL spent (buy) or received (sell), in lamports (u64 as a decimal string)' })
+  @ApiProperty({ example: '1000000000', description: 'SOL spent (buy) or received (sell), in lamports (a u64 in plain digits; a stored value that is not a u64 is served as is, never rounded)' })
   solLamports: string;
 
-  @ApiProperty({ example: '35000000000000', description: 'Tokens received (buy) or sold (sell), in smallest token units (u64 as a decimal string)' })
+  @ApiProperty({ example: '35000000000000', description: 'Tokens received (buy) or sold (sell), in smallest token units (a u64 in plain digits; a stored value that is not a u64 is served as is, never rounded)' })
   tokens: string;
 
   @ApiProperty({ format: 'date-time', description: 'capturedAt of the curve snapshot the price was computed on (ISO 8601): proves the simulated latency' })
@@ -77,8 +77,11 @@ export class PortfolioDto {
   @ApiProperty({ example: '10000000000', description: 'Simulated starting capital, in lamports (u64 as a decimal string), from PAPER_INITIAL_CAPITAL_LAMPORTS' })
   initialCapitalLamports: string;
 
-  @ApiProperty({ example: '-250000000', description: 'Realized PnL in lamports (signed decimal string): the sum of exit − entry over the closed positions. An unevaluable position never counts' })
+  @ApiProperty({ example: '-250000000', description: 'Realized PnL in lamports (signed decimal string): the sum of exit − entry over the closed positions that have both amounts. An unevaluable position never counts' })
   realizedPnlLamports: string;
+
+  @ApiProperty({ example: 0, description: 'Closed positions left out of realizedPnlLamports because an amount is missing or not a u64: above 0, the PnL is partial' })
+  skippedPositions: number;
 
   @ApiProperty({ description: 'Number of open positions' })
   openPositions: number;

@@ -25,8 +25,8 @@ An amount is a u64 in lamports (or smallest token units): `Decimal128` in Mongo,
   - `toPositionDetailDto` → utils/paper-mapper.utils.ts
 - `PaperService.portfolio()` — initial capital (`PAPER_INITIAL_CAPITAL_LAMPORTS`), realized PnL, counts by status; `unrealizedPnlLamports` and `maxDrawdownPct` are `null` (they need a current price / an equity curve, not computed yet) ✅
   - `PaperRepository.countByStatus` · `PaperService.realizedPnl`
-  - `PaperService.realizedPnl()` — Σ (exit − entry) over `closedAmounts()`, in BigInt ✅ (private)
-    - `decimalToBigInt` → utils/paper-mapper.utils.ts
+  - `PaperService.realizedPnl()` — Σ (exit − entry) over `closedAmounts()`, in BigInt; a position whose amount is missing or not a u64 is counted in `skippedPositions`, never guessed ✅ (private)
+    - `decimalToU64` → src/utils/decimal128.ts
 - `PaperService.start(mode)` — 409 if already active ⬜ → `PaperRepository.setMode`
 - `PaperService.stop()` ⬜ → `PaperRepository.setMode`
 
@@ -43,4 +43,4 @@ An amount is a u64 in lamports (or smallest token units): `Decimal128` in Mongo,
 - `dto/paper.dto.ts` — `ListPositionsQueryDto` (extends `PageQueryDto` → ../tokens/dto/tokens.dto.ts), `PositionParamsDto` (`@IsMongoId`) ✅
 - `dto/paper-response.dto.ts` — `PositionDto`, `TradeDto`, `PositionDetailDto`, `PositionPageDto`, `PortfolioDto` ✅
 - `interfaces/paper-records.interface.ts` — `IPositionRecord`, `ITradeRecord`, `IClosedAmounts`, `IStatusCounts` ✅
-- `utils/paper-mapper.utils.ts` — `toPositionDto`, `toTradeDto`, `toPositionDetailDto`, `decimalToBigInt` ✅
+- `utils/paper-mapper.utils.ts` — `toPositionDto`, `toTradeDto`, `toPositionDetailDto` (amounts via `decimalToString`) ✅

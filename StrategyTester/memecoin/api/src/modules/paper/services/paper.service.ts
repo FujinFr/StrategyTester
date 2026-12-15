@@ -1,17 +1,20 @@
 // Reads of the paper portfolio. Starting a mode already active → 409 Conflict (start/stop: later wave).
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../../config/env';
 import { decodeCursor, encodeCursor, splitPage } from '../../tokens/utils/cursor.utils';
 import type { ICursor } from '../../tokens/interfaces/token-records.interface';
 import type { ListPositionsQueryDto } from '../dto/paper.dto';
 import type { PortfolioDto, PositionDetailDto, PositionPageDto } from '../dto/paper-response.dto';
-import type { IPositionRecord, IStatusCounts, ITradeRecord } from '../interfaces/paper-records.interface';
+import type { IPositionRecord, IRealizedPnl, IStatusCounts, ITradeRecord } from '../interfaces/paper-records.interface';
 import { PaperRepository } from '../repositories/paper.repository';
-import { decimalToBigInt, toPositionDetailDto, toPositionDto } from '../utils/paper-mapper.utils';
+import { decimalToU64 } from '../../../utils/decimal128';
+import { toPositionDetailDto, toPositionDto } from '../utils/paper-mapper.utils';
 
 @Injectable()
 export class PaperService {
+  private readonly logger = new Logger(PaperService.name);
+
   constructor(
     private readonly paperRepository: PaperRepository,
     private readonly config: ConfigService<Env, true>,
@@ -41,13 +44,14 @@ export class PaperService {
    * curve that nothing computes yet: they are null, not an invented number.
    */
   async portfolio(): Promise<PortfolioDto> {
-    const [counts, realizedPnl]: [IStatusCounts, bigint] = await Promise.all([
+    const [counts, realized]: [IStatusCounts, IRealizedPnl] = await Promise.all([
       this.paperRepository.countByStatus(),
       this.realizedPnl(),
     ]);
     return {
       initialCapitalLamports: this.config.get('PAPER_INITIAL_CAPITAL_LAMPORTS', { infer: true }),
-      realizedPnlLamports: realizedPnl.toString(),
+      realizedPnlLamports: realized.total.toString(),
+      skippedPositions: realized.skipped,
       openPositions: counts.open,
       closedPositions: counts.closed,
       unevaluablePositions: counts.unevaluable,
@@ -56,13 +60,27 @@ export class PaperService {
     };
   }
 
-  /** Σ (exit − entry) over the closed positions, in BigInt: a lamport amount is a u64, a JS number loses it beyond 2^53. */
-  private async realizedPnl(): Promise<bigint> {
+  /**
+   * Σ (exit − entry) over the closed positions, in BigInt: a lamport amount is a u64, a JS number loses it beyond 2^53.
+   * A position whose amount is missing or not a u64 (a fraction, a negative) is counted in `skipped`, never guessed:
+   * one bad document must not turn the whole portfolio into a 500.
+   */
+  private async realizedPnl(): Promise<IRealizedPnl> {
     let total = 0n;
+    let skipped = 0;
     for await (const amounts of this.paperRepository.closedAmounts()) {
-      total += decimalToBigInt(amounts.exitSolLamports) - decimalToBigInt(amounts.entrySolLamports);
+      const entry: bigint | null = decimalToU64(amounts.entrySolLamports);
+      const exit: bigint | null = decimalToU64(amounts.exitSolLamports);
+      if (entry === null || exit === null) {
+        skipped += 1;
+        continue;
+      }
+      total += exit - entry;
     }
-    return total;
+    if (skipped > 0) {
+      this.logger.warn(`${skipped} closed position(s) left out of the realized PnL: an amount is missing or not a u64`);
+    }
+    return { total, skipped };
   }
 
   async start(mode: 'paper_manual' | 'paper_auto'): Promise<void> { throw new Error('TODO'); }

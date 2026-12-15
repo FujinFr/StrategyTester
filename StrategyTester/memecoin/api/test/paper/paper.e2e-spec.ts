@@ -282,6 +282,7 @@ if (!docker) {
       expect(res.body).toEqual({
         initialCapitalLamports: '10000000000',
         realizedPnlLamports: '18446744073709551693',
+        skippedPositions: 0,
         openPositions: 9,
         closedPositions: 10,
         unevaluablePositions: 8 + BULK,
@@ -299,7 +300,7 @@ if (!docker) {
     });
 
     it('skips a closed position whose exit amount is an explicit null (what a serde None writes), without a 500', async () => {
-      // `$exists: true` would let this document through and decimalToBigInt(null) would throw
+      // `$exists: true` would let this document through and decimalToU64(null) would throw
       const inserted = await Positions.collection.insertOne({
         mint: mintOf(300), status: 'closed', openedAt: new Date(T0), entrySolLamports: Types.Decimal128.fromString('5'),
         exitSolLamports: null, tokensQty: Types.Decimal128.fromString('1'), decisionReasons: ['null exit'],
@@ -310,6 +311,28 @@ if (!docker) {
         expect(res.body).toMatchObject({ realizedPnlLamports: '18446744073709551693', closedPositions: 11 });
       } finally {
         await Positions.collection.deleteOne({ _id: inserted.insertedId });
+      }
+    });
+
+    it('reads an amount written with an exponent (1E+3) exactly, and skips a fractional one, without a 500 (NUM-12)', async () => {
+      // Decimal128.toString() gives `1E+3` and `1.5`: BigInt() throws on both. Raw driver writes, as the worker would.
+      const closedWith = (n: number, entry: string, exit: string) => ({
+        mint: mintOf(n), status: 'closed', openedAt: new Date(T0), entrySolLamports: Types.Decimal128.fromString(entry),
+        exitSolLamports: Types.Decimal128.fromString(exit), tokensQty: Types.Decimal128.fromString('1E+3'), decisionReasons: ['exponent'],
+      });
+      const inserted = await Positions.collection.insertMany([closedWith(301, '1E+1', '1E+3'), closedWith(302, '5', '7.5')]);
+      const [exponentId, fractionalId] = [inserted.insertedIds[0], inserted.insertedIds[1]] as [Types.ObjectId, Types.ObjectId];
+      try {
+        const portfolio: request.Response = await get(PORTFOLIO_URL);
+        expect(portfolio.status).toBe(200);
+        // previous total + (1000 − 10); the fractional position is skipped, never rounded
+        expect(portfolio.body).toMatchObject({ realizedPnlLamports: '18446744073709552683', closedPositions: 12, skippedPositions: 1 });
+        const detail: request.Response = await get(`${POSITIONS_URL}/${exponentId.toHexString()}`);
+        expect(detail.body).toMatchObject({ entrySolLamports: '10', exitSolLamports: '1000', tokensQty: '1000' });
+        const fractional: request.Response = await get(`${POSITIONS_URL}/${fractionalId.toHexString()}`);
+        expect(fractional.body).toMatchObject({ exitSolLamports: '7.5' });
+      } finally {
+        await Positions.collection.deleteMany({ _id: { $in: Object.values(inserted.insertedIds) } });
       }
     });
 

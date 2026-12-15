@@ -49,6 +49,11 @@ Has its own FUNCTIONS.md (module, Mongoose options, lifecycle service).
 ## utils/timing-safe.ts
 - `safeEqual(received, expected)` — constant-time compare via SHA-256 + timingSafeEqual ✅ (used by `HeliusAuthGuard`)
 
+## utils/decimal128.ts
+- `decimalToU64(amount)` — exact u64 of a Decimal128 whatever its exponent (`1E+3`, `15.0`); null for a fraction, a negative, > 2^64 − 1, NaN (NUM-12) ✅
+  - `scaleToInteger(digits, exponent)` — digits × 10^exponent when integer, refuses > 20 digits before building the power ✅ (private)
+- `decimalToString(amount)` — response text of an amount: plain digits for a u64, the stored text otherwise (never rounded) ✅ (used by the tokens and paper mappers)
+
 ## utils/mongo-errors.ts
 - `isDuplicateKeyError(error)` — true for a MongoDB E11000 (unique index broken) ✅
 

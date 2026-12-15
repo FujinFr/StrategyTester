@@ -32,5 +32,11 @@ export interface IClosedAmounts {
   exitSolLamports: Types.Decimal128;
 }
 
+/** Realized PnL and the closed positions it had to leave out (an amount missing or not a u64). */
+export interface IRealizedPnl {
+  total: bigint;
+  skipped: number;
+}
+
 /** How many positions are in each status. */
 export type IStatusCounts = Record<PositionStatus, number>;
