@@ -5,7 +5,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model, QueryFilter, Types } from 'mongoose';
 import { POSITION_STATUSES, type PositionStatus } from '../../../interfaces/memecoin.types';
-import type { ICursor } from '../../tokens/interfaces/token-records.interface';
+import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
 import { PaperPosition } from '../entities/paper-position.entity';
 import { PaperTrade } from '../entities/paper-trade.entity';
 import type { IClosedAmounts, IPositionRecord, IStatusCounts, ITradeRecord } from '../interfaces/paper-records.interface';

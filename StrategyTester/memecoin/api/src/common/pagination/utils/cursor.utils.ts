@@ -2,7 +2,7 @@
 // served. The client only echoes it back. A cursor that does not decode is a 400, never a 500.
 import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';
-import type { ICursor } from '../interfaces/token-records.interface';
+import type { ICursor } from '../interfaces/cursor.interface';
 
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 const OBJECT_ID = /^[0-9a-f]{24}$/;

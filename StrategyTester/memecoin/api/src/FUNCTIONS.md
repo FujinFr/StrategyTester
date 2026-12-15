@@ -41,6 +41,10 @@ Has its own FUNCTIONS.md (module, Mongoose options, lifecycle service).
 - `validators/is-solana-address.validator.ts` — `IsSolanaAddress()`: class-validator decorator, base58 decoding to 32 bytes (`isAddress` of @solana/addresses) ✅
 - `validators/is-iso-date-time.validator.ts` — `IsIsoDateTime()` + `parseIsoDateTime(value)`: only `YYYY-MM-DDTHH:mm:ss(.s{1,3})?(Z|±hh:mm)` and a real calendar day; returns the `Date` or undefined ✅
 - `interfaces/throttle.constants.ts` — `ONE_MINUTE_MS`
+- `pagination/` — keyset pagination shared by every list (tokens, history, paper positions): extend, never copy ✅
+  - `dto/page-query.dto.ts` — `PageQueryDto`: `limit` 1..200 (default 50) + opaque `cursor` (≤ 200 chars)
+  - `interfaces/cursor.interface.ts` — `ICursor { at, id }`
+  - `utils/cursor.utils.ts` — `encodeCursor(at, id)` · `decodeCursor(cursor)` (base64url `{ at: ISO, id: hex }`, anything else → 400) · `splitPage(rows, limit)` (rows fetched as `limit + 1` → `{ page, hasMore }`)
 - rate limit: no code of ours, `ThrottlerGuard` (@nestjs/throttler); its 429 goes through `ApiExceptionFilter` (problem+json); the throttler is unnamed, so it already writes the standard `Retry-After`
 
 ## utils/with-timeout.ts

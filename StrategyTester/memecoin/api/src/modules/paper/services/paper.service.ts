@@ -2,8 +2,8 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../../config/env';
-import { decodeCursor, encodeCursor, splitPage } from '../../tokens/utils/cursor.utils';
-import type { ICursor } from '../../tokens/interfaces/token-records.interface';
+import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
+import { decodeCursor, encodeCursor, splitPage } from '../../../common/pagination/utils/cursor.utils';
 import type { ListPositionsQueryDto } from '../dto/paper.dto';
 import type { PortfolioDto, PositionDetailDto, PositionPageDto } from '../dto/paper-response.dto';
 import type { IPositionRecord, IRealizedPnl, IStatusCounts, ITradeRecord } from '../interfaces/paper-records.interface';

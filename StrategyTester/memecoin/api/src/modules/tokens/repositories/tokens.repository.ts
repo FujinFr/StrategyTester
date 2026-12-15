@@ -6,10 +6,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model, QueryFilter, Types } from 'mongoose';
+import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
 import type { TokenStatus } from '../../../interfaces/memecoin.types';
 import { CurveSnapshot } from '../entities/curve-snapshot.entity';
 import { Token } from '../entities/token.entity';
-import type { ICursor, ISnapshotRecord, ITimeRange, ITokenRecord } from '../interfaces/token-records.interface';
+import type { ISnapshotRecord, ITimeRange, ITokenRecord } from '../interfaces/token-records.interface';
 
 @Injectable()
 export class TokensRepository {

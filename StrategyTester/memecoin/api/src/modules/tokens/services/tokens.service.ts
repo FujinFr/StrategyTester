@@ -1,10 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
+import { decodeCursor, encodeCursor, splitPage } from '../../../common/pagination/utils/cursor.utils';
 import { parseIsoDateTime } from '../../../common/validators/is-iso-date-time.validator';
 import type { HistoryQueryDto, ListTokensQueryDto } from '../dto/tokens.dto';
 import type { SnapshotPageDto, TokenDetailDto, TokenPageDto } from '../dto/tokens-response.dto';
-import type { ICursor, ISnapshotRecord, ITimeRange, ITokenRecord } from '../interfaces/token-records.interface';
+import type { ISnapshotRecord, ITimeRange, ITokenRecord } from '../interfaces/token-records.interface';
 import { TokensRepository } from '../repositories/tokens.repository';
-import { decodeCursor, encodeCursor, splitPage } from '../utils/cursor.utils';
 import { toSnapshotDto, toTokenDetailDto, toTokenDto } from '../utils/token-mapper.utils';
 
 @Injectable()
