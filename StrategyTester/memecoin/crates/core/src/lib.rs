@@ -4,6 +4,7 @@
 pub mod curve;
 pub mod error;
 pub mod filters;
+pub mod paper;
 pub mod score;
 
 pub use curve::{BuyQuote, CurveState, FeeBps, SellQuote};
@@ -11,5 +12,9 @@ pub use error::{CoreError, Result};
 pub use filters::{
     Authorities, Bps, ConfigError, Criterion, FilterConfig, FilterReport, Measured, Reason, Status,
     TokenObservation, ValidConfig, evaluate,
+};
+pub use paper::{
+    CurvePoint, ExitReason, Fill, Leg, Mark, PaperConfig, PaperOutcome, Unevaluable,
+    ValidPaperConfig, simulate,
 };
 pub use score::{NotScored, Score, ScoreConfig, ScoreReport, ValidScoreConfig, score};
