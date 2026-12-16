@@ -75,7 +75,7 @@ describe('TokensPage', () => {
   it('error: the message goes through ErrorMessage (role=alert), no table', async () => {
     fetchTokens.mockRejectedValue(new HttpError(503, JSON.stringify({ detail: 'database down' })));
     renderPage();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Service unavailable: database down');
+    expect(await screen.findByRole('alert')).toHaveTextContent('database down');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
@@ -130,7 +130,7 @@ describe('TokensPage', () => {
     renderPage();
     await screen.findByRole('table', { name: 'Tokens' });
     await user.click(screen.getByRole('button', { name: /charger plus/i }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Server error (500)');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Erreur du serveur (500)');
     expect(rowsOf()).toHaveLength(1);
   });
 

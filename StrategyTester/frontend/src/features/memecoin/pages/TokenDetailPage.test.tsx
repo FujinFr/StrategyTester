@@ -112,7 +112,7 @@ describe('TokenDetailPage', () => {
   it('any other failure is an error banner, not a 404', async () => {
     fetchToken.mockRejectedValue(new HttpError(500, 'boom'));
     renderPage();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Server error (500)');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Erreur du serveur (500)');
     expect(screen.queryByRole('heading', { name: 'Token introuvable' })).not.toBeInTheDocument();
   });
 
@@ -121,7 +121,7 @@ describe('TokenDetailPage', () => {
     fetchTokenHistory.mockRejectedValue(new HttpError(503, JSON.stringify({ detail: 'db down' })));
     renderPage();
     expect(await screen.findByText('Pepe Two (PEPE2)')).toBeInTheDocument();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Service unavailable: db down');
+    expect(await screen.findByRole('alert')).toHaveTextContent('db down');
   });
 
   it('"Charger plus d\'historique" goes back in time: the older page is added on the left of the same chart', async () => {

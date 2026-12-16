@@ -3,8 +3,7 @@ import { Stack } from '@mui/material';
 import { useMemo } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { Location, NavigateFunction, Params } from 'react-router-dom';
-import { Button, Card, ErrorMessage, Loader, PageHeader, TimeSeriesChart, type TimeSeriesPoint } from '@/common/components';
-import { errorMessage } from '@/features/backtest/utils/error-message';
+import { Button, Card, HttpErrorMessage, Loader, PageHeader, TimeSeriesChart, type TimeSeriesPoint } from '@/common/components';
 import { CurveSnapshotPanel } from '../components/CurveSnapshotPanel';
 import { LoadMoreButton } from '../components/LoadMoreButton';
 import { TokenInfo } from '../components/TokenInfo';
@@ -24,7 +23,7 @@ export default function TokenDetailPage() {
       <PageHeader overline="Memecoins" title={tokenQuery.data ? tokenQuery.data.symbol : 'Token'}
         actions={<Button variant="ghost" onClick={backToList}>← Tous les tokens</Button>} />
       <Loader active={tokenQuery.isPending} label="Chargement du token" />
-      <ErrorMessage message={tokenQuery.isError ? errorMessage(tokenQuery.error) : null} />
+      {tokenQuery.isError && <HttpErrorMessage error={tokenQuery.error} />}
       {tokenQuery.data && (
         <>
           <Card title="Token"><TokenInfo token={tokenQuery.data} /></Card>
@@ -42,7 +41,7 @@ function ReservesHistory({ mint }: { mint: string }) {
   return (
     <Stack spacing={2}>
       <Loader active={history.isPending} label="Chargement de l'historique" />
-      <ErrorMessage message={history.isError ? errorMessage(history.error) : null} />
+      {history.isError && <HttpErrorMessage error={history.error} />}
       {history.data && (points.length === 0
         ? <p className="st-overline">Aucun historique pour l'instant.</p>
         : <TimeSeriesChart points={points} height={280} />)}

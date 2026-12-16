@@ -7,7 +7,7 @@ import { parseStrategy, runRuleBacktest } from '../api/client';
 import MarketFields from '../components/MarketFields';
 import RulePreview from '../components/RulePreview';
 import type { BacktestResponse, MarketFieldsValue, ParsedRule } from '../types';
-import { describeHttpError, type ErrorDescription } from '../utils/describe-http-error';
+import { describeHttpError, type ErrorDescription } from '@/common/api/describe-http-error';
 import { defaultMarketFields, toMarketRequest, type MarketFieldErrors } from '../utils/market';
 
 // "/backtest/rule" — Voie B: text → rule (local AI) → the user checks it → backtest → /results

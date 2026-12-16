@@ -18,6 +18,7 @@ Each: `<Name>.tsx` + `.stories.tsx` (+ `.css` using tokens.css). A new reusable 
   - `clickableProps(activate)` → `fromInnerControl(event)` (local)
 - **charts/** `TimeSeriesChart({ points, markers?, height })` — lightweight-charts line + optional markers (tone → token), created/removed in useEffect, themed from tokens; shows hours on the time axis when the points are < 1 day apart (`isIntradaySeries`) ✅
 - **feedback/** `ErrorMessage({ title?, message? })` — page error banner (MUI Alert + AlertTitle, role=alert, keeps \n); nothing without a title or a message ✅
+- **feedback/** `HttpErrorMessage({ error })` — `ErrorMessage` fed by `describeHttpError` (French title + detail of a failed API call) ✅
 - **feedback/** `Loader({ active, label })` — page progress bar (MUI LinearProgress); nothing if inactive ✅
 - **forms/** — generic inputs (none yet; feature forms stay in their feature)
 
@@ -28,6 +29,9 @@ Each: `<Name>.tsx` + `.stories.tsx` (+ `.css` using tokens.css). A new reusable 
 - `HttpError(status, body, retryAfterSeconds?)` — status + raw body + problem+json `detail` / `engineCode` + numeric Retry-After (429) ✅
   - `parseRetryAfter(header)` — "17" / " 30 " → seconds, kept only in ]0, 24 h] (`/^\d{1,6}$/`); a date, 0, a decimal, a huge value or nothing → undefined ✅
   - `parseProblem(body)` — typed fields of a problem+json body, {} otherwise ✅
+
+## api/describe-http-error.ts (moved from features/backtest, tested)
+- `describeHttpError(error)` — any thrown value → `{ title, detail? }` in French, by engineCode then HTTP status ✅
 
 ## utils/format.ts — Intl fr-FR, dates in UTC (tested: format.test.ts)
 - `formatNumber(value, digits)` ✅ · `formatPercent(value, digits)` ✅ — non-finite → "—"

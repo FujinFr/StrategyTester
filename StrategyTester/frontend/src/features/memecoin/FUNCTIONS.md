@@ -11,8 +11,8 @@
 ## pages/
 - `TokensPage()` — tokens table, status filter kept in the URL (`?status=`), "Charger plus" by cursor ✅; opening a token passes `{ status }` as router state (`DetailLocationState`), the mint is `encodeURIComponent`-ed
   - `useSearchParams()` + `useLocation()` + `parseStatus` → utils/tokens.ts · `useTokens(status)` → hooks/ · `mergeTokenPages` → utils/tokens.ts
-  - `<TokenStatusFilter>` `<TokenTable onSelect>` `<LoadMoreButton>` → components/ · `<PageHeader>` `<Loader>` `<ErrorMessage>` → common/components
-  - `errorMessage(e)` → features/backtest/utils/error-message.ts (reused, not copied; move to common with #90's `describeHttpError`)
+  - `<TokenStatusFilter>` `<TokenTable onSelect>` `<LoadMoreButton>` → components/ · `<PageHeader>` `<Loader>` `<HttpErrorMessage>` → common/components
+  - `<HttpErrorMessage error>` (common/components) → `describeHttpError` (common/api) for every failed query
 - `TokenDetailPage()` — identity, latest snapshot, history chart; unknown mint (404/400) = "Token introuvable" state ✅
   - `useToken(mint)` · `useTokenHistory(mint)` → hooks/ · `isTokenNotFound` · `toSolReservesSeries` · `listPath(location.state)` ("← Tous les tokens" keeps the list's `?status=`) → utils/tokens.ts
   - `<TokenInfo>` `<CurveSnapshotPanel>` → components/ · `<Card>` `<TimeSeriesChart>` → common/components

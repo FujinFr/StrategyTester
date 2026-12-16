@@ -3,8 +3,7 @@ import { Stack } from '@mui/material';
 import { useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { NavigateFunction, SetURLSearchParams } from 'react-router-dom';
-import { ErrorMessage, Loader, PageHeader } from '@/common/components';
-import { errorMessage } from '@/features/backtest/utils/error-message';
+import { HttpErrorMessage, Loader, PageHeader } from '@/common/components';
 import { LoadMoreButton } from '../components/LoadMoreButton';
 import { TokenStatusFilter } from '../components/TokenStatusFilter';
 import { TokenTable } from '../components/TokenTable';
@@ -34,7 +33,7 @@ export default function TokensPage() {
       <PageHeader overline="Memecoins" title="Tokens" subtitle="Les tokens Pump.fun détectés, du plus récent au plus ancien."
         actions={<TokenStatusFilter value={status} onChange={handleStatusChange} />} />
       <Loader active={query.isPending} label="Chargement des tokens" />
-      <ErrorMessage message={query.isError ? errorMessage(query.error) : null} />
+      {query.isError && <HttpErrorMessage error={query.error} />}
       {query.data && (
         <>
           <TokenTable tokens={tokens} onSelect={openDetail} />
