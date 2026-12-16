@@ -1,6 +1,6 @@
 // Calls of /api/memecoin/*. One function per route of spec §14 / §10.6.
 import { getJson, postJson } from '@/common/api/http';
-import type { SnapshotPageDto, TokenDetailDto, TokenPageDto, TokenStatus } from '../types';
+import type { HistoryOrder, SnapshotPageDto, TokenDetailDto, TokenPageDto, TokenStatus } from '../types';
 
 const BASE = '/api/memecoin';
 const HISTORY_PAGE_SIZE = 200; // the API maximum: fewer round trips for a chart
@@ -18,10 +18,10 @@ export function fetchToken(mint: string): Promise<TokenDetailDto> {
   return getJson<TokenDetailDto>(`${BASE}/tokens/${encodeURIComponent(mint)}`);
 }
 
-/** Curve snapshots of a token, oldest first (a page of 200). */
-export function fetchTokenHistory(mint: string, request: PageRequest = {}): Promise<SnapshotPageDto> {
+/** Curve snapshots of a token, a page of 200, oldest first unless `order: 'desc'` (the API default is asc). */
+export function fetchTokenHistory(mint: string, request: PageRequest & { order?: HistoryOrder } = {}): Promise<SnapshotPageDto> {
   return getJson<SnapshotPageDto>(
-    `${BASE}/tokens/${encodeURIComponent(mint)}/history${queryString({ limit: HISTORY_PAGE_SIZE, cursor: request.cursor })}`,
+    `${BASE}/tokens/${encodeURIComponent(mint)}/history${queryString({ limit: HISTORY_PAGE_SIZE, order: request.order, cursor: request.cursor })}`,
   );
 }
 

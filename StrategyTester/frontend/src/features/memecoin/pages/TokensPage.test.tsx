@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
 import * as api from '../api/memecoin.api';
@@ -21,6 +21,17 @@ function Where() {
   return <output data-testid="where">{location.pathname + location.search}</output>;
 }
 
+function DetailStub() {
+  const location = useLocation();
+  const { mint } = useParams();
+  return (
+    <>
+      <pre data-testid="detail-state">{JSON.stringify(location.state)}</pre>
+      <output data-testid="detail-mint">{`${mint ?? ''}|${location.search}`}</output>
+    </>
+  );
+}
+
 function renderPage(url = '/memecoin') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -29,7 +40,7 @@ function renderPage(url = '/memecoin') {
         <Where />
         <Routes>
           <Route path="/memecoin" element={<TokensPage />} />
-          <Route path="/memecoin/tokens/:mint" element={<p>detail page</p>} />
+          <Route path="/memecoin/tokens/:mint" element={<DetailStub />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -167,15 +178,24 @@ describe('TokensPage', () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'SYM7' }));
-    expect(await screen.findByText('detail page')).toBeInTheDocument();
+    expect(await screen.findByTestId('detail-state')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/tokens/Mint7');
   });
 
   it('the mint is encoded in the detail URL', async () => {
-    fetchTokens.mockResolvedValue(page([{ ...token(8), mint: 'a/b c' }]));
+    fetchTokens.mockResolvedValue(page([{ ...token(8), mint: 'a?b' }]));
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'SYM8' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/tokens/a%2Fb%20c');
+    // encoded: "?" stays part of the mint (unencoded, it would open a query string)
+    expect(await screen.findByTestId('detail-mint')).toHaveTextContent('a?b|');
+  });
+
+  it('the detail page is told which filtered list to go back to', async () => {
+    fetchTokens.mockResolvedValue(page([token(7, 'rejected')]));
+    const user = userEvent.setup();
+    renderPage('/memecoin?status=rejected');
+    await user.click(await screen.findByRole('button', { name: 'SYM7' }));
+    expect(await screen.findByTestId('detail-state')).toHaveTextContent('{"status":"rejected"}');
   });
 });

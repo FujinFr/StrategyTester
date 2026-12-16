@@ -2,23 +2,31 @@
 import { Stack } from '@mui/material';
 import { useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Button, ErrorMessage, Loader, PageHeader } from '@/common/components';
+import type { NavigateFunction, SetURLSearchParams } from 'react-router-dom';
+import { ErrorMessage, Loader, PageHeader } from '@/common/components';
 import { errorMessage } from '@/features/backtest/utils/error-message';
+import { LoadMoreButton } from '../components/LoadMoreButton';
 import { TokenStatusFilter } from '../components/TokenStatusFilter';
 import { TokenTable } from '../components/TokenTable';
 import { useTokens } from '../hooks/useTokens';
 import type { TokenDto, TokenStatus } from '../types';
-import { mergeTokenPages, parseStatus } from '../utils/tokens';
+import { mergeTokenPages, parseStatus, type DetailLocationState } from '../utils/tokens';
 
 export default function TokensPage() {
-  const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate: NavigateFunction = useNavigate();
+  const [searchParams, setSearchParams]: [URLSearchParams, SetURLSearchParams] = useSearchParams();
   const status: TokenStatus | undefined = parseStatus(searchParams.get('status'));
   const query = useTokens(status);
   const tokens: TokenDto[] = useMemo(() => mergeTokenPages(query.data?.pages ?? []), [query.data]);
 
   function handleStatusChange(next: TokenStatus | undefined) {
     setSearchParams(next === undefined ? {} : { status: next }, { replace: true });
+  }
+
+  /** The detail page learns which filtered list the user came from, to offer the way back to it. */
+  function openDetail(mint: string) {
+    const state: DetailLocationState = { status };
+    void navigate(`/memecoin/tokens/${encodeURIComponent(mint)}`, { state });
   }
 
   return (
@@ -29,14 +37,9 @@ export default function TokensPage() {
       <ErrorMessage message={query.isError ? errorMessage(query.error) : null} />
       {query.data && (
         <>
-          <TokenTable tokens={tokens} onSelect={(mint) => void navigate(`/memecoin/tokens/${encodeURIComponent(mint)}`)} />
-          {query.hasNextPage && (
-            <div>
-              <Button variant="ghost" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-                {query.isFetchingNextPage ? 'Chargement…' : 'Charger plus'}
-              </Button>
-            </div>
-          )}
+          <TokenTable tokens={tokens} onSelect={openDetail} />
+          <LoadMoreButton key={status ?? 'all'} label="Charger plus" loading={query.isFetchingNextPage} hasMore={query.hasNextPage}
+            endMessage="Tous les tokens sont chargés." onClick={() => void query.fetchNextPage()} />
         </>
       )}
     </Stack>

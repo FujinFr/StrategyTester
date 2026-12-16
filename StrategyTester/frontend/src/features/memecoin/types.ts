@@ -1,5 +1,9 @@
 // Types of the memecoin module. Hand-written for now; once the Rust core exists, these become
 // re-exports of the types it generates (ts-rs → memecoin/bindings, alias '@bindings').
+
+/** Mirror of memecoin/api HISTORY_ORDERS: oldest first (the API default) or newest first. */
+export type HistoryOrder = 'asc' | 'desc';
+
 /** Mirror of memecoin/api TOKEN_STATUSES. */
 export const TOKEN_STATUSES = ['rejected', 'quarantined', 'watched', 'paper_eligible'] as const;
 export type TokenStatus = (typeof TOKEN_STATUSES)[number];

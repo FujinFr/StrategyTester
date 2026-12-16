@@ -1,20 +1,23 @@
 // Token detail: identity, latest curve snapshot, history chart. An unknown mint is a clean 404 state.
 import { Stack } from '@mui/material';
 import { useMemo } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import type { Location, NavigateFunction, Params } from 'react-router-dom';
 import { Button, Card, ErrorMessage, Loader, PageHeader, TimeSeriesChart, type TimeSeriesPoint } from '@/common/components';
 import { errorMessage } from '@/features/backtest/utils/error-message';
 import { CurveSnapshotPanel } from '../components/CurveSnapshotPanel';
+import { LoadMoreButton } from '../components/LoadMoreButton';
 import { TokenInfo } from '../components/TokenInfo';
 import { useToken, useTokenHistory } from '../hooks/useTokens';
-import { isTokenNotFound, toSolReservesSeries } from '../utils/tokens';
+import { isTokenNotFound, listPath, toSolReservesSeries } from '../utils/tokens';
 
 export default function TokenDetailPage() {
-  const { mint = '' } = useParams();
-  const navigate = useNavigate();
+  const { mint = '' }: Params = useParams();
+  const navigate: NavigateFunction = useNavigate();
+  const location: Location = useLocation();
   const tokenQuery = useToken(mint);
 
-  const backToList = () => void navigate('/memecoin');
+  const backToList = () => void navigate(listPath(location.state));
   if (tokenQuery.isError && isTokenNotFound(tokenQuery.error)) return <TokenNotFound mint={mint} onBack={backToList} />;
   return (
     <Stack spacing={3}>
@@ -43,13 +46,9 @@ function ReservesHistory({ mint }: { mint: string }) {
       {history.data && (points.length === 0
         ? <p className="st-overline">Aucun historique pour l'instant.</p>
         : <TimeSeriesChart points={points} height={280} />)}
-      {history.hasNextPage && (
-        <div>
-          <p className="st-overline">Début de l'historique : les plus anciens points d'abord.</p>
-          <Button variant="ghost" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>
-            {history.isFetchingNextPage ? 'Chargement…' : "Charger plus d'historique"}
-          </Button>
-        </div>
+      {history.data && (
+        <LoadMoreButton key={mint} label="Charger plus d'historique" loading={history.isFetchingNextPage} hasMore={history.hasNextPage}
+          endMessage="Début de l'historique atteint." onClick={() => void history.fetchNextPage()} />
       )}
     </Stack>
   );
