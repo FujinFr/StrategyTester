@@ -1,0 +1,147 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { HttpError } from '@/common/api/http';
+import * as api from '../api/memecoin.api';
+import type { CurveSnapshotDto, SnapshotPageDto, TokenDetailDto } from '../types';
+import TokenDetailPage from './TokenDetailPage';
+
+// lightweight-charts needs a canvas, which jsdom does not have: the chart is replaced by a probe of its points.
+vi.mock('@/common/components/charts/TimeSeriesChart/TimeSeriesChart', () => ({
+  TimeSeriesChart: ({ points }: { points: Array<{ time: number; value: number }> }) => (
+    <div data-testid="chart" data-values={points.map((p) => p.value).join(',')} />
+  ),
+}));
+vi.mock('../api/memecoin.api');
+const fetchToken = vi.mocked(api.fetchToken);
+const fetchTokenHistory = vi.mocked(api.fetchTokenHistory);
+
+const snapshot = (capturedAt: string, realSolReserves: string): CurveSnapshotDto => ({
+  capturedAt, realSolReserves, virtualSolReserves: '30000000000', virtualTokenReserves: '1073000000000000',
+  realTokenReserves: '793100000000000', isCurveComplete: false,
+});
+const detail = (latestSnapshot: CurveSnapshotDto | null): TokenDetailDto => ({
+  mint: 'MINT1', name: 'Pepe Two', symbol: 'PEPE2', creator: 'CREATOR1', createdAt: '2026-12-01T10:15:00.000Z',
+  status: 'quarantined', latestSnapshot,
+});
+const history = (items: CurveSnapshotDto[], nextCursor: string | null = null): SnapshotPageDto => ({ items, nextCursor });
+
+function Where() {
+  return <output data-testid="where">{useLocation().pathname}</output>;
+}
+
+function renderPage(mint = 'MINT1') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[`/memecoin/tokens/${mint}`]}>
+        <Where />
+        <Routes>
+          <Route path="/memecoin" element={<p>list page</p>} />
+          <Route path="/memecoin/tokens/:mint" element={<TokenDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  fetchToken.mockReset();
+  fetchTokenHistory.mockReset();
+});
+
+describe('TokenDetailPage', () => {
+  it('shows the token, its latest snapshot (exact amounts) and the history chart', async () => {
+    fetchToken.mockResolvedValue(detail(snapshot('2026-12-01T10:20:00.000Z', '21300000')));
+    fetchTokenHistory.mockResolvedValue(history([
+      snapshot('2026-12-01T10:16:00.000Z', '1000000000'),
+      snapshot('2026-12-01T10:20:00.000Z', '21300000'),
+    ]));
+    renderPage();
+
+    expect(await screen.findByText('Pepe Two (PEPE2)')).toBeInTheDocument();
+    expect(screen.getByText('Quarantaine')).toBeInTheDocument();
+    expect(screen.getByText('CREATOR1')).toBeInTheDocument();
+    expect(screen.getByText('0,0213 SOL')).toBeInTheDocument(); // real SOL of the latest snapshot
+    expect(screen.getByText('30,0000 SOL')).toBeInTheDocument(); // virtual SOL
+    expect((await screen.findByTestId('chart')).dataset.values).toBe('1,0.0213');
+    expect(fetchToken).toHaveBeenCalledWith('MINT1');
+    expect(fetchTokenHistory).toHaveBeenCalledWith('MINT1', { cursor: undefined });
+  });
+
+  it('a token without snapshot says so and the history is empty (no chart)', async () => {
+    fetchToken.mockResolvedValue(detail(null));
+    fetchTokenHistory.mockResolvedValue(history([]));
+    renderPage();
+    expect(await screen.findByText(/aucun snapshot de la courbe/i)).toBeInTheDocument();
+    expect(await screen.findByText(/aucun historique/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('chart')).not.toBeInTheDocument();
+  });
+
+  it('shows a loader while the token loads', async () => {
+    fetchToken.mockReturnValue(new Promise(() => undefined));
+    renderPage();
+    expect(screen.getByRole('progressbar', { name: /chargement du token/i })).toBeInTheDocument();
+  });
+
+  it('an unknown mint (404) is a clean "not found" state, with a way back, and no history request', async () => {
+    fetchToken.mockRejectedValue(new HttpError(404, JSON.stringify({ detail: 'Token not found' })));
+    const user = userEvent.setup();
+    renderPage('UNKNOWN');
+    expect(await screen.findByRole('heading', { name: 'Token introuvable' })).toBeInTheDocument();
+    expect(screen.getByText(/Aucun token ne correspond/)).toHaveTextContent('UNKNOWN');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(fetchTokenHistory).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: /tous les tokens/i }));
+    expect(await screen.findByText('list page')).toBeInTheDocument();
+  });
+
+  it('a string that is not an address (400) is the same "not found" state', async () => {
+    fetchToken.mockRejectedValue(new HttpError(400, JSON.stringify({ detail: 'mint must be a Solana address' })));
+    renderPage('nope');
+    expect(await screen.findByRole('heading', { name: 'Token introuvable' })).toBeInTheDocument();
+  });
+
+  it('any other failure is an error banner, not a 404', async () => {
+    fetchToken.mockRejectedValue(new HttpError(500, 'boom'));
+    renderPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server error (500)');
+    expect(screen.queryByRole('heading', { name: 'Token introuvable' })).not.toBeInTheDocument();
+  });
+
+  it('a failing history keeps the token and shows its own error', async () => {
+    fetchToken.mockResolvedValue(detail(null));
+    fetchTokenHistory.mockRejectedValue(new HttpError(503, JSON.stringify({ detail: 'db down' })));
+    renderPage();
+    expect(await screen.findByText('Pepe Two (PEPE2)')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Service unavailable: db down');
+  });
+
+  it('"Charger plus d\'historique" appends the next page to the same chart', async () => {
+    fetchToken.mockResolvedValue(detail(null));
+    fetchTokenHistory
+      .mockResolvedValueOnce(history([snapshot('2026-12-01T10:00:00.000Z', '1000000000')], 'cursor-1'))
+      .mockResolvedValueOnce(history([snapshot('2026-12-01T10:05:00.000Z', '2000000000')], null));
+    const user = userEvent.setup();
+    renderPage();
+    expect((await screen.findByTestId('chart')).dataset.values).toBe('1');
+
+    await user.click(screen.getByRole('button', { name: /charger plus d'historique/i }));
+    await waitFor(() => expect(screen.getByTestId('chart').dataset.values).toBe('1,2'));
+    expect(fetchTokenHistory).toHaveBeenLastCalledWith('MINT1', { cursor: 'cursor-1' });
+    expect(screen.queryByRole('button', { name: /charger plus d'historique/i })).not.toBeInTheDocument();
+  });
+
+  it('the back button leads to the list', async () => {
+    fetchToken.mockResolvedValue(detail(null));
+    fetchTokenHistory.mockResolvedValue(history([]));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /tous les tokens/i }));
+    expect(await screen.findByText('list page')).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/memecoin$/);
+  });
+});

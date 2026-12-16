@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './common/styles/tokens.css'
 import { ThemeProvider } from '@mui/material/styles'
 import { muiTheme } from './common/styles/mui-theme'
+import { shouldRetryRequest } from './common/api/http'
 import App from './app/App.tsx'
 import HomePage from './app/HomePage.tsx'
 import BacktesterPage from './features/backtest/pages/BacktesterPage.tsx'
@@ -25,7 +26,7 @@ import { memecoinRoutes } from './features/memecoin/routes.tsx'
 
 // createBrowserRouter([...]) : je decris tes routes comme un tableau d'objets au lieu de JSX.
 // cache + refetch des appels API (TanStack Query) : https://tanstack.com/query/latest/docs/framework/react/overview
-const queryClient = new QueryClient()
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: shouldRetryRequest } } })
 
 const router = createBrowserRouter([
   {

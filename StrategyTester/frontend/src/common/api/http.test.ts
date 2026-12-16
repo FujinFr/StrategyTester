@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HttpError, postJson } from './http';
+import { HttpError, postJson, shouldRetryRequest } from './http';
 
 function mockFetch(status: number, body: string): ReturnType<typeof vi.spyOn> {
   return vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(body, { status }));
@@ -45,5 +45,17 @@ describe('postJson', () => {
     expect(errors.map((e) => (e as HttpError).retryAfterSeconds)).toEqual([
       17, 30, undefined, undefined, undefined, undefined, 86400, undefined, undefined, undefined, undefined,
     ]);
+  });
+});
+
+describe('shouldRetryRequest', () => {
+  it('never retries a 4xx (the answer will not change)', () => {
+    for (const status of [400, 404, 422, 429]) expect(shouldRetryRequest(0, new HttpError(status, ''))).toBe(false);
+  });
+
+  it('retries a network error or a 5xx twice, then gives up', () => {
+    for (const error of [new TypeError('Failed to fetch'), new HttpError(503, '')]) {
+      expect([0, 1, 2, 3].map((count) => shouldRetryRequest(count, error))).toEqual([true, true, false, false]);
+    }
   });
 });
