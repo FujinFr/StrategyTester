@@ -16,14 +16,14 @@
   - `decodeCursor` · `TokensRepository.list(status, after, limit + 1)` · `splitPage` · `toTokenDto` · `encodeCursor`
 - `TokensService.get(mint)` — token + latest snapshot; 404 when unknown ✅
   - `requireToken(mint)` → `TokensRepository.findByMint` · `TokensRepository.latestSnapshot` · `toTokenDetailDto`
-- `TokensService.history(mint, query)` — snapshots, `capturedAt` ascending, within [from, to], paginated ✅
+- `TokensService.history(mint, query)` — snapshots, `capturedAt` ascending (default) or descending (`order`), within [from, to], paginated ✅
   - `toRange(query)` (400 when from > to) → `toInstant(name, value)` (`parseIsoDateTime`, 400 on Invalid Date) · `decodeCursor` · `requireToken` · `TokensRepository.history` · `splitPage` · `toSnapshotDto` · `encodeCursor`
 
 ## repositories/tokens.repository.ts (read-only: the Rust worker writes; models typed with the lean records, see the file header)
 - `TokensRepository.list(status, after, take)` — keyset: `(createdAt, _id)` descending, `after` = decoded cursor ✅
 - `TokensRepository.findByMint(mint)` ✅
 - `TokensRepository.latestSnapshot(token)` — newest `capturedAt` of a token ✅
-- `TokensRepository.history(token, range, after, take)` — `capturedAt` ascending (unique per token: one index range scan, no SORT; `after.id` unused), `range` inclusive ✅
+- `TokensRepository.history(token, range, after, take, order)` — `capturedAt` asc/desc (unique per token: one index range scan forward or backward, no SORT; cursor `$gt` asc / `$lt` desc; `after.id` unused), `range` inclusive ✅
 
 ## Pagination
 `decodeCursor` · `encodeCursor` · `splitPage` · `ICursor` · `PageQueryDto` → `src/common/pagination/` (shared with `paper` and `wallets`).
@@ -40,5 +40,5 @@
 - `curve-snapshot.entity.ts` — `CurveSnapshot extends Document<any>` + `CurveSnapshotSchema`: `token` (ref Token `_id`), `capturedAt`, `virtualSolReserves` · `virtualTokenReserves` · `realSolReserves` · `realTokenReserves` in Decimal128 (u64 exact), `isCurveComplete`; unique index { token: 1, capturedAt: 1 } ✅
 
 ## dto/ (every field has `@ApiProperty({ description })`)
-- `tokens.dto.ts` — `MintParamsDto` (`@IsSolanaAddress`), `ListTokensQueryDto` (extends `PageQueryDto` → src/common/pagination/, + status), `HistoryQueryDto` (extends `PageQueryDto`, + from, to: `@IsIsoDateTime`) ✅
+- `tokens.dto.ts` — `MintParamsDto` (`@IsSolanaAddress`), `ListTokensQueryDto` (extends `PageQueryDto` → src/common/pagination/, + status), `HistoryQueryDto` (extends `PageQueryDto`, + from, to: `@IsIsoDateTime`, order: asc|desc default asc) ✅
 - `tokens-response.dto.ts` — `TokenDto`, `CurveSnapshotDto` (u64 amounts as decimal strings), `TokenDetailDto` (+ `latestSnapshot`, nullable), `TokenPageDto`, `SnapshotPageDto` (`{ items, nextCursor }`) ✅

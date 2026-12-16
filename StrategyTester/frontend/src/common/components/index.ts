@@ -7,5 +7,6 @@ export * from './data-display/Card/Card';
 export * from './data-display/DataTable/DataTable';
 export * from './data-display/StatTile/StatTile';
 export * from './feedback/ErrorMessage/ErrorMessage';
+export * from './feedback/ErrorMessage/HttpErrorMessage';
 export * from './feedback/Loader/Loader';
 export * from './layout/PageHeader/PageHeader';

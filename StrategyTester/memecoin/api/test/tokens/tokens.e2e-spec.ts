@@ -302,12 +302,42 @@ if (!docker) {
       expect(hoursOf(await allPages(history(`?to=${to}&limit=50`)))).toEqual([0, 1, 2]);
     });
 
-    it('reads a page with one index range scan (IXSCAN, no SORT), not the whole history of the token', async () => {
+    it('order=desc serves the newest first, paginated without a hole or a duplicate, and asc stays the default', async () => {
+      const pages = await allPages(history('?order=desc&limit=3'));
+      expect(pages.map((page) => page.items.length)).toEqual([3, 3, 1]);
+      expect(hoursOf(pages)).toEqual([6, 5, 4, 3, 2, 1, 0]);
+      expect(hoursOf([(await get(history('?order=asc'))).body as PageBody])).toEqual([0, 1, 2, 3, 4, 5, 6]);
+      const leaked = pages.flatMap((page) => page.items).filter((item) => item.virtualSolReserves === '1');
+      expect(leaked).toEqual([]);
+    });
+
+    it('order=desc combined with from and to, both inclusive', async () => {
+      const from = new Date(T0 + 2 * HOUR_MS).toISOString();
+      const to = new Date(T0 + 4 * HOUR_MS).toISOString();
+      expect(hoursOf(await allPages(history(`?order=desc&from=${from}&to=${to}&limit=2`)))).toEqual([4, 3, 2]);
+      expect(hoursOf(await allPages(history(`?order=desc&from=${from}&limit=50`)))).toEqual([6, 5, 4, 3, 2]);
+      expect(hoursOf(await allPages(history(`?order=desc&to=${to}&limit=2`)))).toEqual([4, 3, 2, 1, 0]);
+    });
+
+    it('the newest snapshot of the desc history is the latestSnapshot of the token', async () => {
+      const first = (await get(history('?order=desc&limit=1'))).body as PageBody;
+      const detail = (await get(`${TOKENS_URL}/${tokenWithHistory.mint}`)).body as { latestSnapshot: { capturedAt: string } };
+      expect(first.items[0]!.capturedAt).toBe(detail.latestSnapshot.capturedAt);
+    });
+
+    it('answers 400 for an order that is neither asc nor desc', async () => {
+      for (const order of ['up', 'DESC', '', 'asc,desc']) {
+        const res = await get(history(`?order=${order}`));
+        expect([order, res.status]).toEqual([order, 400]);
+      }
+    });
+
+    // what the repository really sends to MongoDB (page 2, after a cursor): captured from the driver call, then explained
+    it.each(['asc', 'desc'])('order=%s reads a page with one index range scan (IXSCAN, no SORT), not the whole history', async (order) => {
       const connection = app.get<Connection>(getConnectionToken());
-      const url = `${TOKENS_URL}/${tokenWithManySnapshots.mint}/history`;
-      const first = await get(`${url}?limit=5`);
+      const url = `${TOKENS_URL}/${tokenWithManySnapshots.mint}/history?order=${order}`;
+      const first = await get(`${url}&limit=5`);
       const cursor = (first.body as PageBody).nextCursor!;
-      // what the repository really sends to MongoDB: captured from the driver call, then explained
       const finds: Array<{ filter: object; options: object }> = [];
       connection.base.set('debug', (collection: string, method: string, ...args: unknown[]) => {
         if (collection === Snapshots.collection.name && method === 'find') {
@@ -316,7 +346,7 @@ if (!docker) {
       });
       let second;
       try {
-        second = await get(`${url}?limit=5&cursor=${cursor}`);
+        second = await get(`${url}&limit=5&cursor=${cursor}`);
       } finally {
         connection.base.set('debug', false);
       }
@@ -330,6 +360,7 @@ if (!docker) {
       const plan: string = JSON.stringify(explained.queryPlanner.winningPlan);
       expect(plan).toContain('"stage":"IXSCAN"');
       expect(plan).not.toContain('"stage":"SORT"');
+      expect(plan).toContain(order === 'desc' ? '"direction":"backward"' : '"direction":"forward"');
       // limit 5 + 1 for the next-page probe: a few keys, not the 300 of the token
       expect(explained.executionStats.totalKeysExamined).toBeLessThanOrEqual(10);
       expect(explained.executionStats.totalDocsExamined).toBeLessThanOrEqual(10);
