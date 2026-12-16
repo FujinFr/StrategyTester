@@ -12,7 +12,8 @@ function App() {
           </Link>
           <NavLink to="/backtest" end className="st-nav__link">Backtest</NavLink>
           <NavLink to="/backtest/rule" className="st-nav__link">Texte (IA)</NavLink>
-          <NavLink to="/memecoin" className="st-nav__link">Memecoins</NavLink>
+          <NavLink to="/memecoin" end className="st-nav__link">Memecoins</NavLink>
+          <NavLink to="/memecoin/portfolio" className="st-nav__link">Paper</NavLink>
         </nav>
       </header>
       <main className="st-main">

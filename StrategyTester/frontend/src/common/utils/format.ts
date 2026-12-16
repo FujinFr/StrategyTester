@@ -57,8 +57,13 @@ export function formatIsoUtc(iso: string): string {
   return formatUtc(Date.parse(iso));
 }
 
-/** Epoch ms → "dd/MM/yyyy HH:mm", in UTC whatever the machine zone; NaN (an unreadable date) → "—" instead of a render crash. */
-export function formatUtc(ms: number): string {
+/** An ISO 8601 string → "dd/MM/yyyy HH:mm:ss" in UTC, when seconds matter (a simulated latency); unreadable → "—". */
+export function formatIsoUtcSeconds(iso: string): string {
+  return formatUtc(Date.parse(iso), 'dd/MM/yyyy HH:mm:ss');
+}
+
+/** Epoch ms → "dd/MM/yyyy HH:mm" (or `pattern`), in UTC whatever the machine zone; NaN (an unreadable date) → "—" instead of a render crash. */
+export function formatUtc(ms: number, pattern = 'dd/MM/yyyy HH:mm'): string {
   if (!Number.isFinite(ms)) return NOT_A_NUMBER;
-  return format(ms, 'dd/MM/yyyy HH:mm', { in: utc });
+  return format(ms, pattern, { in: utc });
 }
