@@ -11,7 +11,9 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use futures_util::{SinkExt, StreamExt};
-use memecoin_worker::ingest::{IngestConfig, NewTokenEvent, RecordOutcome, SinkError, TokenSink};
+use memecoin_worker::ingest::{
+    BreakerConfig, IngestConfig, NewTokenEvent, RecordOutcome, SINK_TIMEOUT, SinkError, TokenSink,
+};
 use memecoin_worker::settings::Secret;
 use tokio::net::TcpListener;
 use tokio_tungstenite::accept_async;
@@ -84,16 +86,17 @@ impl TokenSink for FlakySink {
     ) -> Result<RecordOutcome, SinkError> {
         let call = self.calls.fetch_add(1, Ordering::SeqCst);
         if call < self.fail_first {
-            return Err(SinkError {
-                message: "temporary failure".into(),
-            });
+            return Err(SinkError::transient("temporary failure"));
         }
         self.inner.record(event, received_at).await
     }
 }
 
 /// A sink that never answers (a database that hangs).
-pub struct HangingSink;
+#[derive(Clone, Default)]
+pub struct HangingSink {
+    pub calls: Arc<AtomicUsize>,
+}
 
 impl TokenSink for HangingSink {
     async fn record(
@@ -101,7 +104,25 @@ impl TokenSink for HangingSink {
         _: &NewTokenEvent,
         _: DateTime<Utc>,
     ) -> Result<RecordOutcome, SinkError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
         std::future::pending().await
+    }
+}
+
+/// A sink that refuses every token as a bad document (not a database failure).
+#[derive(Clone, Default)]
+pub struct RejectingSink {
+    pub calls: Arc<AtomicUsize>,
+}
+
+impl TokenSink for RejectingSink {
+    async fn record(
+        &self,
+        _: &NewTokenEvent,
+        _: DateTime<Utc>,
+    ) -> Result<RecordOutcome, SinkError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Err(SinkError::rejected("document failed validation"))
     }
 }
 
@@ -112,9 +133,7 @@ impl TokenSink for BrokenSink {
         _: DateTime<Utc>,
     ) -> Result<RecordOutcome, SinkError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        Err(SinkError {
-            message: "database is down".into(),
-        })
+        Err(SinkError::transient("database is down"))
     }
 }
 
@@ -141,6 +160,12 @@ pub fn config_for(addr: SocketAddr) -> IngestConfig {
         reconnect_max: Duration::from_millis(80),
         idle_timeout: Duration::from_secs(5),
         healthy_after: Duration::from_secs(30),
+        // Off unless a test is about it: a breaker opening in another test would skip tokens.
+        sink_breaker: BreakerConfig {
+            open_after: u32::MAX,
+            cooldown: Duration::from_secs(60),
+        },
+        sink_timeout: SINK_TIMEOUT,
     }
 }
 
@@ -150,6 +175,8 @@ pub enum Script {
     SendAndHold(Vec<String>),
     /// Send these text messages, then drop the connection (a network cut).
     SendAndDrop(Vec<String>),
+    /// Wait, then send these text messages and hold the connection open.
+    WaitThenHold(Duration, Vec<String>),
 }
 
 /// A local websocket server on 127.0.0.1 playing one `Script` per incoming connection, in order.
@@ -172,6 +199,13 @@ pub async fn fake_server(scripts: Vec<Script>) -> (SocketAddr, Arc<Mutex<Vec<Str
             if let Some(Ok(Message::Text(text))) = ws.next().await {
                 seen.lock().unwrap().push(text.to_string());
             }
+            let script = match script {
+                Script::WaitThenHold(delay, messages) => {
+                    tokio::time::sleep(delay).await;
+                    Script::SendAndHold(messages)
+                }
+                other => other,
+            };
             match script {
                 Script::SendAndHold(messages) => {
                     for message in messages {
@@ -197,6 +231,7 @@ pub async fn fake_server(scripts: Vec<Script>) -> (SocketAddr, Arc<Mutex<Vec<Str
                     }
                     drop(ws); // no Close frame: an abrupt cut
                 }
+                Script::WaitThenHold(..) => unreachable!("turned into SendAndHold above"),
             }
         }
     });

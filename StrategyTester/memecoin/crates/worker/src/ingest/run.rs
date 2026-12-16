@@ -22,6 +22,7 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 
+use super::breaker::{BreakerConfig, Gate, SinkBreaker};
 use super::event::NewTokenEvent;
 use super::event::{ParseError, parse_new_token};
 use super::sink::{RecordOutcome, SinkError, TokenSink};
@@ -36,8 +37,9 @@ pub const SUBSCRIBE_NEW_TOKEN: &str = r#"{"method":"subscribeNewToken"}"#;
 const MAX_MESSAGE_BYTES: usize = 256 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
-/// Longest a single token write may take before it is abandoned (all attempts included).
-const SINK_TIMEOUT: Duration = Duration::from_secs(10);
+/// Longest a single token write may take before it is abandoned, retries included. With the
+/// driver's 5 s server selection, a dead database is usually cut here, before the last attempt.
+pub const SINK_TIMEOUT: Duration = Duration::from_secs(10);
 /// How many times a token write is tried in all (the first try plus the retries): a database
 /// that blinks (failover, dropped connection) must not lose a token, but the read loop must
 /// not wait long either. After the last failure the token is dropped, by decision.
@@ -58,6 +60,10 @@ pub struct IngestConfig {
     /// Without it, a server that accepts then drops us at once would be hammered at the
     /// minimum delay forever (PumpPortal times out clients that reconnect too eagerly).
     pub healthy_after: Duration,
+    /// When to stop waiting on a database that keeps failing (see [`super::breaker`]).
+    pub sink_breaker: BreakerConfig,
+    /// Longest one token write may take, retries included ([`SINK_TIMEOUT`] in production).
+    pub sink_timeout: Duration,
 }
 
 /// How a session ended (the reason is a plain string: it is only logged).
@@ -89,9 +95,11 @@ pub async fn run_ingestion<S: TokenSink>(
     cancel: &CancellationToken,
 ) {
     let mut backoff = new_backoff(config);
+    // Outlives the sessions: reconnecting to the websocket does not repair the database.
+    let mut breaker = SinkBreaker::new(config.sink_breaker);
     loop {
         let started = Instant::now();
-        let end = run_session(config, sink, cancel).await;
+        let end = run_session(config, sink, &mut breaker, cancel).await;
         if matches!(end, SessionEnd::Cancelled) {
             info!("ingestion stopped");
             return;
@@ -135,6 +143,7 @@ fn socket_limits() -> WebSocketConfig {
 async fn run_session<S: TokenSink>(
     config: &IngestConfig,
     sink: &S,
+    breaker: &mut SinkBreaker,
     cancel: &CancellationToken,
 ) -> SessionEnd {
     let connecting = timeout(
@@ -187,9 +196,10 @@ async fn run_session<S: TokenSink>(
                         let _ = timeout(CLOSE_TIMEOUT, ws.close(None)).await;
                         return SessionEnd::Cancelled;
                     }
-                    outcome = timeout(SINK_TIMEOUT, handle_text(text.as_str(), sink, received_at)) => {
+                    outcome = timeout(config.sink_timeout, handle_text(text.as_str(), sink, breaker, received_at)) => {
                         if outcome.is_err() {
                             error!("sink did not answer in time: token dropped");
+                            note_lost_token(breaker);
                         }
                     }
                 }
@@ -219,7 +229,8 @@ async fn record_with_retry<S: TokenSink>(
         .build();
     loop {
         match sink.record(event, received_at).await {
-            Err(e) => match waits.next() {
+            // A refused document gets the same answer every time: no retry.
+            Err(e) if e.transient => match waits.next() {
                 Some(wait) => {
                     warn!(mint = %event.mint, error = %e, "token write failed, retrying");
                     sleep(wait).await;
@@ -234,12 +245,18 @@ async fn record_with_retry<S: TokenSink>(
 /// One text message: parse, then record. Nothing here can stop the loop: a bad message is
 /// logged and dropped, a failing sink is logged and the next message is still read.
 /// `received_at` is the instant the message arrived (never the instant the write starts).
-async fn handle_text<S: TokenSink>(text: &str, sink: &S, received_at: DateTime<Utc>) {
+async fn handle_text<S: TokenSink>(
+    text: &str,
+    sink: &S,
+    breaker: &mut SinkBreaker,
+    received_at: DateTime<Utc>,
+) {
     let event = match parse_new_token(text) {
         Ok(event) => event,
-        // The server confirming the subscription is normal traffic, not an anomaly.
+        // The server confirming the subscription is normal traffic, not an anomaly. Untrusted
+        // text: already cleaned by the parser, and logged with `?` (quoted, escaped) anyway.
         Err(ParseError::Notice(notice)) => {
-            info!(notice, "server notice");
+            info!(notice = ?notice, "server notice");
             return;
         }
         // `{:?}` on the error: quotes and escapes the untrusted text, no log-line forging.
@@ -248,11 +265,41 @@ async fn handle_text<S: TokenSink>(text: &str, sink: &S, received_at: DateTime<U
             return;
         }
     };
+    if breaker.gate(Instant::now()) == Gate::Skip {
+        debug!(mint = %event.mint, "database failing a moment ago: token skipped");
+        return;
+    }
     match record_with_retry(sink, &event, received_at).await {
-        Ok(RecordOutcome::Inserted) => {
-            info!(mint = %event.mint, symbol = ?event.symbol, "new token")
+        Ok(outcome) => {
+            let skipped: u64 = breaker.on_success();
+            if skipped > 0 {
+                warn!(
+                    skipped,
+                    "database answers again: tokens skipped while it was failing"
+                );
+            }
+            match outcome {
+                RecordOutcome::Inserted => {
+                    info!(mint = %event.mint, symbol = ?event.symbol, "new token")
+                }
+                RecordOutcome::AlreadyKnown => debug!(mint = %event.mint, "token already known"),
+            }
         }
-        Ok(RecordOutcome::AlreadyKnown) => debug!(mint = %event.mint, "token already known"),
-        Err(e) => error!(mint = %event.mint, error = %e, "token not recorded"),
+        Err(e) => {
+            error!(mint = %event.mint, error = %e, transient = e.transient, "token not recorded");
+            // Only a failing database feeds the breaker; a refused token says nothing about it.
+            if e.transient {
+                note_lost_token(breaker);
+            }
+        }
+    }
+}
+
+/// A token was lost: feeds the breaker, and says so once when it opens.
+fn note_lost_token(breaker: &mut SinkBreaker) {
+    if breaker.on_failure(Instant::now()) {
+        warn!(
+            "database keeps failing: new tokens are skipped without waiting, then one write is retried"
+        );
     }
 }

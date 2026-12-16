@@ -38,12 +38,8 @@ impl TokenSink for MongoTokenSink {
         event: &NewTokenEvent,
         received_at: DateTime<Utc>,
     ) -> Result<RecordOutcome, SinkError> {
-        let mut fields =
-            bson::to_document(&TokenDoc::from_event(event, received_at)).map_err(|e| {
-                SinkError {
-                    message: e.to_string(),
-                }
-            })?;
+        let mut fields = bson::to_document(&TokenDoc::from_event(event, received_at))
+            .map_err(|e| SinkError::rejected(e.to_string()))?;
         fields.remove("mint");
 
         let result = self
@@ -58,11 +54,22 @@ impl TokenSink for MongoTokenSink {
             Ok(done) if done.upserted_id.is_some() => Ok(RecordOutcome::Inserted),
             Ok(_) => Ok(RecordOutcome::AlreadyKnown),
             Err(e) if is_duplicate_key(&e) => Ok(RecordOutcome::AlreadyKnown),
-            Err(e) => Err(SinkError {
-                message: e.to_string(),
-            }),
+            Err(e) if is_rejection_of_this_document(&e) => Err(SinkError::rejected(e.to_string())),
+            Err(e) => Err(SinkError::transient(e.to_string())),
         }
     }
+}
+
+/// The server refused this document (validator, too large, bad field) or the driver could not
+/// encode it: the same token would fail again, and the database is fine. Anything else
+/// (network, server selection, pool, timeout…) is read as the database failing.
+fn is_rejection_of_this_document(error: &mongodb::error::Error) -> bool {
+    matches!(
+        error.kind.as_ref(),
+        ErrorKind::Write(WriteFailure::WriteError(_))
+            | ErrorKind::InvalidArgument { .. }
+            | ErrorKind::BsonSerialization(_)
+    )
 }
 
 fn is_duplicate_key(error: &mongodb::error::Error) -> bool {
