@@ -37,6 +37,7 @@ nor sends a transaction. The worker creates no index: the API's `syncIndexes` ow
   - `Incoming{SubscribeAck{id, subscription}, UnsubscribeAck{id, unsubscribed}, Account(AccountUpdate), RpcError{id?, code, message}}` · `PubsubError{Malformed, FrameTooLarge, NotAnObject, Unrecognised(method?), BadField, UnsupportedEncoding, DataTooLarge, BadBase64}`
   - ✅ `parse_ack` (u64 result = subscribe, bool = unsubscribe) · `parse_error` (kept even if partly malformed) · `parse_notification` (owner must be 32–44 chars) → `u64_at` · `decode_data` (`[payload, "base64"]`; `MAX_ENCODED_CHARS` checked before decoding, `MAX_ACCOUNT_DATA_BYTES` = 1024 after) · `snippet` (120 chars, control chars dropped; local copy of `ingest/event.rs::snippet`, to share after #129)
   - `AccountUpdate{subscription, slot, owner, data}` — `owner` lets the caller check the Pump.fun program
+- Tests: `messages_tests.rs` (4 live frames captured 2026-12-17, proptests) · Dependency `base64` (added 2026-12-17, decodes account data)
 
 ## store/ — MongoDB side
 - ✅ `token.rs` `TokenDoc` (mirror of `token.entity.ts`, camelCase) · `TokenStatus` (mirror of `TOKEN_STATUSES`) · `TokenDoc::from_event(event, received_at)` — seconds/ms conversion made explicit
@@ -44,6 +45,6 @@ nor sends a transaction. The worker creates no index: the API's `syncIndexes` ow
   - ✅ `has_unique_mint_index(&[IndexModel])` (pure) → `is_single_key_on_mint` · `is_namespace_not_found` (code 26) · `TOKENS_COLLECTION` (also used by `mongo_sink.rs`)
 - ✅ `mongo_sink.rs` `MongoTokenSink::record` — `update_one({mint}, {$setOnInsert}).upsert(true)`; duplicate-key error (`is_duplicate_key`, code 11000) = already known
 
-Tests: unit in each module · `tests/ingest_loop.rs` (fake WS server on 127.0.0.1, `FakeSink` / `FlakySink` / `BrokenSink` / `HangingSink`) · `pubsub/messages_tests.rs` (4 live frames captured 2026-12-17, proptests) · `tests/mongo_sink.rs` (3 tests, `#[ignore]`, need `MONGODB_TEST_URI` — see the file header) · `tests/common/mod.rs` (helpers).
+Tests: unit in each module · `tests/ingest_loop.rs` (fake WS server on 127.0.0.1, `FakeSink` / `FlakySink` / `BrokenSink` / `HangingSink`) · `tests/mongo_sink.rs` (3 tests, `#[ignore]`, need `MONGODB_TEST_URI` — see the file header) · `tests/common/mod.rs` (helpers).
 
-Dependencies: the worker no longer lists `reqwest`, `governor`, `helius`, `pump-rust-client` (unused; `pump-rust-client` can build transactions, which this read-only worker must never do). They come back with the wave that uses them. `base64` added 2026-12-17 (decodes notification account data).
+Dependencies: the worker no longer lists `reqwest`, `governor`, `helius`, `pump-rust-client` (unused; `pump-rust-client` can build transactions, which this read-only worker must never do). They come back with the wave that uses them.
