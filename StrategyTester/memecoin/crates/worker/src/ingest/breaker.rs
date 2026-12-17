@@ -14,7 +14,7 @@
 //! nothing about its health. Trade-offs, accepted: the probe is an ordinary write, so while the
 //! database stays down the loop still waits up to `sink_timeout` once per cooldown; and tokens
 //! that arrive during the cooldown are lost even if the database came back meanwhile (counted,
-//! logged at recovery).
+//! logged at each failed probe and at recovery).
 
 use std::time::Duration;
 
@@ -83,6 +83,12 @@ impl SinkBreaker {
         self.lost_in_a_row = 0;
         self.open_until = None;
         std::mem::take(&mut self.skipped)
+    }
+
+    /// Tokens skipped since the breaker last closed. Not reset: lets the caller show the gap
+    /// growing at each failed probe while the database stays down (`on_success` takes it).
+    pub fn skipped_so_far(&self) -> u64 {
+        self.skipped
     }
 
     /// A token was lost (every attempt failed, or the write timed out). Returns `true` when this
@@ -191,6 +197,32 @@ mod tests {
             "no need for 3 new losses: still failing"
         );
         assert_eq!(b.gate(probe_at), Gate::Skip);
+    }
+
+    #[test]
+    fn a_failed_probe_keeps_the_running_count_of_skipped_tokens() {
+        let now = Instant::now();
+        let mut b = breaker(1);
+        b.on_failure(now);
+        assert_eq!(b.skipped_so_far(), 0);
+        b.gate(now);
+        b.gate(now);
+        let probe_at = now + COOLDOWN;
+        assert_eq!(b.gate(probe_at), Gate::Write);
+        assert!(b.on_failure(probe_at));
+        assert_eq!(
+            b.skipped_so_far(),
+            2,
+            "readable at each failed probe, not reset by it"
+        );
+        b.gate(probe_at);
+        assert_eq!(b.skipped_so_far(), 3);
+        assert_eq!(
+            b.on_success(),
+            3,
+            "the recovery still reports the whole gap"
+        );
+        assert_eq!(b.skipped_so_far(), 0);
     }
 
     #[test]

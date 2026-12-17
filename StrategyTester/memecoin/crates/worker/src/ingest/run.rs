@@ -305,10 +305,12 @@ fn note_database_answered(breaker: &mut SinkBreaker) {
     }
 }
 
-/// A token was lost: feeds the breaker, and says so once when it opens.
+/// A token was lost: feeds the breaker, and says so (with the tokens skipped so far) each time it opens.
 fn note_lost_token(breaker: &mut SinkBreaker) {
     if breaker.on_failure(Instant::now()) {
+        // At `warn` on each (re)opening, so a long outage shows how many tokens it has cost so far.
         warn!(
+            skipped_so_far = breaker.skipped_so_far(),
             "database keeps failing: new tokens are skipped without waiting, then one write is retried"
         );
     }
