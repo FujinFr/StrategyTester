@@ -13,11 +13,11 @@ use crate::ingest::{NewTokenEvent, RecordOutcome, SinkError, TokenSink};
 const DUPLICATE_KEY: i32 = 11_000;
 
 /// Write-error codes that mean "this node cannot take the write right now" — a primary stepping
-/// down, a node shutting down or recovering, an operation cut by its time limit — not "this
-/// document is wrong". The driver keeps these lists private (`RECOVERING_CODES`,
+/// down (failover), a node shutting down or recovering, an operation cut by its time limit — not
+/// "this document is wrong". The driver keeps these lists private (`RECOVERING_CODES`,
 /// `NOTWRITABLEPRIMARY_CODES` in `mongodb::error`, SDAM spec), hence the copy; plus
 /// `MaxTimeMSExpired` (50).
-const FAILOVER_CODES: [i32; 9] = [
+const NODE_UNAVAILABLE_CODES: [i32; 9] = [
     11_600, // InterruptedAtShutdown
     11_602, // InterruptedDueToReplStateChange
     13_436, // NotPrimaryOrSecondary
@@ -79,21 +79,23 @@ impl TokenSink for MongoTokenSink {
 
 /// The server refused this document (validator, too large, bad field) or the driver could not
 /// encode it: the same token would fail again, and the database is fine. A write error caused
-/// by a failover (labelled `RetryableWriteError`, or one of [`FAILOVER_CODES`]) is not a
-/// refusal. Anything else (network, server selection, pool, timeout…) is read as the database
+/// by an unavailable node (labelled `RetryableWriteError`, or one of [`NODE_UNAVAILABLE_CODES`])
+/// is not a refusal. The label branch has no unit test: the driver keeps `add_label` private, so a
+/// test cannot build a labelled error. Anything else (network, server selection, pool, timeout…) is read as the database
 /// failing.
 fn is_rejection_of_this_document(error: &mongodb::error::Error) -> bool {
     match error.kind.as_ref() {
         ErrorKind::Write(WriteFailure::WriteError(write_error)) => {
-            !error.contains_label(RETRYABLE_WRITE_ERROR) && !is_failover_code(write_error.code)
+            !error.contains_label(RETRYABLE_WRITE_ERROR)
+                && !is_node_unavailable_code(write_error.code)
         }
         ErrorKind::InvalidArgument { .. } | ErrorKind::BsonSerialization(_) => true,
         _ => false,
     }
 }
 
-fn is_failover_code(code: i32) -> bool {
-    FAILOVER_CODES.contains(&code)
+fn is_node_unavailable_code(code: i32) -> bool {
+    NODE_UNAVAILABLE_CODES.contains(&code)
 }
 
 fn is_duplicate_key(error: &mongodb::error::Error) -> bool {
@@ -118,11 +120,11 @@ mod tests {
     }
 
     #[test]
-    fn a_failover_write_error_is_transient_not_a_refusal() {
+    fn a_node_unavailable_write_error_is_transient_not_a_refusal() {
         for code in [189, 10_107, 11_602, 91, 50] {
             assert!(
                 !is_rejection_of_this_document(&write_error(code)),
-                "code {code} is a failover: the token must be retried and count for the breaker"
+                "code {code} means the node is unavailable: the token must be retried and count for the breaker"
             );
         }
     }
