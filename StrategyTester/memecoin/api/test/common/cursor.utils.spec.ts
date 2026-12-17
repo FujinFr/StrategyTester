@@ -30,6 +30,28 @@ describe('encodeCursor / decodeCursor', () => {
   });
 });
 
+describe('cursor bound to a sort order', () => {
+  const at = new Date('2026-12-15T10:20:30.456Z');
+  const id = new Types.ObjectId('5f8f8c44b54764421b7156c3');
+
+  it('decodes a cursor read back in the order it was written for', () => {
+    expect(decodeCursor(encodeCursor(at, id, 'desc'), 'desc').at.toISOString()).toBe(at.toISOString());
+  });
+
+  it('answers 400 when a cursor is replayed in the other order, instead of silently paging the wrong way', () => {
+    expect(() => decodeCursor(encodeCursor(at, id, 'asc'), 'desc')).toThrow(BadRequestException);
+    expect(() => decodeCursor(encodeCursor(at, id, 'desc'), 'asc')).toThrow(BadRequestException);
+  });
+
+  it('answers 400 when an order is expected and the cursor carries none', () => {
+    expect(() => decodeCursor(encodeCursor(at, id), 'asc')).toThrow(BadRequestException);
+  });
+
+  it('ignores the order on a list that has a single one', () => {
+    expect(decodeCursor(encodeCursor(at, id, 'asc')).id.equals(id)).toBe(true);
+  });
+});
+
 describe('splitPage', () => {
   it('serves `limit` rows and says there is more when the extra row came back', () => {
     expect(splitPage([1, 2, 3], 2)).toEqual({ page: [1, 2], hasMore: true });

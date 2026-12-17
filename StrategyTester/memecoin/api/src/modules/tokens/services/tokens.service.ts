@@ -27,15 +27,15 @@ export class TokensService {
     return toTokenDetailDto(token, await this.tokensRepository.latestSnapshot(token._id));
   }
 
-  /** The curve snapshots of a token, oldest first (`order=asc`, default) or newest first, within the optional [from, to]. 404 on an unknown mint, 400 on from > to. */
+  /** The curve snapshots of a token, oldest first (`order=asc`, default) or newest first, within the optional [from, to]. 404 on an unknown mint, 400 on from > to or on a cursor of the other order. */
   async history(mint: string, query: HistoryQueryDto): Promise<SnapshotPageDto> {
     const range: ITimeRange = toRange(query);
-    const after: ICursor | undefined = query.cursor === undefined ? undefined : decodeCursor(query.cursor);
+    const after: ICursor | undefined = query.cursor === undefined ? undefined : decodeCursor(query.cursor, query.order);
     const token: ITokenRecord = await this.requireToken(mint);
     const rows: ISnapshotRecord[] = await this.tokensRepository.history(token._id, range, after, query.limit + 1, query.order);
     const { page, hasMore }: { page: ISnapshotRecord[]; hasMore: boolean } = splitPage(rows, query.limit);
     const last: ISnapshotRecord | undefined = page.at(-1);
-    return { items: page.map(toSnapshotDto), nextCursor: hasMore && last ? encodeCursor(last.capturedAt, last._id) : null };
+    return { items: page.map(toSnapshotDto), nextCursor: hasMore && last ? encodeCursor(last.capturedAt, last._id, query.order) : null };
   }
 
   private async requireToken(mint: string): Promise<ITokenRecord> {

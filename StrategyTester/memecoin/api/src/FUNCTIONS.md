@@ -44,7 +44,7 @@ Has its own FUNCTIONS.md (module, Mongoose options, lifecycle service).
 - `pagination/` — keyset pagination shared by every list (tokens, history, paper positions, watched wallets): extend, never copy ✅
   - `dto/page-query.dto.ts` — `PageQueryDto`: `limit` 1..200 (default 50) + opaque `cursor` (≤ 200 chars)
   - `interfaces/cursor.interface.ts` — `ICursor { at, id }`
-  - `utils/cursor.utils.ts` — `encodeCursor(at, id)` · `decodeCursor(cursor)` (base64url `{ at: ISO, id: hex }`, anything else → 400) · `splitPage(rows, limit)` (rows fetched as `limit + 1` → `{ page, hasMore }`)
+  - `utils/cursor.utils.ts` — `encodeCursor(at, id, order?)` · `decodeCursor(cursor, order?)` (base64url `{ at: ISO, id: hex, o?: order }`, anything else → 400; `order` given → the cursor's `o` must match, else 400 — for the lists readable both ways) · `splitPage(rows, limit)` (rows fetched as `limit + 1` → `{ page, hasMore }`)
 - rate limit: no code of ours, `ThrottlerGuard` (@nestjs/throttler); its 429 goes through `ApiExceptionFilter` (problem+json); the throttler is unnamed, so it already writes the standard `Retry-After`
 
 ## utils/with-timeout.ts

@@ -325,6 +325,15 @@ if (!docker) {
       expect(first.items[0]!.capturedAt).toBe(detail.latestSnapshot.capturedAt);
     });
 
+    it('answers 400 when a cursor of one order is replayed with the other', async () => {
+      for (const [written, replayed] of [['asc', 'desc'], ['desc', 'asc']]) {
+        const cursor = ((await get(history(`?order=${written}&limit=2`))).body as PageBody).nextCursor!;
+        const res = await get(history(`?order=${replayed}&limit=2&cursor=${cursor}`));
+        expect([written, res.status]).toEqual([written, 400]);
+        expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+      }
+    });
+
     it('answers 400 for an order that is neither asc nor desc', async () => {
       for (const order of ['up', 'DESC', '', 'asc,desc']) {
         const res = await get(history(`?order=${order}`));

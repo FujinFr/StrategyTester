@@ -17,7 +17,7 @@
 - `TokensService.get(mint)` — token + latest snapshot; 404 when unknown ✅
   - `requireToken(mint)` → `TokensRepository.findByMint` · `TokensRepository.latestSnapshot` · `toTokenDetailDto`
 - `TokensService.history(mint, query)` — snapshots, `capturedAt` ascending (default) or descending (`order`), within [from, to], paginated ✅
-  - `toRange(query)` (400 when from > to) → `toInstant(name, value)` (`parseIsoDateTime`, 400 on Invalid Date) · `decodeCursor` · `requireToken` · `TokensRepository.history` · `splitPage` · `toSnapshotDto` · `encodeCursor`
+  - `toRange(query)` (400 when from > to) → `toInstant(name, value)` (`parseIsoDateTime`, 400 on Invalid Date) · `decodeCursor(cursor, order)` (400 on a cursor of the other order) · `requireToken` · `TokensRepository.history` · `splitPage` · `toSnapshotDto` · `encodeCursor(…, order)`
 
 ## repositories/tokens.repository.ts (read-only: the Rust worker writes; models typed with the lean records, see the file header)
 - `TokensRepository.list(status, after, take)` — keyset: `(createdAt, _id)` descending, `after` = decoded cursor ✅
