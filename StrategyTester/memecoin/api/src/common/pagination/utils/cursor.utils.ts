@@ -14,7 +14,7 @@ export function encodeCursor(at: Date, id: Types.ObjectId, order?: string): stri
   return Buffer.from(JSON.stringify({ at: at.toISOString(), id: id.toHexString(), o: order })).toString('base64url');
 }
 
-/** `order` given: the cursor must have been written for exactly that order (400 otherwise). Absent: any order is ignored. */
+/** The cursor must carry exactly `order`: the same one when given, none when absent (400 otherwise, also for a cursor of a list read both ways replayed on a single-order list). */
 export function decodeCursor(cursor: string, order?: string): ICursor {
   const parsed: unknown = parseJson(cursor);
   const { at, id, o } = (typeof parsed === 'object' && parsed !== null ? parsed : {}) as { at?: unknown; id?: unknown; o?: unknown };
@@ -23,8 +23,8 @@ export function decodeCursor(cursor: string, order?: string): ICursor {
   if (date === undefined || Number.isNaN(date.getTime()) || date.toISOString() !== at || typeof id !== 'string' || !OBJECT_ID.test(id)) {
     throw invalidCursor();
   }
-  if (order !== undefined && o !== order) {
-    throw new BadRequestException('Cursor was issued for another order');
+  if (o !== order) {
+    throw new BadRequestException('Cursor was issued for another list or order');
   }
   return { at: date, id: new Types.ObjectId(id) };
 }

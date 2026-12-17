@@ -47,8 +47,14 @@ describe('cursor bound to a sort order', () => {
     expect(() => decodeCursor(encodeCursor(at, id), 'asc')).toThrow(BadRequestException);
   });
 
-  it('ignores the order on a list that has a single one', () => {
-    expect(decodeCursor(encodeCursor(at, id, 'asc')).id.equals(id)).toBe(true);
+  it('answers 400 when a cursor carrying an order is replayed on a list that has a single one', () => {
+    expect(() => decodeCursor(encodeCursor(at, id, 'asc'))).toThrow(BadRequestException);
+  });
+
+  it('answers 400 on an order that is not a string, whatever the list', () => {
+    const cursor = b64(JSON.stringify({ at: at.toISOString(), id: id.toHexString(), o: 5 }));
+    expect(() => decodeCursor(cursor)).toThrow(BadRequestException);
+    expect(() => decodeCursor(cursor, 'asc')).toThrow(BadRequestException);
   });
 });
 
