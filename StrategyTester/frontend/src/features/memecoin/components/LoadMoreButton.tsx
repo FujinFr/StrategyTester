@@ -6,7 +6,7 @@
 // changes `hasMore` never repeats it. Key it by the identity of the list (filter, mint): a new list must not inherit
 // the "end reached" of the previous one.
 import { Typography } from '@mui/material';
-import { useEffect, useRef, useState } from 'react';
+import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { Button } from '@/common/components';
 
 /** idle → (click) requested → (the page is fetching) loading → idle, or ended when it was the last page. */
@@ -24,13 +24,13 @@ export interface LoadMoreButtonProps {
 }
 
 export function LoadMoreButton({ label, loading, hasMore, endMessage, onClick }: LoadMoreButtonProps) {
-  const [phase, setPhase] = useState<Phase>('idle');
+  const [phase, setPhase]: [Phase, Dispatch<SetStateAction<Phase>>] = useState<Phase>('idle');
   const next: Phase = nextPhase(phase, loading, hasMore);
   // state adjusted during render (React's pattern for state derived from a props change), never in an effect
   if (next !== phase) setPhase(next);
   const ended: boolean = next === 'ended';
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const endRef = useRef<HTMLParagraphElement>(null);
+  const wrapperRef: RefObject<HTMLDivElement | null> = useRef<HTMLDivElement>(null);
+  const endRef: RefObject<HTMLParagraphElement | null> = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     if (!ended) return;
