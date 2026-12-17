@@ -9,7 +9,7 @@ Shared by every feature: look here before writing a helper or a component in a f
 
 ## components/<type>/<Name>/ — design system, imported via the barrel `@/common/components`
 Each: `<Name>.tsx` + `.stories.tsx` (+ `.css` using tokens.css). A new reusable component goes here, in its type.
-- **buttons/** `Button({ children, variant, disabled, busy, onClick, type })` — MUI Button (primary/ghost/danger); `busy` = aria-disabled, focusable, clicks ignored ✅
+- **buttons/** `Button({ children, variant, disabled, busy, onClick, type })` — MUI Button (primary/ghost/danger); `busy` = aria-disabled (dimmed by the theme), focusable, clicks ignored, a busy submit does not submit ✅
 - **layout/** `PageHeader({ title, subtitle, overline, actions })` — title block of a page ✅
 - **data-display/** `Card({ title, children })` — MUI Paper + overline title ✅
 - **data-display/** `StatTile({ label, value, delta, hint })` — one metric, mono value, signed delta colour ✅
