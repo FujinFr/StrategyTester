@@ -14,10 +14,17 @@ nor sends a transaction. The worker creates no index: the API's `syncIndexes` ow
   - → `Settings::from_env`, `unique_mint_index_exists`, `MongoTokenSink::new`, `run_ingestion`
 
 ## settings.rs — environment, validated at start
-- ✅ `Settings::from_env()` / `from_environment(env)` — `MONGODB_URI`, `PUMPPORTAL_WS_URL`, `RECONNECT_MIN_MS`, `RECONNECT_MAX_MS`, `IDLE_TIMEOUT_SECS`
-  - ✅ `validate(raw)` → `database_name(uri)` (the URI must name the database) · `check_ws_url(url)` (ws/wss + host)
+- ✅ `Settings::from_env()` / `from_environment(env)` — `MONGODB_URI`, `PUMPPORTAL_WS_URL`, `RECONNECT_MIN_MS`, `RECONNECT_MAX_MS`, `IDLE_TIMEOUT_SECS`, and the optional snapshot block (below)
+  - ✅ `validate(raw)` → `database_name(uri)` (the URI must name the database) · `check_ws_url(variable, url)` (ws/wss + host; names the variable) · `snapshot_settings(raw)`
 - ✅ `Secret` — `Debug`/`Display` print `***`; `expose()` only where the value goes to a driver
 - ✅ `ws_host_for_logs(url)` — host only, safe to log
+- ✅ `snapshot_settings(raw) -> Option<SnapshotSettings>` — `None` without `HELIUS_WS_URL` (empty = absent; the other snapshot variables are then not range-checked); `SNAPSHOT_WINDOW_SECS` 1..=86400 (default 120), `SNAPSHOT_DEGRADED_WINDOW_SECS` 1..=window (60), `SNAPSHOT_MAX_LIVE` 1..=1000 (900), `HELIUS_MONTHLY_CREDITS` > 0 (1 000 000), `HELIUS_BUDGET_PERCENT` 1..=100 (80)
+
+## credits.rs — Helius credit meter (pure, ADR-018)
+- ✅ `CreditMeter::new(monthly_credits, percent)` · `record_bytes(bytes, now) -> Option<BudgetMode>` (20 µcredits/byte, u128) · `evaluate(now) -> Option<BudgetMode>` (Some = transition) · `mode()` · `used_credits()` · `used_micro_credits()`
+  - ✅ `monotonic(now)` (the clock never goes back) → `roll_month(now)` (new UTC month = count reset; window cached) → `month_window(now)` · `reassess(now)` → `millis`
+  - `BudgetMode{Normal, Degraded}` — Degraded iff used > percent % of the linear allowance AND > 1 % of the month; back to Normal under 95 % of the threshold (hysteresis)
+- Tests: `credits_tests.rs` (exact boundaries, leap February, clock going back, hysteresis, proptests)
 
 ## ingest/ — discovery of new tokens
 - ✅ `event.rs` `parse_new_token(&str) -> Result<NewTokenEvent, ParseError>` — pure; requires `txType == "create"`, `mint`, `traderPublicKey`, `name`, `symbol` (the last two cleaned, not refused; refused only if empty once cleaned); numeric fields deliberately NOT read (units unconfirmed)
