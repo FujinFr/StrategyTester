@@ -8,10 +8,15 @@ use super::outcome::{CurvePoint, ExitReason, Fill, Leg, Mark, PaperOutcome, Unev
 
 /// Simulates one paper position opened on a signal at `signal_at`, as known at `now`.
 ///
+/// - **Settled view**: only the snapshots up to `settled = now − max_ingest_lag_secs` are read,
+///   and `settled` plays the role of "now" everywhere below. Every snapshot up to `settled` has
+///   arrived, so a later call can only add snapshots after it: an outcome, once returned, is never
+///   changed by a snapshot ingested late.
 /// - `points`: the token's curve snapshots in time order (non-decreasing `at`; for two equal
-///   instants the later one in the slice wins). Points after `now` are ignored: they are not
-///   known yet, and reading them would be look-ahead — the order is checked on the known points
-///   only, so nothing after `now` can change the outcome.
+///   instants the later one in the slice wins, the earlier one is never read). Points after
+///   `settled` are ignored wherever they sit in the slice: they are not known yet, and reading
+///   them would be look-ahead. The order is checked on the known points only, so nothing after
+///   `settled` can change the outcome.
 /// - A missing or stale curve at an execution instant `t` is final only once `now` ≥
 ///   `t + max_curve_age_secs`: before that, a snapshot ingested late may still price it, so the
 ///   position stays `Pending` (entry) or `Open { pending_exit }` (exit).
@@ -30,11 +35,15 @@ pub fn simulate(
     now: u64,
     config: &ValidPaperConfig,
 ) -> PaperOutcome {
-    let known_len: usize = points
+    let now: u64 = now.saturating_sub(config.max_ingest_lag_secs);
+    // Filtered, not cut at the first later point: in an unsorted slice a known point may sit after
+    // a later one, and cutting there would drop it silently instead of reporting the disorder.
+    let known: Vec<CurvePoint> = points
         .iter()
-        .position(|point| point.at > now)
-        .unwrap_or(points.len());
-    let known: &[CurvePoint] = &points[..known_len];
+        .copied()
+        .filter(|point| point.at <= now)
+        .collect();
+    let known: &[CurvePoint] = &known;
     if !known.is_sorted_by_key(|point| point.at) {
         return unevaluable(None, Unevaluable::UnsortedSnapshots);
     }
@@ -104,9 +113,15 @@ fn watch(known: &[CurvePoint], entry: &Fill, now: u64, config: &ValidPaperConfig
 
     let mut mark: Option<Mark> = None;
     let after_entry: usize = known.partition_point(|point| point.at <= entry.at);
-    for point in &known[after_entry..] {
+    let watched: &[CurvePoint] = &known[after_entry..];
+    for (k, point) in watched.iter().enumerate() {
         if point.at >= deadline {
             break;
+        }
+        // Two snapshots at the same instant: the later one in the slice replaces this one (the
+        // rule `curve_at` applies too), so this one is never judged.
+        if watched.get(k + 1).is_some_and(|next| next.at == point.at) {
+            continue;
         }
         let value: u64 = match value_of(&point.state, entry, config) {
             Ok(value) => value,

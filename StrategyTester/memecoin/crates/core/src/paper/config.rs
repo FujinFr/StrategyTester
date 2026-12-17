@@ -2,7 +2,7 @@
 
 use std::ops::Deref;
 
-use crate::curve::{CurveState, FeeBps, LAMPORTS_PER_SOL};
+use crate::curve::{CurveState, FeeBps, INITIAL_VIRTUAL_SOL_RESERVES, LAMPORTS_PER_SOL};
 use crate::filters::{Bps, ConfigError, FULL_BPS};
 
 /// Size, exits and timing of a simulated position. Instants and durations are Unix **seconds**,
@@ -23,6 +23,12 @@ pub struct PaperConfig {
     /// A curve snapshot older than this (seconds) at the execution instant cannot price it: the
     /// curve may have traded since. The execution is then unevaluable, never priced on old data.
     pub max_curve_age_secs: u64,
+    /// Longest delay between a snapshot's `at` and its arrival in the database, in seconds.
+    /// `simulate` only trusts the snapshots up to `now − max_ingest_lag_secs` (all of them have
+    /// arrived by then), so a snapshot ingested late can never change an outcome already returned.
+    /// The price of it: every outcome is reported that much later. Must not exceed
+    /// `max_curve_age_secs`.
+    pub max_ingest_lag_secs: u64,
     /// Fee rates of the simulated buys and sells. Pump.fun's rates change: read them from the
     /// chain and override this placeholder (same one as `FilterConfig::fees`).
     pub fees: FeeBps,
@@ -58,7 +64,8 @@ impl TryFrom<PaperConfig> for ValidPaperConfig {
 }
 
 impl Default for PaperConfig {
-    /// 0.1 SOL per position, 5 s of latency, +50 % / −25 %, 30 min at most, snapshots up to 60 s old.
+    /// 0.1 SOL per position, 5 s of latency, +50 % / −25 %, 30 min at most, snapshots up to 60 s
+    /// old, arriving at most 10 s late (a hypothesis: measure the worker's real lag).
     fn default() -> Self {
         Self {
             position_lamports: LAMPORTS_PER_SOL / 10,
@@ -67,6 +74,7 @@ impl Default for PaperConfig {
             stop_loss_bps: 2_500,
             max_duration_secs: 30 * 60,
             max_curve_age_secs: 60,
+            max_ingest_lag_secs: 10,
             fees: FeeBps::new(100, 50).expect("100 + 50 bps is below 100 %"),
         }
     }
@@ -105,6 +113,12 @@ impl PaperConfig {
                 "must be above 0: no snapshot is ever taken at the exact execution second",
             ));
         }
+        if self.max_ingest_lag_secs > self.max_curve_age_secs {
+            return Err(refuse(
+                "max_ingest_lag_secs",
+                "must not exceed max_curve_age_secs: a snapshot arriving that late is already too old to price anything",
+            ));
+        }
         // The position must be buyable on a fresh curve: too small (fees eat it) or larger than
         // what the curve sells, and no simulation could ever open.
         if CurveState::INITIAL
@@ -114,6 +128,16 @@ impl PaperConfig {
             return Err(refuse(
                 "position_lamports",
                 "cannot be bought on a fresh curve (zero, too small for the fees, or larger than the curve sells)",
+            ));
+        }
+        // The position is valued and sold on snapshots that do not contain our buy, with our SOL
+        // added back to their real reserves (`with_our_sol`). Real reserves may never exceed the
+        // virtual ones, which hold 30 SOL more than the real ones on any snapshot: a position
+        // above 30 SOL could be bought, then never valued nor sold (`InconsistentState`).
+        if self.position_lamports > INITIAL_VIRTUAL_SOL_RESERVES {
+            return Err(refuse(
+                "position_lamports",
+                "cannot exceed 30 SOL (the curve's initial virtual SOL): the position could be bought but never sold",
             ));
         }
         Ok(ValidPaperConfig(self))

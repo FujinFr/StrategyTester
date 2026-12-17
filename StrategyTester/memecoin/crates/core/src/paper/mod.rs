@@ -10,7 +10,8 @@
 //!               decision ──+latency──► exit = curve at that instant → sell(tokens)
 //!  no snapshot / too old / curve complete ─► Unevaluable (no invented price); missing or stale
 //!                     data is final only after max_curve_age (a late snapshot may still come)
-//!  an instant after `now` ─► Pending / Open (nothing is read from the future)
+//!  an instant after `now − max_ingest_lag` ─► Pending / Open (nothing is read from the future,
+//!                     and a snapshot ingested late never changes an outcome already returned)
 //! ```
 
 mod config;

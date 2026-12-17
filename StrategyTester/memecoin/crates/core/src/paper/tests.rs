@@ -12,12 +12,17 @@ const SOL: u64 = LAMPORTS_PER_SOL;
 /// The instant of the signal in every test.
 const SIGNAL: u64 = 1_800_000_000;
 
+/// The default config without the ingestion lag: most tests read "now" as the settled instant.
+/// The lag has its own tests.
 fn cfg() -> PaperConfig {
-    PaperConfig::default()
+    PaperConfig {
+        max_ingest_lag_secs: 0,
+        ..PaperConfig::default()
+    }
 }
 
 fn valid() -> ValidPaperConfig {
-    ValidPaperConfig::default()
+    cfg().validate().expect("the test config is valid")
 }
 
 /// The curve after the market bought `sol` (no fee): more SOL in the curve = higher price.
@@ -65,8 +70,21 @@ fn refused_field(config: PaperConfig) -> &'static str {
 
 #[test]
 fn default_config_is_valid() {
+    assert!(PaperConfig::default().validate().is_ok());
+    assert_eq!(*ValidPaperConfig::default(), PaperConfig::default());
     assert!(cfg().validate().is_ok());
-    assert_eq!(*valid(), cfg());
+}
+
+#[test]
+fn an_ingestion_lag_longer_than_the_curve_age_is_refused() {
+    assert_eq!(
+        refused_field(PaperConfig {
+            max_ingest_lag_secs: 61,
+            max_curve_age_secs: 60,
+            ..cfg()
+        }),
+        "max_ingest_lag_secs"
+    );
 }
 
 #[test]
@@ -135,6 +153,31 @@ fn config_refusals_name_the_field() {
             ..cfg()
         }),
         "position_lamports"
+    );
+}
+
+#[test]
+fn a_position_above_30_sol_is_refused_because_it_could_never_be_sold() {
+    // 31 SOL is buyable on a fresh curve, but our SOL added back to a later snapshot's real
+    // reserves would exceed its virtual ones: every valuation and sell would be inconsistent.
+    assert_eq!(
+        refused_field(PaperConfig {
+            position_lamports: 31 * SOL,
+            ..cfg()
+        }),
+        "position_lamports"
+    );
+    // 30 SOL, the limit, is bought AND sold.
+    let config: ValidPaperConfig = PaperConfig {
+        position_lamports: 30 * SOL,
+        ..cfg()
+    }
+    .validate()
+    .expect("30 SOL is accepted");
+    let outcome = simulate(&[point(5, 0), point(10, 0)], SIGNAL, SIGNAL + 20, &config);
+    assert!(
+        matches!(outcome, PaperOutcome::Closed { .. }),
+        "the largest accepted position must be sellable: {outcome:?}"
     );
 }
 
@@ -360,6 +403,70 @@ fn unsorted_snapshots_are_refused() {
             reason: Unevaluable::UnsortedSnapshots
         }
     );
+}
+
+#[test]
+fn a_known_point_after_a_later_one_is_kept_not_cut() {
+    // In time order the slice is [1, 3] up to `now`; the point at 500 sits between them. Cutting
+    // at the first point after `now` would drop the point at 3 without a word.
+    let config = valid();
+    let points = [point(1, 0), point(500, 0), point(3, 10 * SOL)];
+    let entry: Fill = entry_of(simulate(&points, SIGNAL, SIGNAL + 10, &config));
+    assert_eq!(entry.curve_at, SIGNAL + 3);
+    // Known points out of order are still refused, whatever lies between them.
+    assert_eq!(
+        simulate(
+            &[point(3, 0), point(500, 0), point(1, 0)],
+            SIGNAL,
+            SIGNAL + 10,
+            &config
+        ),
+        PaperOutcome::Unevaluable {
+            entry: None,
+            reason: Unevaluable::UnsortedSnapshots
+        }
+    );
+}
+
+#[test]
+fn a_replaced_snapshot_is_never_judged_for_an_exit() {
+    // At +30 a first snapshot shows a dump (a stop loss), then a second one at the same second
+    // replaces it with the pumped curve: the position is held, valued on the second one.
+    let config = valid();
+    let points = [point(0, 10 * SOL), point(30, SOL), point(30, 10 * SOL)];
+    let outcome: PaperOutcome = simulate(&points, SIGNAL, SIGNAL + 100, &config);
+    let PaperOutcome::Open {
+        mark: Some(mark),
+        pending_exit: None,
+        ..
+    } = outcome
+    else {
+        panic!("expected Open without exit, got {outcome:?}");
+    };
+    assert_eq!(mark.at, SIGNAL + 30);
+}
+
+#[test]
+fn an_outcome_waits_for_the_ingestion_lag_then_never_changes() {
+    // Lag 10 s: an entry at +5 is only settled from +15. Before that the position is Pending,
+    // with or without the snapshot at +4 that arrives late — after it, the entry uses that one.
+    let config: ValidPaperConfig = PaperConfig::default().validate().unwrap();
+    assert_eq!(config.max_ingest_lag_secs, 10);
+    let on_time = [point(0, 0)];
+    let with_late = [point(0, 0), point(4, 10 * SOL)];
+    let entry_at = SIGNAL + config.latency_secs;
+    for now in [entry_at, entry_at + 9] {
+        assert_eq!(
+            simulate(&on_time, SIGNAL, now, &config),
+            PaperOutcome::Pending
+        );
+        assert_eq!(
+            simulate(&with_late, SIGNAL, now, &config),
+            PaperOutcome::Pending
+        );
+    }
+    let entry: Fill = entry_of(simulate(&with_late, SIGNAL, entry_at + 10, &config));
+    assert_eq!(entry.curve_at, SIGNAL + 4);
 }
 
 #[test]
@@ -770,5 +877,26 @@ proptest! {
         let mut extended = past.clone();
         extended.extend(future.iter().enumerate().map(|(k, sol)| point(start + k as u64, sol * SOL)));
         prop_assert_eq!(simulate(&past, SIGNAL, now, &config), simulate(&extended, SIGNAL, now, &config));
+    }
+
+    /// A snapshot that arrives late, but within `max_ingest_lag_secs` of its `at`, never changes
+    /// an outcome returned before it arrived.
+    #[test]
+    fn a_snapshot_arriving_within_the_lag_never_changes_the_outcome(
+        path in proptest::collection::vec(0u64..40, 1..30),
+        late_sol in 0u64..40,
+        late_age in 0u64..10,
+        now_offset in 10u64..400,
+    ) {
+        let config: ValidPaperConfig = PaperConfig::default().validate().unwrap();
+        let now = SIGNAL + now_offset;
+        // Snapshots every 15 s, plus one taken `late_age` s before `now` (inside the 10 s lag)
+        // that had not arrived yet at `now`.
+        let seen: Vec<CurvePoint> = path.iter().enumerate().map(|(k, sol)| point(k as u64 * 15, sol * SOL)).collect();
+        let late: CurvePoint = point(now_offset - late_age, late_sol * SOL);
+        let mut arrived = seen.clone();
+        let at: usize = arrived.partition_point(|p| p.at <= late.at);
+        arrived.insert(at, late);
+        prop_assert_eq!(simulate(&seen, SIGNAL, now, &config), simulate(&arrived, SIGNAL, now, &config));
     }
 }
