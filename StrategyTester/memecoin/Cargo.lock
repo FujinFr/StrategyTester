@@ -2087,11 +2087,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "backon",
+ "base64 0.22.1",
  "chrono",
  "config",
  "futures-util",
  "memecoin-core",
  "mongodb",
+ "proptest",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
