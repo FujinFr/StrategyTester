@@ -193,40 +193,91 @@ fn a_score_config_follows_the_filter_config_it_is_built_from() {
 }
 
 #[test]
-fn a_filter_limit_that_meets_the_far_end_of_a_scale_is_refused_by_name() {
-    // `for_filters` keeps the far end of each scale fixed, so a filter limit that reaches or
-    // passes it leaves a flat or inverted scale. The score config must refuse it loudly, naming
-    // the field, never grade with a scale pointing the wrong way.
-    let cases: [(FilterConfig, &str); 3] = [
+fn a_strict_filter_limit_shortens_its_scale_instead_of_being_refused() {
+    // A filter limit at or past the usual best end of a scale used to leave a flat or inverted
+    // scale, hence an `Err` for a filter config `evaluate` accepts. The scale now shrinks to one
+    // step past the limit: a token that passes the filter earns the full grade.
+    type RampOf = fn(&ScoreConfig) -> Ramp;
+    let cases: [(FilterConfig, RampOf, Ramp); 7] = [
         (
             FilterConfig {
-                max_top10_share_bps: 1_500, // = the scale's best end: flat
+                max_creator_share_bps: 0, // only 0 passes: 0 earns everything
                 ..FilterConfig::default()
             },
-            "top10_share",
+            |c| c.creator_share,
+            Ramp::new(1, 0),
         ),
         (
             FilterConfig {
-                max_top10_share_bps: 1_000, // below the best end: inverted
+                max_early_buy_share_bps: 0,
                 ..FilterConfig::default()
             },
-            "top10_share",
+            |c| c.early_buy_share,
+            Ramp::new(1, 0),
         ),
         (
             FilterConfig {
-                min_distinct_buyers_5m: 100, // above the best end (80): inverted
+                max_creator_sold_bps: 0,
                 ..FilterConfig::default()
             },
-            "distinct_buyers",
+            |c| c.creator_sold,
+            Ramp::new(1, 0),
+        ),
+        (
+            FilterConfig {
+                max_top10_share_bps: 1_000, // below the usual best end (1 500)
+                ..FilterConfig::default()
+            },
+            |c| c.top10_share,
+            Ramp::new(1_000, 999),
+        ),
+        (
+            FilterConfig {
+                max_slippage_bps: 200, // above the fees (150), below the usual best end (250)
+                ..FilterConfig::default()
+            },
+            |c| c.slippage_bps,
+            Ramp::new(200, 199),
+        ),
+        (
+            FilterConfig {
+                min_real_sol_lamports: 40 * SOL, // past the usual best end (30 SOL)
+                ..FilterConfig::default()
+            },
+            |c| c.curve_depth_lamports,
+            Ramp::new(40 * SOL, 40 * SOL + 1),
+        ),
+        (
+            FilterConfig {
+                min_distinct_buyers_5m: 100, // past the usual best end (80)
+                ..FilterConfig::default()
+            },
+            |c| c.distinct_buyers,
+            Ramp::new(100, 101),
         ),
     ];
-    for (filters, field) in cases {
-        // `for_filters` validates: a degenerate scale cannot even be built, let alone graded.
-        let err: ConfigError =
+    for (filters, ramp_of, expected) in cases {
+        let cfg: ValidScoreConfig =
             ScoreConfig::for_filters(&filters.validate().expect("the filters accept it"))
-                .expect_err("a degenerate scale must be refused");
-        assert_eq!(err.field, field);
+                .expect("every valid filter config gives a valid score config");
+        assert_eq!(ramp_of(&cfg), expected);
     }
+}
+
+#[test]
+fn the_slippage_scale_follows_the_fees() {
+    // The slippage is measured fees included: its best end is the fees + 100 bps of impact.
+    let filters = FilterConfig {
+        fees: FeeBps::new(300, 50).unwrap(),
+        max_slippage_bps: 1_000,
+        ..FilterConfig::default()
+    };
+    let cfg: ValidScoreConfig =
+        ScoreConfig::for_filters(&filters.validate().expect("the filters accept it"))
+            .expect("valid");
+    assert_eq!(cfg.slippage_bps, Ramp::new(1_000, 450));
+    // The defaults (150 bps of fees) keep the documented 250 bps.
+    assert_eq!(ScoreConfig::default().slippage_bps.best, 250);
 }
 
 #[test]
@@ -1330,7 +1381,62 @@ fn blank(mut obs: TokenObservation, which: usize) -> TokenObservation {
     obs
 }
 
+/// Any filter config, valid or not (`validate` sorts them out).
+fn arb_filter_config() -> impl Strategy<Value = FilterConfig> {
+    (
+        (
+            0_u64..=600,
+            0_u64..=100 * SOL,
+            0_u32..=500,
+            0_u32..=10_000,
+            0_u32..=10_000,
+            0_u32..=10_000,
+        ),
+        (
+            1_u64..=5 * SOL,
+            0_u64..=2_000,
+            0_u32..=10_000,
+            0_u64..=600,
+            0_u32..=10_000,
+            0_u64..=300,
+            0_u64..=300,
+        ),
+    )
+        .prop_filter_map(
+            "fee total above 100 %",
+            |(
+                (age, real_sol, buyers, creator, early, top10),
+                (probe, slippage, sold, data_age, margin, protocol, creator_fee),
+            )| {
+                Some(FilterConfig {
+                    min_age_secs: age,
+                    min_real_sol_lamports: real_sol,
+                    min_distinct_buyers_5m: buyers,
+                    max_creator_share_bps: creator,
+                    max_early_buy_share_bps: early,
+                    max_top10_share_bps: top10,
+                    slippage_probe_lamports: probe,
+                    max_slippage_bps: slippage,
+                    max_creator_sold_bps: sold,
+                    max_data_age_secs: data_age,
+                    borderline_margin_bps: margin,
+                    fees: FeeBps::new(protocol, creator_fee).ok()?,
+                })
+            },
+        )
+}
+
 proptest! {
+    /// Every filter config `evaluate` accepts gives a score config: the score never refuses a
+    /// config the filters run with.
+    #[test]
+    fn prop_every_valid_filter_config_gives_a_score_config(filters in arb_filter_config()) {
+        if let Ok(valid) = filters.validate() {
+            let built = ScoreConfig::for_filters(&valid);
+            prop_assert!(built.is_ok(), "{:?} refused: {:?}", filters, built.err());
+        }
+    }
+
     #[test]
     fn prop_ramp_is_bounded_and_monotone(
         worst in any::<u64>(),

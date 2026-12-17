@@ -177,10 +177,9 @@ impl ScoreConfig {
     /// score too, and a scale starts at the limit the filters really apply.
     ///
     /// Takes the [`ValidConfig`] itself, so the score is built from the very config `evaluate`
-    /// runs with. Validated on the spot: a filter limit that reaches the far end of a scale (a
-    /// flat or inverted scale) is an `Err`, never a config that grades the wrong way. The error
-    /// names the **score** field whose scale degenerated (`top10_share` for a too-low
-    /// `max_top10_share_bps`), not the filter field.
+    /// runs with. Every valid filter config gives an `Ok` (a strict limit shortens the scale, see
+    /// `lower_is_better`); the result is still validated, so a future derivation that breaks a
+    /// scale is an `Err` naming the **score** field, never a config that grades the wrong way.
     pub fn for_filters(filters: &ValidConfig) -> Result<ValidScoreConfig, ConfigError> {
         // `&ValidConfig` derefs to `&FilterConfig`: only a config `evaluate` accepts can feed the score.
         Self::derived_from(filters).validate()
@@ -210,29 +209,51 @@ impl ScoreConfig {
             medium_confidence_min_coverage_bps: 6_000,
 
             // A scale starts ("worst") at the filter limit: a token that barely passes the filter
-            // earns nothing on that factor, and a token far from it earns the full grade.
-            creator_share: Ramp::new(u64::from(filters.max_creator_share_bps), 0),
-            early_buy_share: Ramp::new(u64::from(filters.max_early_buy_share_bps), 0),
-            creator_sold: Ramp::new(u64::from(filters.max_creator_sold_bps), 0),
+            // earns nothing on that factor, and a token far from it earns the full grade. When a
+            // strict filter limit reaches the usual best end, the scale shrinks to one step past
+            // the limit (`lower_is_better` / `higher_is_better`): every valid filter config gives a
+            // valid score config.
+            creator_share: lower_is_better(u64::from(filters.max_creator_share_bps), 0),
+            early_buy_share: lower_is_better(u64::from(filters.max_early_buy_share_bps), 0),
+            creator_sold: lower_is_better(u64::from(filters.max_creator_sold_bps), 0),
             round_trip_share: Ramp::new(u64::from(DEFAULT_CRITICAL_ROUND_TRIP_BPS), 0),
             // Choice: full grade at 30 SOL, about a third of the way to graduation.
-            curve_depth_lamports: Ramp::new(filters.min_real_sol_lamports, 30 * sol),
-            // Choice: full grade at 250 bps = the 150 bps of fees + about 100 bps of price impact,
-            // which a curve holding about 20 SOL of real deposits reaches for a 0.5 SOL buy.
-            slippage_bps: Ramp::new(filters.max_slippage_bps, 250),
+            curve_depth_lamports: higher_is_better(filters.min_real_sol_lamports, 30 * sol),
+            // Choice: full grade at the fees + about 100 bps of price impact (250 bps with the
+            // default 150 bps of fees), which a curve holding about 20 SOL of real deposits reaches
+            // for a 0.5 SOL buy. Read from the fees: the slippage is measured fees included.
+            slippage_bps: lower_is_better(
+                filters.max_slippage_bps,
+                filters.fees.protocol() + filters.fees.creator() + 100,
+            ),
             // Choice: 2 SOL in 5 minutes earns nothing, 20 SOL everything.
             volume_5m_lamports: Ramp::new(2 * sol, 20 * sol),
             // Choice: 3 buyers in 10 earns nothing, 6 in 10 everything.
             buy_pressure_bps: Ramp::new(3_000, 6_000),
             // Choice: 0.02 SOL earns nothing (dust), 0.2 SOL everything.
             average_trade_lamports: Ramp::new(sol / 50, sol / 5),
-            top10_share: Ramp::new(u64::from(filters.max_top10_share_bps), 1_500),
+            top10_share: lower_is_better(u64::from(filters.max_top10_share_bps), 1_500),
             // Choice: from the filter minimum to 80 buyers.
-            distinct_buyers: Ramp::new(u64::from(filters.min_distinct_buyers_5m), 80),
+            distinct_buyers: higher_is_better(u64::from(filters.min_distinct_buyers_5m), 80),
             // Choice: 8 trades per buyer earns nothing, 2 everything.
             trades_per_buyer_x100: Ramp::new(800, 200),
         }
     }
+}
+
+/// A "lower is better" scale starting at the filter limit `limit`: full grade at `usual_best`,
+/// or one unit below the limit when the limit is already at or below `usual_best`. A limit of 0
+/// (only 0 passes the filter) becomes `worst = 1`, so the passing value 0 earns the full grade.
+fn lower_is_better(limit: u64, usual_best: u64) -> Ramp {
+    let worst = limit.max(1);
+    Ramp::new(worst, usual_best.min(worst - 1))
+}
+
+/// A "higher is better" scale starting at the filter minimum `limit`: full grade at `usual_best`,
+/// or one unit above the limit when the limit is already at or above `usual_best`.
+fn higher_is_better(limit: u64, usual_best: u64) -> Ramp {
+    let worst = limit.min(u64::MAX - 1);
+    Ramp::new(worst, usual_best.max(worst + 1))
 }
 
 impl ScoreConfig {
