@@ -5,30 +5,14 @@ import { describeHttpError } from './describe-http-error';
 const problem = (status: number, detail: string, engineCode: number, retryAfterSeconds?: number) =>
   new HttpError(status, JSON.stringify({ status, detail, engineCode }), retryAfterSeconds);
 
-describe('describeHttpError — one case per engineCode', () => {
-  it.each([
-    [problem(400, 'window too short', 1), 'Valeur impossible', 'window too short'],
-    [problem(500, 'unknown strategy 9', 2), 'Stratégie inconnue du moteur', 'unknown strategy 9'],
-    [problem(500, 'NaN in the equity', 3), 'Erreur de calcul du moteur', 'NaN in the equity'],
-    [problem(500, 'engine crashed', 4), 'Erreur interne du moteur', 'engine crashed'],
-    [problem(400, 'long.left.period: must be in [1, 5000], got 0', 5), 'Règle invalide', 'long.left.period: must be in [1, 5000], got 0'],
-  ])('%#', (error, title, detail) => {
-    expect(describeHttpError(error)).toEqual({ title, detail });
+describe('describeHttpError — one case per HTTP status', () => {
+  it('an engine code is not read here: the status decides (backtest texts live in the backtest feature)', () => {
+    expect(describeHttpError(problem(500, 'x', 5)).title).toBe('Erreur du serveur (500)');
   });
 
-  it('the engine code wins over the status', () => {
-    expect(describeHttpError(problem(500, 'x', 5)).title).toBe('Règle invalide');
-  });
-
-  it('an unknown engine code falls back on the status', () => {
-    expect(describeHttpError(problem(500, 'x', 42)).title).toBe('Erreur du serveur (500)');
-  });
-});
-
-describe('describeHttpError — one case per HTTP status (no engine code)', () => {
   it.each([
     [problem(400, 'coin must match the pattern', -1), 'Requête invalide', 'coin must match the pattern'],
-    [problem(422, "/ must have required property 'long'", -1), "L'IA n'a pas produit de règle valide", "Reformulez votre stratégie.\n/ must have required property 'long'"],
+    [problem(422, 'unprocessable', -1), 'Requête non traitable', 'unprocessable'],
     [problem(503, 'Local AI busy, retry in a moment', -1), 'Service indisponible', 'Local AI busy, retry in a moment'],
     [problem(500, 'Internal error', -1), 'Erreur du serveur (500)', 'Internal error'],
     [problem(404, 'Not found', -1), 'Requête refusée (404)', 'Not found'],
@@ -41,7 +25,7 @@ describe('describeHttpError — one case per HTTP status (no engine code)', () =
   it.each([504, 408])('%i → timeout, nothing to add', (status) => {
     expect(describeHttpError(problem(status, 'Gateway Timeout', -1))).toEqual({
       title: "Le serveur n'a pas répondu à temps",
-      detail: 'Le calcul est trop long ou le serveur est surchargé : réessayez dans un instant.',
+      detail: 'Le serveur est surchargé ou la requête trop longue : réessayez dans un instant.',
     });
   });
 

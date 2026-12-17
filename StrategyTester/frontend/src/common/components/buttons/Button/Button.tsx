@@ -6,18 +6,22 @@ export interface ButtonProps {
   children: React.ReactNode;
   variant?: 'primary' | 'ghost' | 'danger';
   disabled?: boolean;
+  /** Work in progress: the button stays focusable and announced as unavailable (aria-disabled), clicks are ignored.
+   *  Unlike `disabled`, keyboard focus is not thrown back to <body>. */
+  busy?: boolean;
   onClick?: () => void;
   type?: 'button' | 'submit';
 }
 
-export function Button({ children, variant = 'primary', disabled, onClick, type = 'button' }: ButtonProps) {
+export function Button({ children, variant = 'primary', disabled, busy = false, onClick, type = 'button' }: ButtonProps) {
   return (
     <MuiButton
       type={type}
       variant={variant === 'ghost' ? 'outlined' : 'contained'}
       color={variant === 'danger' ? 'error' : 'primary'}
       disabled={disabled}
-      onClick={onClick}
+      aria-disabled={busy || undefined}
+      onClick={busy ? undefined : onClick}
     >
       {children}
     </MuiButton>
