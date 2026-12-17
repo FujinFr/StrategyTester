@@ -6,9 +6,12 @@ describe('memecoinSection', () => {
     ['/memecoin', 'tokens'],
     ['/memecoin/tokens/abc', 'tokens'],
     ['/memecoin/my-buys', 'tokens'],
-    ['/memecoin/performance', 'tokens'],
+
     ['/memecoin/portfolio', 'paper'],
     ['/memecoin/positions/42', 'paper'],
+    ['/memecoin/performance', 'paper'],
+    ['/Memecoin/Portfolio', 'paper'],
+    ['/MEMECOIN', 'tokens'],
   ])('%s belongs to %s', (pathname, section) => {
     expect(memecoinSection(pathname)).toBe(section);
   });

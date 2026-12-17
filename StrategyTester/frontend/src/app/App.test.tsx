@@ -18,7 +18,7 @@ function renderAt(path: string) {
 const link = (name: string) => screen.getByRole('link', { name });
 
 describe('App top bar', () => {
-  it.each(['/memecoin', '/memecoin/tokens/abc', '/memecoin/my-buys', '/memecoin/performance'])(
+  it.each(['/memecoin', '/memecoin/tokens/abc', '/memecoin/my-buys'])(
     'lights "Memecoins" only on %s',
     (path) => {
       renderAt(path);
@@ -27,7 +27,7 @@ describe('App top bar', () => {
     },
   );
 
-  it.each(['/memecoin/portfolio', '/memecoin/positions/42'])('lights "Paper" only on %s', (path) => {
+  it.each(['/memecoin/portfolio', '/memecoin/positions/42', '/memecoin/performance'])('lights "Paper" only on %s', (path) => {
     renderAt(path);
     expect(link('Paper')).toHaveClass('active');
     expect(link('Paper')).toHaveAttribute('aria-current', 'page');

@@ -4,8 +4,6 @@ import { memecoinSection, type MemecoinSection } from './nav-sections';
 // Layout shown on every page: the top bar, then the routed page in the content column.
 function App() {
   const section: MemecoinSection | null = memecoinSection(useLocation().pathname);
-  // Active class driven by the section, not by NavLink's own prefix match (see nav-sections.ts).
-  const sectionClass = (name: MemecoinSection) => `st-nav__link${section === name ? ' active' : ''}`;
   return (
     <>
       <header className="st-nav">
@@ -16,14 +14,23 @@ function App() {
           </Link>
           <NavLink to="/backtest" end className="st-nav__link">Backtest</NavLink>
           <NavLink to="/backtest/rule" className="st-nav__link">Texte (IA)</NavLink>
-          <Link to="/memecoin" className={sectionClass('tokens')} aria-current={section === 'tokens' ? 'page' : undefined}>Memecoins</Link>
-          <Link to="/memecoin/portfolio" className={sectionClass('paper')} aria-current={section === 'paper' ? 'page' : undefined}>Paper</Link>
+          <SectionLink to="/memecoin" active={section === 'tokens'}>Memecoins</SectionLink>
+          <SectionLink to="/memecoin/portfolio" active={section === 'paper'}>Paper</SectionLink>
         </nav>
       </header>
       <main className="st-main">
         <Outlet />
       </main>
     </>
+  );
+}
+
+// A top-bar link lit by the memecoin section, not by NavLink's own prefix match (see nav-sections.ts).
+function SectionLink({ to, active, children }: { to: string; active: boolean; children: React.ReactNode }) {
+  return (
+    <Link to={to} className={`st-nav__link${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
+      {children}
+    </Link>
   );
 }
 
