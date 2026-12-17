@@ -3,7 +3,7 @@
 //! ```text
 //!  closed ──(open_after tokens lost in a row)──► open ──(cooldown elapsed)──► one probe write
 //!    ▲                                            │ tokens skipped at once,        │
-//!    └──────────────── probe succeeds ◄───────────┘ counted, never waited on       │ fails → open again
+//!    └──────────── database answers ◄─────────────┘ counted, never waited on       │ fails → open again
 //! ```
 //!
 //! Without it, every message waits for the full retry budget of a dead database (~10 s): the
@@ -77,7 +77,7 @@ impl SinkBreaker {
         }
     }
 
-    /// A write went through: closes the breaker. Returns how many tokens were skipped while it
+    /// The database answered (the write went through, or it refused this token): closes the breaker. Returns how many tokens were skipped while it
     /// was open (`0` if it was closed), so the caller can log the gap once.
     pub fn on_success(&mut self) -> u64 {
         self.lost_in_a_row = 0;

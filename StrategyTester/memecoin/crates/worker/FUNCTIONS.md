@@ -23,12 +23,13 @@ nor sends a transaction. The worker creates no index: the API's `syncIndexes` ow
 - ✅ `event.rs` `parse_new_token(&str) -> Result<NewTokenEvent, ParseError>` — pure; requires `txType == "create"`, `mint`, `traderPublicKey`, `name`, `symbol` (the last two cleaned, not refused; refused only if empty once cleaned); numeric fields deliberately NOT read (units unconfirmed)
   - ✅ `is_base58_address` · `sanitize_text` (drops control chars + every `Default_Ignorable_Code_Point` — zero-width, bidi, BOM, tags, variation selectors —, trims, caps at 256 chars) → `is_default_ignorable` · `is_line_break` (U+2028/2029) · `snippet` (bounded text for errors); a server notice is cleaned the same way
 - ✅ `sink.rs` `trait TokenSink { record(&NewTokenEvent, received_at) -> Result<RecordOutcome, SinkError> }` — idempotent per mint · `RecordOutcome{Inserted, AlreadyKnown}` · `SinkError{message, transient}` — `SinkError::transient` (database failing: retried, counted by the breaker) / `SinkError::rejected` (this document refused: neither)
-- ✅ `breaker.rs` `SinkBreaker` — circuit breaker in front of the sink, lives across sessions: `gate(now) -> Gate{Write, Skip}` (skips counted) · `on_success() -> skipped` (closes) · `on_failure(now) -> opened` · `BreakerConfig{open_after: 3, cooldown: 30 s}`
+- ✅ `breaker.rs` `SinkBreaker` — circuit breaker in front of the sink, lives across sessions: `gate(now) -> Gate{Write, Skip}` (skips counted) · `on_success() -> skipped` (the database answered — a write or a refusal: closes) · `on_failure(now) -> opened` · `BreakerConfig{open_after: 3, cooldown: 30 s}`
 - ✅ `run.rs` `run_ingestion(config, &sink, &cancel)` — reconnect loop (backon: exponential, jitter, reset after a healthy session)
   - ✅ `IngestConfig{url, reconnect_min, reconnect_max, idle_timeout, healthy_after, sink_breaker, sink_timeout}` · `SessionEnd{Cancelled, Closed, Failed}` (+ `reason()`)
   - ✅ `run_session` — connect (timeout) → send `SUBSCRIBE_NEW_TOKEN` → read loop (`biased` `select!`: cancellation first); idle = no TEXT message for `idle_timeout` (pings do not count); each write bounded by `SINK_TIMEOUT` (10 s, retries included) and cancellable
     - ✅ `handle_text(text, &sink, &mut breaker, received_at)` — parse, breaker gate (open → token skipped at once), record; `received_at` taken at reception; never stops the loop
       - ✅ `note_lost_token(breaker)` — a lost token (transient error after retries, or `sink_timeout`) feeds the breaker; logs once when it opens. A refused token (`SinkError::rejected`) is neither retried nor counted
+      - ✅ `note_database_answered(breaker)` — a write or a refusal: `on_success()` closes the breaker, logs the skipped tokens once
       - ✅ `record_with_retry(sink, event, received_at)` — `SINK_ATTEMPTS` (3) tries in all (transient errors only), short `backon` exponential wait (100 ms → 1 s) between them; then the token is dropped (decision, logged)
   - ✅ `new_backoff(config)` · `socket_limits()` (256 KiB max message)
 
@@ -37,7 +38,7 @@ nor sends a transaction. The worker creates no index: the API's `syncIndexes` ow
 - ✅ `indexes.rs` `unique_mint_index_exists(&Database) -> Result<bool>` — start-up guard: `tokens` has a unique, non-partial index on `mint` alone (missing collection = `false`); the worker still creates NO index
   - ✅ `has_unique_mint_index(&[IndexModel])` (pure) → `is_single_key_on_mint` · `is_namespace_not_found` (code 26) · `TOKENS_COLLECTION` (also used by `mongo_sink.rs`)
 - ✅ `wait.rs` `wait_until_ready(what, check, WaitSchedule, &cancel) -> Result<Readiness{Ready, GaveUp, Cancelled}, E>` — start-up wait, 1 s doubling to 10 s, 2 min at most; a failing check ends it (not retried)
-- ✅ `mongo_sink.rs` `MongoTokenSink::record` — `update_one({mint}, {$setOnInsert}).upsert(true)`; duplicate-key error (`is_duplicate_key`, code 11000) = already known · `is_rejection_of_this_document` (write error, invalid argument, BSON serialisation → `rejected`; anything else → `transient`)
+- ✅ `mongo_sink.rs` `MongoTokenSink::record` — `update_one({mint}, {$setOnInsert}).upsert(true)`; duplicate-key error (`is_duplicate_key`, code 11000) = already known · `is_rejection_of_this_document` (write error — unless labelled `RetryableWriteError` or a failover code (`is_failover_code`, `FAILOVER_CODES`: 189, 10107, 11602, 91, 50…) —, invalid argument, BSON serialisation → `rejected`; anything else → `transient`)
 
 Tests: unit in each module · `tests/ingest_loop.rs` (fake WS server on 127.0.0.1, `FakeSink` / `FlakySink` / `BrokenSink` / `HangingSink` / `RejectingSink`; `Script::WaitThenHold` for a delayed connection) · `tests/mongo_sink.rs` (3 tests, `#[ignore]`, need `MONGODB_TEST_URI` — see the file header) · `tests/common/mod.rs` (helpers).
 

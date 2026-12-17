@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use mongodb::bson::{self, doc};
-use mongodb::error::{ErrorKind, WriteFailure};
+use mongodb::error::{ErrorKind, RETRYABLE_WRITE_ERROR, WriteFailure};
 use mongodb::{Collection, Database};
 
 use super::indexes::TOKENS_COLLECTION;
@@ -11,6 +11,23 @@ use crate::ingest::{NewTokenEvent, RecordOutcome, SinkError, TokenSink};
 
 /// MongoDB's "duplicate key" error code.
 const DUPLICATE_KEY: i32 = 11_000;
+
+/// Write-error codes that mean "this node cannot take the write right now" — a primary stepping
+/// down, a node shutting down or recovering, an operation cut by its time limit — not "this
+/// document is wrong". The driver keeps these lists private (`RECOVERING_CODES`,
+/// `NOTWRITABLEPRIMARY_CODES` in `mongodb::error`, SDAM spec), hence the copy; plus
+/// `MaxTimeMSExpired` (50).
+const FAILOVER_CODES: [i32; 9] = [
+    11_600, // InterruptedAtShutdown
+    11_602, // InterruptedDueToReplStateChange
+    13_436, // NotPrimaryOrSecondary
+    189,    // PrimarySteppedDown
+    91,     // ShutdownInProgress
+    10_107, // NotWritablePrimary
+    13_435, // NotPrimaryNoSecondaryOk
+    10_058, // LegacyNotPrimary
+    50,     // MaxTimeMSExpired
+];
 
 /// Writes tokens into the `tokens` collection.
 #[derive(Debug, Clone)]
@@ -61,15 +78,22 @@ impl TokenSink for MongoTokenSink {
 }
 
 /// The server refused this document (validator, too large, bad field) or the driver could not
-/// encode it: the same token would fail again, and the database is fine. Anything else
-/// (network, server selection, pool, timeout…) is read as the database failing.
+/// encode it: the same token would fail again, and the database is fine. A write error caused
+/// by a failover (labelled `RetryableWriteError`, or one of [`FAILOVER_CODES`]) is not a
+/// refusal. Anything else (network, server selection, pool, timeout…) is read as the database
+/// failing.
 fn is_rejection_of_this_document(error: &mongodb::error::Error) -> bool {
-    matches!(
-        error.kind.as_ref(),
-        ErrorKind::Write(WriteFailure::WriteError(_))
-            | ErrorKind::InvalidArgument { .. }
-            | ErrorKind::BsonSerialization(_)
-    )
+    match error.kind.as_ref() {
+        ErrorKind::Write(WriteFailure::WriteError(write_error)) => {
+            !error.contains_label(RETRYABLE_WRITE_ERROR) && !is_failover_code(write_error.code)
+        }
+        ErrorKind::InvalidArgument { .. } | ErrorKind::BsonSerialization(_) => true,
+        _ => false,
+    }
+}
+
+fn is_failover_code(code: i32) -> bool {
+    FAILOVER_CODES.contains(&code)
 }
 
 fn is_duplicate_key(error: &mongodb::error::Error) -> bool {
@@ -77,4 +101,46 @@ fn is_duplicate_key(error: &mongodb::error::Error) -> bool {
         error.kind.as_ref(),
         ErrorKind::Write(WriteFailure::WriteError(write_error)) if write_error.code == DUPLICATE_KEY
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use mongodb::error::{Error, WriteError};
+
+    use super::*;
+
+    /// A write error as the server would send it (`WriteError` is `#[non_exhaustive]`: built by
+    /// deserialisation, like the driver does).
+    fn write_error(code: i32) -> Error {
+        let write_error: WriteError =
+            bson::from_document(doc! { "code": code, "errmsg": "test" }).unwrap();
+        Error::from(ErrorKind::Write(WriteFailure::WriteError(write_error)))
+    }
+
+    #[test]
+    fn a_failover_write_error_is_transient_not_a_refusal() {
+        for code in [189, 10_107, 11_602, 91, 50] {
+            assert!(
+                !is_rejection_of_this_document(&write_error(code)),
+                "code {code} is a failover: the token must be retried and count for the breaker"
+            );
+        }
+    }
+
+    #[test]
+    fn a_document_error_is_a_refusal() {
+        // 121 DocumentValidationFailure, 2 BadValue, 17_419 document too large.
+        for code in [121, 2, 17_419] {
+            assert!(
+                is_rejection_of_this_document(&write_error(code)),
+                "code {code}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_duplicate_key_is_recognised() {
+        assert!(is_duplicate_key(&write_error(DUPLICATE_KEY)));
+        assert!(!is_duplicate_key(&write_error(189)));
+    }
 }

@@ -271,13 +271,7 @@ async fn handle_text<S: TokenSink>(
     }
     match record_with_retry(sink, &event, received_at).await {
         Ok(outcome) => {
-            let skipped: u64 = breaker.on_success();
-            if skipped > 0 {
-                warn!(
-                    skipped,
-                    "database answers again: tokens skipped while it was failing"
-                );
-            }
+            note_database_answered(breaker);
             match outcome {
                 RecordOutcome::Inserted => {
                     info!(mint = %event.mint, symbol = ?event.symbol, "new token")
@@ -287,11 +281,27 @@ async fn handle_text<S: TokenSink>(
         }
         Err(e) => {
             error!(mint = %event.mint, error = %e, transient = e.transient, "token not recorded");
-            // Only a failing database feeds the breaker; a refused token says nothing about it.
+            // Only a failing database feeds the breaker. A refused token proves the database
+            // answers: it closes the breaker like a success (a refused probe must not leave the
+            // count of lost tokens at the threshold, where the next single failure reopens it).
             if e.transient {
                 note_lost_token(breaker);
+            } else {
+                note_database_answered(breaker);
             }
         }
+    }
+}
+
+/// The database answered (a write, or a refusal of this token): closes the breaker, and reports
+/// once how many tokens were skipped while it was open.
+fn note_database_answered(breaker: &mut SinkBreaker) {
+    let skipped: u64 = breaker.on_success();
+    if skipped > 0 {
+        warn!(
+            skipped,
+            "database answers again: tokens skipped while it was failing"
+        );
     }
 }
 

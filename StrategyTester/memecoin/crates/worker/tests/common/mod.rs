@@ -137,6 +137,48 @@ impl TokenSink for BrokenSink {
     }
 }
 
+/// One scripted answer of a [`ScriptedSink`].
+#[derive(Clone, Copy, Debug)]
+pub enum Answer {
+    /// The database fails (transient: retried, counted by the breaker).
+    Fail,
+    /// The database refuses this token (not retried, says the database answers).
+    Refuse,
+}
+
+/// A sink that plays `script`, one answer per call, then behaves like [`FakeSink`].
+#[derive(Clone)]
+pub struct ScriptedSink {
+    pub inner: FakeSink,
+    pub calls: Arc<AtomicUsize>,
+    pub script: Arc<Vec<Answer>>,
+}
+
+impl ScriptedSink {
+    pub fn new(script: Vec<Answer>) -> Self {
+        Self {
+            inner: FakeSink::default(),
+            calls: Arc::default(),
+            script: Arc::new(script),
+        }
+    }
+}
+
+impl TokenSink for ScriptedSink {
+    async fn record(
+        &self,
+        event: &NewTokenEvent,
+        received_at: DateTime<Utc>,
+    ) -> Result<RecordOutcome, SinkError> {
+        let call = self.calls.fetch_add(1, Ordering::SeqCst);
+        match self.script.get(call) {
+            Some(Answer::Fail) => Err(SinkError::transient("database is down")),
+            Some(Answer::Refuse) => Err(SinkError::rejected("document failed validation")),
+            None => self.inner.record(event, received_at).await,
+        }
+    }
+}
+
 /// A base58-shaped 44-character address, different for each `n`.
 pub fn address(n: u32) -> String {
     let alphabet = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";

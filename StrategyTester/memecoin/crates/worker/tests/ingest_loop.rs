@@ -5,8 +5,8 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    BrokenSink, FakeSink, FlakySink, HangingSink, RejectingSink, Script, address, config_for,
-    create_event, fake_server, wait_until,
+    Answer, BrokenSink, FakeSink, FlakySink, HangingSink, RejectingSink, Script, ScriptedSink,
+    address, config_for, create_event, fake_server, wait_until,
 };
 use memecoin_worker::ingest::{BreakerConfig, SINK_ATTEMPTS, SUBSCRIBE_NEW_TOKEN, run_ingestion};
 use tokio_util::sync::CancellationToken;
@@ -434,5 +434,45 @@ async fn refused_tokens_are_not_retried_and_never_open_the_breaker() {
     let handle = tokio::spawn(async move { run_ingestion(&config, &sink, &token).await });
 
     wait_until(|| calls.load(std::sync::atomic::Ordering::SeqCst) == 5).await;
+    stop(handle, &cancel).await;
+}
+
+#[tokio::test]
+async fn a_refused_probe_closes_the_breaker_so_one_later_loss_does_not_reopen_it() {
+    // Tokens 1 and 2 are lost: the breaker opens. After the cooldown, token 3 (the probe) is
+    // refused: the database answered, so the breaker closes and the count of losses restarts.
+    // Token 4 is lost: one loss, below the threshold of 2. Token 5 must therefore be written.
+    let (addr, _) = fake_server(vec![
+        Script::SendAndDrop(vec![create_event(1), create_event(2)]),
+        Script::WaitThenHold(
+            Duration::from_millis(600),
+            vec![create_event(3), create_event(4), create_event(5)],
+        ),
+    ])
+    .await;
+    let cancel = CancellationToken::new();
+    let mut config = config_for(addr);
+    config.sink_breaker = BreakerConfig {
+        open_after: 2,
+        cooldown: Duration::from_millis(400),
+    };
+    let token = cancel.clone();
+    let mut script = vec![Answer::Fail; 2 * SINK_ATTEMPTS];
+    script.push(Answer::Refuse);
+    script.extend(vec![Answer::Fail; SINK_ATTEMPTS]);
+    let sink = ScriptedSink::new(script);
+    let stored = sink.inner.clone();
+    let calls = std::sync::Arc::clone(&sink.calls);
+    let handle = tokio::spawn(async move { run_ingestion(&config, &sink, &token).await });
+
+    wait_until(|| stored.count() == 1).await;
+    assert!(
+        stored.tokens.lock().unwrap().contains_key(&address(5)),
+        "token 5 was written: the breaker stayed closed after one loss"
+    );
+    assert_eq!(
+        calls.load(std::sync::atomic::Ordering::SeqCst),
+        3 * SINK_ATTEMPTS + 2
+    );
     stop(handle, &cancel).await;
 }
