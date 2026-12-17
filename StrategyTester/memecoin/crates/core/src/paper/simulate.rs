@@ -17,9 +17,10 @@ use super::outcome::{CurvePoint, ExitReason, Fill, Leg, Mark, PaperOutcome, Unev
 ///   `settled` are ignored wherever they sit in the slice: they are not known yet, and reading
 ///   them would be look-ahead. The order is checked on the known points only, so nothing after
 ///   `settled` can change the outcome.
-/// - A missing or stale curve at an execution instant `t` is final only once `now` ≥
-///   `t + max_curve_age_secs`: before that, a snapshot ingested late may still price it, so the
-///   position stays `Pending` (entry) or `Open { pending_exit }` (exit).
+/// - A missing or stale curve at an execution instant `t` is final only once `settled` ≥
+///   `t + max_curve_age_secs`: before that the position stays `Pending` (entry) or
+///   `Open { pending_exit }` (exit). Defence in depth on top of the settled view: the ingestion
+///   lag is a hypothesis, and this window only delays the rare "no curve" outcomes.
 /// - Every execution happens `latency_secs` after its decision, on the latest snapshot at or
 ///   before that instant, if it is at most `max_curve_age_secs` old.
 /// - Exits are judged on each snapshot after the entry: the SOL a full sell would return there.
@@ -35,13 +36,13 @@ pub fn simulate(
     now: u64,
     config: &ValidPaperConfig,
 ) -> PaperOutcome {
-    let now: u64 = now.saturating_sub(config.max_ingest_lag_secs);
+    let settled: u64 = now.saturating_sub(config.max_ingest_lag_secs);
     // Filtered, not cut at the first later point: in an unsorted slice a known point may sit after
     // a later one, and cutting there would drop it silently instead of reporting the disorder.
     let known: Vec<CurvePoint> = points
         .iter()
         .copied()
-        .filter(|point| point.at <= now)
+        .filter(|point| point.at <= settled)
         .collect();
     let known: &[CurvePoint] = &known;
     if !known.is_sorted_by_key(|point| point.at) {
@@ -51,18 +52,18 @@ pub fn simulate(
     let Some(entry_at) = signal_at.checked_add(config.latency_secs) else {
         return unpriceable(None, Leg::Entry, CoreError::Overflow);
     };
-    if entry_at > now {
+    if entry_at > settled {
         return PaperOutcome::Pending;
     }
     let entry: Fill = match buy_at(known, entry_at, config) {
         Ok(fill) => fill,
-        Err(reason) if may_still_arrive(reason, entry_at, now, config) => {
+        Err(reason) if may_still_arrive(reason, entry_at, settled, config) => {
             return PaperOutcome::Pending;
         }
         Err(reason) => return unevaluable(None, reason),
     };
 
-    match watch(known, &entry, now, config) {
+    match watch(known, &entry, settled, config) {
         Watch::Holding(mark) => PaperOutcome::Open {
             entry,
             mark,
@@ -80,14 +81,14 @@ pub fn simulate(
                 decided_at,
                 mark,
             },
-            now,
+            settled,
             config,
         ),
         Watch::Failed(reason) => unevaluable(Some(entry), reason),
     }
 }
 
-/// What happened between the entry and `now`.
+/// What happened between the entry and the settled instant.
 enum Watch {
     /// No exit decided yet; the latest value if a snapshot followed the entry.
     Holding(Option<Mark>),
