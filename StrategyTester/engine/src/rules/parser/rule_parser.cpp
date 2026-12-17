@@ -192,6 +192,8 @@ namespace st {
             if (it == kAllowedKeys.end())
             {
                 refuse(type, path);
+                // `Refusal` cannot carry [[noreturn]]: never dereference end() if a refusal ever returns
+                throw std::logic_error("parser refusal returned for type '" + type + "'");
             }
             requireOnlyKeys(node, it->second, path);
             return type;
