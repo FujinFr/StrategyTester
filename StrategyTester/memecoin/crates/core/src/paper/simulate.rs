@@ -30,6 +30,12 @@ use super::outcome::{CurvePoint, ExitReason, Fill, Leg, Mark, PaperOutcome, Unev
 /// Only the SOL our buy put in the curve is added back to `real_sol_reserves` when the position
 /// is valued or sold ([`with_our_sol`]): without it a dump, or a young curve, could not "pay"
 /// the sell and the worst outcomes would vanish into `Unevaluable` instead of a stop loss.
+///
+/// Known bias, for the metrics (spec § 12): a curve that graduates (`CurveComplete`) while the
+/// position is open ends it as `Unevaluable { entry: Some(_) }`. A graduation is almost always a
+/// pump, so with sparse snapshots a winner can graduate before a snapshot shows its take profit,
+/// and drop out of the stats. Count these outcomes apart (never as a total loss, never as a win):
+/// pricing them needs the AMM the token moved to.
 pub fn simulate(
     points: &[CurvePoint],
     signal_at: u64,
@@ -103,7 +109,7 @@ enum Watch {
 }
 
 /// Walks the snapshots after the entry and returns the first exit decision, if any.
-fn watch(known: &[CurvePoint], entry: &Fill, now: u64, config: &ValidPaperConfig) -> Watch {
+fn watch(known: &[CurvePoint], entry: &Fill, settled: u64, config: &ValidPaperConfig) -> Watch {
     // Saturating: a deadline past u64::MAX is simply never reached.
     let deadline: u64 = entry.at.saturating_add(config.max_duration_secs);
     // Value and thresholds are compared in lamports × 10 000: no division, so no rounding
@@ -148,7 +154,7 @@ fn watch(known: &[CurvePoint], entry: &Fill, now: u64, config: &ValidPaperConfig
             };
         }
     }
-    if deadline <= now {
+    if deadline <= settled {
         Watch::Decided {
             reason: ExitReason::MaxDuration,
             decided_at: deadline,
@@ -171,7 +177,7 @@ struct Decision {
 fn close(
     known: &[CurvePoint],
     decision: Decision,
-    now: u64,
+    settled: u64,
     config: &ValidPaperConfig,
 ) -> PaperOutcome {
     let Decision {
@@ -183,7 +189,7 @@ fn close(
     let Some(exit_at) = decided_at.checked_add(config.latency_secs) else {
         return unpriceable(Some(entry), Leg::Exit, CoreError::Overflow);
     };
-    if exit_at > now {
+    if exit_at > settled {
         return PaperOutcome::Open {
             entry,
             mark,
@@ -197,7 +203,7 @@ fn close(
             reason,
             pnl_lamports: i128::from(exit.sol_lamports) - i128::from(entry.sol_lamports),
         },
-        Err(failure) if may_still_arrive(failure, exit_at, now, config) => PaperOutcome::Open {
+        Err(failure) if may_still_arrive(failure, exit_at, settled, config) => PaperOutcome::Open {
             entry,
             mark,
             pending_exit: Some(reason),
@@ -208,11 +214,11 @@ fn close(
 
 /// A missing or stale curve at `at` may still be filled by a snapshot ingested late, until the
 /// freshness window after `at` has passed. Other failures (complete curve, bad state) are final.
-fn may_still_arrive(reason: Unevaluable, at: u64, now: u64, config: &ValidPaperConfig) -> bool {
+fn may_still_arrive(reason: Unevaluable, at: u64, settled: u64, config: &ValidPaperConfig) -> bool {
     matches!(
         reason,
         Unevaluable::NoCurve { .. } | Unevaluable::StaleCurve { .. }
-    ) && now < at.saturating_add(config.max_curve_age_secs)
+    ) && settled < at.saturating_add(config.max_curve_age_secs)
 }
 
 /// Buys `position_lamports` on the curve as it stood at `at`.
