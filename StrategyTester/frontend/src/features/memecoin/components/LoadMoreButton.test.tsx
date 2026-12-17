@@ -13,13 +13,34 @@ describe('LoadMoreButton', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it('while loading: "Chargement…", disabled, no click goes through', () => {
+  it('while loading: "Chargement…", aria-disabled, no click goes through', () => {
     const onClick = vi.fn();
     render(<LoadMoreButton {...props} loading onClick={onClick} />);
     const button = screen.getByRole('button', { name: 'Chargement…' });
-    expect(button).toBeDisabled();
-    fireEvent.click(button); // a disabled button swallows the click
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(button);
     expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('a refetch that brings a next page then removes it again does not repeat the end announcement', async () => {
+    const { rerender } = render(<LoadMoreButton {...props} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Charger plus' }));
+    rerender(<LoadMoreButton {...props} loading />);
+    rerender(<LoadMoreButton {...props} hasMore={false} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Tout est chargé.');
+    rerender(<LoadMoreButton {...props} />); // a background refetch found newer items: a next page again
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    rerender(<LoadMoreButton {...props} hasMore={false} />); // and lost it again, no click in between
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('loading a page that is not the last one announces nothing', async () => {
+    const { rerender } = render(<LoadMoreButton {...props} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Charger plus' }));
+    rerender(<LoadMoreButton {...props} loading />);
+    rerender(<LoadMoreButton {...props} />);
+    rerender(<LoadMoreButton {...props} hasMore={false} />); // a later refetch, not the user's request
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
   it('aria-busy is true while the next page loads, false otherwise', () => {

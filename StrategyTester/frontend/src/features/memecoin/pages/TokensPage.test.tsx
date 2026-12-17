@@ -106,7 +106,7 @@ describe('TokensPage', () => {
     expect(screen.getAllByText('SYM2')).toHaveLength(1);
   });
 
-  it('the button is disabled while the next page loads (no double request)', async () => {
+  it('the button is inactive while the next page loads (no double request)', async () => {
     let release: (value: TokenPageDto) => void = () => undefined;
     fetchTokens
       .mockResolvedValueOnce(page([token(1)], 'c'))
@@ -116,7 +116,8 @@ describe('TokensPage', () => {
     await screen.findByRole('table', { name: 'Tokens' });
     await user.click(screen.getByRole('button', { name: /charger plus/i }));
     const loading = await screen.findByRole('button', { name: /chargement/i });
-    expect(loading).toBeDisabled();
+    expect(loading).toHaveAttribute('aria-disabled', 'true');
+    await user.click(loading);
     expect(fetchTokens).toHaveBeenCalledTimes(2);
     release(page([token(2)], null));
     await waitFor(() => expect(rowsOf()).toHaveLength(2));

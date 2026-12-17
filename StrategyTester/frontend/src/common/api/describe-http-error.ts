@@ -1,5 +1,6 @@
-// An API error → { title, detail } shown to the user, targeted by engineCode then by HTTP status. Pure.
-// The backend's own `detail` stays the precision line (for engine code 5 it carries the JSON path).
+// An API error → { title, detail } shown to the user, by HTTP status. Pure, and the same for every feature:
+// texts that only make sense for one API (engine codes, the AI's 422) live in that feature and fall back on this one
+// (features/backtest/utils/describe-backtest-error.ts). The backend's own `detail` stays the precision line.
 import { HttpError } from '@/common/api/http';
 
 export interface ErrorDescription {
@@ -7,20 +8,17 @@ export interface ErrorDescription {
   detail?: string;
 }
 
-/** engineCode values of backend EngineCode (engine_api.h); -1 = error outside the engine. */
-const ENGINE_USER_VALUE_INCORRECT = 1;
-const ENGINE_UNKNOWN_STRAT = 2;
-const ENGINE_PARAM_NOT_VALID = 3;
-const ENGINE_INTERNAL_ERROR = 4;
-const ENGINE_INVALID_RULE = 5;
-
 const MAX_RAW_DETAIL_LENGTH = 200;
 const RETRY_IN_SECONDS_UP_TO = 90;
 
 export function describeHttpError(error: unknown): ErrorDescription {
   if (!(error instanceof HttpError)) return describeNonHttpError(error);
-  const detail: string | undefined = error.detail ?? shortRawBody(error.body);
-  return describeEngineCode(error.engineCode, detail) ?? describeStatus(error, detail);
+  return describeStatus(error, httpErrorDetail(error));
+}
+
+/** The precision line of an HttpError: the problem+json `detail`, else a short plain-text body. */
+export function httpErrorDetail(error: HttpError): string | undefined {
+  return error.detail ?? shortRawBody(error.body);
 }
 
 /** fetch rejects with a TypeError when the server cannot be reached; any other thrown value is a bug. */
@@ -29,18 +27,6 @@ function describeNonHttpError(error: unknown): ErrorDescription {
     return { title: 'Serveur injoignable', detail: `Vérifiez votre connexion et que le backend tourne. (${error.message})` };
   }
   return { title: 'Erreur inattendue', detail: error instanceof Error ? error.message : String(error) };
-}
-
-/** Engine codes 1-5; anything else (-1, unknown, absent) → undefined, the status decides. */
-function describeEngineCode(engineCode: number | undefined, detail: string | undefined): ErrorDescription | undefined {
-  switch (engineCode) {
-    case ENGINE_USER_VALUE_INCORRECT: return { title: 'Valeur impossible', detail };
-    case ENGINE_UNKNOWN_STRAT: return { title: 'Stratégie inconnue du moteur', detail };
-    case ENGINE_PARAM_NOT_VALID: return { title: 'Erreur de calcul du moteur', detail };
-    case ENGINE_INTERNAL_ERROR: return { title: 'Erreur interne du moteur', detail };
-    case ENGINE_INVALID_RULE: return { title: 'Règle invalide', detail };
-    default: return undefined;
-  }
 }
 
 function describeStatus(error: HttpError, detail: string | undefined): ErrorDescription {
@@ -54,7 +40,7 @@ function describeStatus(error: HttpError, detail: string | undefined): ErrorDesc
   switch (error.status) {
     case 400: return { title: 'Requête invalide', detail };
     case 413: return { title: 'Requête trop volumineuse', detail };
-    case 422: return { title: "L'IA n'a pas produit de règle valide", detail: joinLines('Reformulez votre stratégie.', detail) };
+    case 422: return { title: 'Requête non traitable', detail };
     case 429: return { title: 'Trop de requêtes', detail: retryHint(error.retryAfterSeconds) };
     case 502: return { title: 'Backend injoignable', detail: 'Le proxy ne joint pas le serveur.' };
     case 503: return { title: 'Service indisponible', detail };
@@ -62,7 +48,7 @@ function describeStatus(error: HttpError, detail: string | undefined): ErrorDesc
     case 408:
       return {
         title: "Le serveur n'a pas répondu à temps",
-        detail: 'Le calcul est trop long ou le serveur est surchargé : réessayez dans un instant.',
+        detail: 'Le serveur est surchargé ou la requête trop longue : réessayez dans un instant.',
       };
     default:
       return error.status >= 500
@@ -76,10 +62,6 @@ function retryHint(retryAfterSeconds: number | undefined): string {
   return retryAfterSeconds <= RETRY_IN_SECONDS_UP_TO
     ? `Réessayez dans ${retryAfterSeconds} s.`
     : `Réessayez dans ${Math.ceil(retryAfterSeconds / 60)} min.`;
-}
-
-function joinLines(first: string, second: string | undefined): string {
-  return second === undefined ? first : `${first}\n${second}`;
 }
 
 /** The raw body as a detail when it is not problem+json: plain text only (never HTML or JSON), cut at 200 characters. */

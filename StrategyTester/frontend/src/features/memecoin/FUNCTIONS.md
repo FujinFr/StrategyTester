@@ -83,7 +83,7 @@
 - `PortfolioSummary({ portfolio })` — StatTiles: capital, realised PnL (+ "PnL partiel" when closed positions were skipped), latent PnL / drawdown ("—" until a current price), counts ✅
 - `TradeTable({ trades })` — on the shared `DataTable`: executions to the **second** (`formatIsoUtcSeconds`: the latency is visible) and their reasons ✅
 - `TokenStatusFilter({ value, onChange })` — `StatusFilter` over the 4 token statuses ✅
-- `LoadMoreButton({ label, loading, hasMore, endMessage, onClick })` — "Charger plus" of a cursor list: disabled + `aria-busy` while loading; stays mounted on the last page to announce `endMessage` in a polite live region and take the focus the button leaves (only after a click, only if the focus was lost); key it by the list identity ✅ (used by TokensPage and ReservesHistory)
+- `LoadMoreButton({ label, loading, hasMore, endMessage, onClick })` — "Charger plus" of a cursor list: `busy` (aria-disabled, focus kept, clicks ignored) + `aria-busy` while loading; phases idle → requested → loading → idle | ended (`nextPhase`), so a refetch never repeats the end; stays mounted on the last page to announce `endMessage` in a polite live region and take the focus the button leaves (only after a click, only if the focus was lost); key it by the list identity ✅ (used by TokensPage and ReservesHistory)
 - `TokenInfo({ token })` — name, status, full mint + creator, creation instant (UTC), via `DefinitionList` ✅
 - `CurveSnapshotPanel({ snapshot })` — 4 reserves via `formatSol` / `formatTokens` (exact), complete badge, null → message ✅
 - `TokenStatusBadge({ status })` — status → Badge tone (quarantine = warn) → uses common/components Badge ✅
