@@ -10,12 +10,20 @@ on:
     paths:
       - "StrategyTester/memecoin/**"
       - ".github/workflows/memecoin.yml"
+  pull_request: # checked before the merge; never pull_request_target (a fork gets no secret, a read-only token)
+    branches: [main]
+    paths:
+      - "StrategyTester/memecoin/**"
+      - ".github/workflows/memecoin.yml"
 
 permissions:
   contents: read
 
 jobs:
   rust:
+    # A pull request runs the tests only while the repository is public (Actions minutes are free
+    # then); a private repository keeps them for pushes to main. Push and manual runs always pass.
+    if: github.event_name != 'pull_request' || !github.event.repository.private
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -37,6 +45,9 @@ jobs:
         run: cargo test --workspace --locked
 
   api:
+    # A pull request runs the tests only while the repository is public (Actions minutes are free
+    # then); a private repository keeps them for pushes to main. Push and manual runs always pass.
+    if: github.event_name != 'pull_request' || !github.event.repository.private
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:

@@ -9,12 +9,20 @@ on:
     paths:
       - "StrategyTester/frontend/**"
       - ".github/workflows/frontend.yml"
+  pull_request: # checked before the merge; never pull_request_target (a fork gets no secret, a read-only token)
+    branches: [main]
+    paths:
+      - "StrategyTester/frontend/**"
+      - ".github/workflows/frontend.yml"
 
 permissions:
   contents: read
 
 jobs:
   build:
+    # A pull request runs the tests only while the repository is public (Actions minutes are free
+    # then); a private repository keeps them for pushes to main. Push and manual runs always pass.
+    if: github.event_name != 'pull_request' || !github.event.repository.private
     runs-on: ubuntu-latest
     defaults:
       run:
