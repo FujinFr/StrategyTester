@@ -62,6 +62,13 @@ struct RawSettings {
     reconnect_min_ms: u64,
     reconnect_max_ms: u64,
     idle_timeout_secs: u64,
+    /// Absent (or empty) = curve snapshots off; the ingestion runs as before.
+    helius_ws_url: Option<Secret>,
+    snapshot_window_secs: u64,
+    snapshot_degraded_window_secs: u64,
+    snapshot_max_live: u64,
+    helius_monthly_credits: u64,
+    helius_budget_percent: u64,
 }
 
 /// Validated settings.
@@ -76,7 +83,31 @@ pub struct Settings {
     pub reconnect_max: Duration,
     /// No message for this long on the feed = dead connection (new tokens arrive constantly).
     pub idle_timeout: Duration,
+    /// Curve snapshots (ADR-018); `None` when `HELIUS_WS_URL` is not set.
+    pub snapshots: Option<SnapshotSettings>,
 }
+
+/// Settings of the curve-snapshot feed (Helius websocket, `accountSubscribe` per new token).
+#[derive(Debug, Clone)]
+pub struct SnapshotSettings {
+    /// Carries the API key in its query string: a [`Secret`], only the host is ever logged.
+    pub helius_ws_url: Secret,
+    /// How long a new token's curve is followed. Default 2 min (scalping the first minutes);
+    /// up to 1 day for a paid tier, so it is a setting and not a constant.
+    pub window: Duration,
+    /// Shorter window used for new tokens while the credit meter is degraded.
+    pub degraded_window: Duration,
+    /// Most curves followed at once (Helius allows 1 000 subscriptions per connection).
+    pub max_live: usize,
+    pub monthly_credits: u64,
+    /// Share of the linear monthly allowance above which the meter degrades (1..=100).
+    pub budget_percent: u8,
+}
+
+/// Longest observation window accepted: one day (the paid tier's "token of the day").
+const MAX_WINDOW_SECS: u64 = 24 * 60 * 60;
+/// Subscriptions per websocket connection allowed by Helius.
+const MAX_SUBSCRIPTIONS: usize = 1_000;
 
 impl Settings {
     /// Reads the process environment.
@@ -92,6 +123,11 @@ impl Settings {
             .set_default("reconnect_min_ms", 1_000_i64)?
             .set_default("reconnect_max_ms", 60_000_i64)?
             .set_default("idle_timeout_secs", 120_i64)?
+            .set_default("snapshot_window_secs", 120_i64)?
+            .set_default("snapshot_degraded_window_secs", 60_i64)?
+            .set_default("snapshot_max_live", 900_i64)?
+            .set_default("helius_monthly_credits", 1_000_000_i64)?
+            .set_default("helius_budget_percent", 80_i64)?
             .add_source(env.try_parsing(true))
             .build()?
             .try_deserialize()?;
@@ -100,7 +136,7 @@ impl Settings {
 
     fn validate(raw: RawSettings) -> Result<Self, SettingsError> {
         let mongodb_database = database_name(raw.mongodb_uri.expose())?;
-        check_ws_url(raw.pumpportal_ws_url.expose())?;
+        check_ws_url("PUMPPORTAL_WS_URL", raw.pumpportal_ws_url.expose())?;
         if raw.reconnect_min_ms == 0 {
             return Err(invalid("RECONNECT_MIN_MS", "must be greater than zero"));
         }
@@ -113,7 +149,9 @@ impl Settings {
         if raw.idle_timeout_secs == 0 {
             return Err(invalid("IDLE_TIMEOUT_SECS", "must be greater than zero"));
         }
+        let snapshots = snapshot_settings(&raw)?;
         Ok(Self {
+            snapshots,
             mongodb_uri: raw.mongodb_uri,
             mongodb_database,
             pumpportal_ws_url: raw.pumpportal_ws_url,
@@ -138,15 +176,63 @@ fn database_name(uri: &str) -> Result<String, SettingsError> {
     }
 }
 
-/// A websocket URL: `ws://` or `wss://` with a host.
-fn check_ws_url(url: &str) -> Result<(), SettingsError> {
+/// The snapshot block is range-checked only when `HELIUS_WS_URL` is set: without it, its values
+/// are unused and the worker behaves exactly as before. (A non-numeric value still fails earlier,
+/// when the environment is read: that is a typo worth stopping on.)
+fn snapshot_settings(raw: &RawSettings) -> Result<Option<SnapshotSettings>, SettingsError> {
+    let Some(url) = raw
+        .helius_ws_url
+        .as_ref()
+        .filter(|url| !url.expose().is_empty())
+    else {
+        return Ok(None);
+    };
+    check_ws_url("HELIUS_WS_URL", url.expose())?;
+    if !(1..=MAX_WINDOW_SECS).contains(&raw.snapshot_window_secs) {
+        return Err(invalid(
+            "SNAPSHOT_WINDOW_SECS",
+            "must be between 1 and 86400 (one day)",
+        ));
+    }
+    if !(1..=raw.snapshot_window_secs).contains(&raw.snapshot_degraded_window_secs) {
+        return Err(invalid(
+            "SNAPSHOT_DEGRADED_WINDOW_SECS",
+            "must be between 1 and SNAPSHOT_WINDOW_SECS",
+        ));
+    }
+    let max_live: usize = usize::try_from(raw.snapshot_max_live)
+        .ok()
+        .filter(|live| (1..=MAX_SUBSCRIPTIONS).contains(live))
+        .ok_or_else(|| invalid("SNAPSHOT_MAX_LIVE", "must be between 1 and 1000"))?;
+    if raw.helius_monthly_credits == 0 {
+        return Err(invalid(
+            "HELIUS_MONTHLY_CREDITS",
+            "must be greater than zero",
+        ));
+    }
+    let budget_percent: u8 = u8::try_from(raw.helius_budget_percent)
+        .ok()
+        .filter(|percent| (1..=100).contains(percent))
+        .ok_or_else(|| invalid("HELIUS_BUDGET_PERCENT", "must be between 1 and 100"))?;
+    Ok(Some(SnapshotSettings {
+        helius_ws_url: url.clone(),
+        window: Duration::from_secs(raw.snapshot_window_secs),
+        degraded_window: Duration::from_secs(raw.snapshot_degraded_window_secs),
+        max_live,
+        monthly_credits: raw.helius_monthly_credits,
+        budget_percent,
+    }))
+}
+
+/// A websocket URL: `ws://` or `wss://` with a host. `variable` names it in the error.
+fn check_ws_url(variable: &'static str, url: &str) -> Result<(), SettingsError> {
     let uri: Uri = url
         .parse()
-        .map_err(|_| invalid("PUMPPORTAL_WS_URL", "not a valid URL"))?;
+        .map_err(|_| invalid(variable, "not a valid URL"))?;
     let scheme_ok = matches!(uri.scheme_str(), Some("ws" | "wss"));
     if !scheme_ok || uri.host().is_none() {
         return Err(invalid(
-            "PUMPPORTAL_WS_URL",
+            variable,
             "must be a ws:// or wss:// URL with a host",
         ));
     }
@@ -236,6 +322,133 @@ mod tests {
         for pairs in bad {
             assert!(Settings::from_environment(env(pairs)).is_err(), "{pairs:?}");
         }
+    }
+
+    const HELIUS: &str = "wss://mainnet.helius-rpc.com/?api-key=HELIUSKEY";
+
+    #[test]
+    fn snapshots_are_off_without_a_helius_url() {
+        let s = Settings::from_environment(env(&[("MONGODB_URI", GOOD_URI)])).unwrap();
+        assert!(s.snapshots.is_none());
+        let empty =
+            Settings::from_environment(env(&[("MONGODB_URI", GOOD_URI), ("HELIUS_WS_URL", "")]))
+                .unwrap();
+        assert!(empty.snapshots.is_none());
+    }
+
+    #[test]
+    fn snapshot_defaults_are_two_minutes_then_one_under_budget_pressure() {
+        let s = Settings::from_environment(env(&[
+            ("MONGODB_URI", GOOD_URI),
+            ("HELIUS_WS_URL", HELIUS),
+        ]))
+        .unwrap();
+        let snap = s.snapshots.unwrap();
+        assert_eq!(snap.window, Duration::from_secs(120));
+        assert_eq!(snap.degraded_window, Duration::from_secs(60));
+        assert_eq!(snap.max_live, 900);
+        assert_eq!(snap.monthly_credits, 1_000_000);
+        assert_eq!(snap.budget_percent, 80);
+    }
+
+    #[test]
+    fn a_one_day_window_is_accepted_for_the_paid_tier() {
+        let s = Settings::from_environment(env(&[
+            ("MONGODB_URI", GOOD_URI),
+            ("HELIUS_WS_URL", HELIUS),
+            ("SNAPSHOT_WINDOW_SECS", "86400"),
+            ("SNAPSHOT_DEGRADED_WINDOW_SECS", "3600"),
+        ]))
+        .unwrap();
+        assert_eq!(s.snapshots.unwrap().window, Duration::from_secs(86_400));
+    }
+
+    #[test]
+    fn refuses_a_bad_snapshot_value_and_names_the_variable() {
+        let cases: &[(&str, &str, &str)] = &[
+            (
+                "HELIUS_WS_URL",
+                "https://mainnet.helius-rpc.com",
+                "HELIUS_WS_URL",
+            ),
+            ("SNAPSHOT_WINDOW_SECS", "0", "SNAPSHOT_WINDOW_SECS"),
+            ("SNAPSHOT_WINDOW_SECS", "86401", "SNAPSHOT_WINDOW_SECS"),
+            (
+                "SNAPSHOT_DEGRADED_WINDOW_SECS",
+                "0",
+                "SNAPSHOT_DEGRADED_WINDOW_SECS",
+            ),
+            (
+                "SNAPSHOT_DEGRADED_WINDOW_SECS",
+                "121",
+                "SNAPSHOT_DEGRADED_WINDOW_SECS",
+            ),
+            ("SNAPSHOT_MAX_LIVE", "0", "SNAPSHOT_MAX_LIVE"),
+            ("SNAPSHOT_MAX_LIVE", "1001", "SNAPSHOT_MAX_LIVE"),
+            ("HELIUS_MONTHLY_CREDITS", "0", "HELIUS_MONTHLY_CREDITS"),
+            ("HELIUS_BUDGET_PERCENT", "0", "HELIUS_BUDGET_PERCENT"),
+            ("HELIUS_BUDGET_PERCENT", "101", "HELIUS_BUDGET_PERCENT"),
+            ("HELIUS_BUDGET_PERCENT", "300", "HELIUS_BUDGET_PERCENT"),
+        ];
+        for (key, value, named) in cases {
+            let mut pairs = vec![("MONGODB_URI", GOOD_URI), ("HELIUS_WS_URL", HELIUS)];
+            pairs.retain(|(k, _)| k != key);
+            pairs.push((key, value));
+            let err = Settings::from_environment(env(&pairs)).unwrap_err();
+            assert!(err.to_string().starts_with(named), "{key}={value}: {err}");
+            assert!(!err.to_string().contains("HELIUSKEY"), "{err}");
+        }
+    }
+
+    #[test]
+    fn snapshot_bounds_are_inclusive() {
+        let s = Settings::from_environment(env(&[
+            ("MONGODB_URI", GOOD_URI),
+            ("HELIUS_WS_URL", HELIUS),
+            ("SNAPSHOT_WINDOW_SECS", "1"),
+            ("SNAPSHOT_DEGRADED_WINDOW_SECS", "1"),
+            ("SNAPSHOT_MAX_LIVE", "1000"),
+            ("HELIUS_BUDGET_PERCENT", "100"),
+        ]))
+        .unwrap();
+        let snap = s.snapshots.unwrap();
+        assert_eq!(snap.window, snap.degraded_window);
+        assert_eq!(snap.max_live, 1_000);
+        assert_eq!(snap.budget_percent, 100);
+        let one = Settings::from_environment(env(&[
+            ("MONGODB_URI", GOOD_URI),
+            ("HELIUS_WS_URL", HELIUS),
+            ("SNAPSHOT_MAX_LIVE", "1"),
+            ("HELIUS_BUDGET_PERCENT", "1"),
+        ]))
+        .unwrap();
+        assert_eq!(one.snapshots.unwrap().max_live, 1);
+    }
+
+    #[test]
+    fn snapshot_values_are_ignored_while_snapshots_are_off() {
+        // A bad snapshot value must not stop a worker that does not use snapshots.
+        let s = Settings::from_environment(env(&[
+            ("MONGODB_URI", GOOD_URI),
+            ("SNAPSHOT_WINDOW_SECS", "0"),
+        ]));
+        assert!(s.unwrap().snapshots.is_none());
+    }
+
+    #[test]
+    fn the_helius_key_never_appears_in_debug() {
+        let s = Settings::from_environment(env(&[
+            ("MONGODB_URI", GOOD_URI),
+            ("HELIUS_WS_URL", HELIUS),
+        ]))
+        .unwrap();
+        let snap = s.snapshots.as_ref().unwrap();
+        let shown = format!("{s:?} {}", snap.helius_ws_url);
+        assert!(!shown.contains("HELIUSKEY"), "{shown}");
+        assert_eq!(
+            ws_host_for_logs(&snap.helius_ws_url),
+            "mainnet.helius-rpc.com"
+        );
     }
 
     #[test]
