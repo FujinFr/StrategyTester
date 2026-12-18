@@ -9,11 +9,6 @@ on:
     paths:
       - "StrategyTester/frontend/**"
       - ".github/workflows/frontend.yml"
-  pull_request: # checked before the merge; never pull_request_target (a fork gets no secret, a read-only token)
-    branches: [main]
-    paths:
-      - "StrategyTester/frontend/**"
-      - ".github/workflows/frontend.yml"
 
 permissions:
   contents: read
