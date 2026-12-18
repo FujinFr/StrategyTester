@@ -30,6 +30,15 @@ nor sends a transaction. The worker creates no index: the API's `syncIndexes` ow
       - ✅ `record_with_retry(sink, event, received_at)` — `SINK_ATTEMPTS` (3) tries in all, short `backon` exponential wait (100 ms → 1 s) between them; then the token is dropped (decision, logged)
   - ✅ `new_backoff(config)` · `socket_limits()` (256 KiB max message)
 
+## pubsub/ — Solana JSON-RPC websocket messages (pure, no socket)
+- ✅ `messages.rs` `subscribe_request(id, account) -> String` — `accountSubscribe`, `encoding: base64`, `commitment: confirmed` (built with `json!`: a hostile address stays a string)
+- ✅ `unsubscribe_request(id, subscription) -> String` — `accountUnsubscribe`
+- ✅ `parse_incoming(&str) -> Result<Incoming, PubsubError>` — never panics; frame > `MAX_FRAME_BYTES` (16 KiB) refused before parsing; precedence `method` > non-null `error` > `result`
+  - `Incoming{SubscribeAck{id, subscription}, UnsubscribeAck{id, unsubscribed}, Account(AccountUpdate), RpcError{id?, code, message}}` · `PubsubError{Malformed, FrameTooLarge, NotAnObject, Unrecognised(method?), BadField, UnsupportedEncoding, DataTooLarge, BadBase64}`
+  - ✅ `parse_ack` (u64 result = subscribe, bool = unsubscribe) · `parse_error` (kept even if partly malformed) · `parse_notification` (owner must be 32–44 chars) → `u64_at` · `decode_data` (`[payload, "base64"]`; `MAX_ENCODED_CHARS` checked before decoding, `MAX_ACCOUNT_DATA_BYTES` = 1024 after) · `snippet` (120 chars, control chars dropped; local copy of `ingest/event.rs::snippet`, to share after #129)
+  - `AccountUpdate{subscription, slot, owner, data}` — `owner` lets the caller check the Pump.fun program
+- Tests: `messages_tests.rs` (4 live frames captured 2026-12-17, proptests) · Dependency `base64` (added 2026-12-17, decodes account data)
+
 ## store/ — MongoDB side
 - ✅ `token.rs` `TokenDoc` (mirror of `token.entity.ts`, camelCase) · `TokenStatus` (mirror of `TOKEN_STATUSES`) · `TokenDoc::from_event(event, received_at)` — seconds/ms conversion made explicit
 - ✅ `indexes.rs` `unique_mint_index_exists(&Database) -> Result<bool>` — start-up guard: `tokens` has a unique, non-partial index on `mint` alone (missing collection = `false`); the worker still creates NO index
