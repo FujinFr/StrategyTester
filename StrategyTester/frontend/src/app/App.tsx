@@ -1,7 +1,9 @@
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { memecoinSection, type MemecoinSection } from './nav-sections';
 
 // Layout shown on every page: the top bar, then the routed page in the content column.
 function App() {
+  const section: MemecoinSection | null = memecoinSection(useLocation().pathname);
   return (
     <>
       <header className="st-nav">
@@ -12,13 +14,23 @@ function App() {
           </Link>
           <NavLink to="/backtest" end className="st-nav__link">Backtest</NavLink>
           <NavLink to="/backtest/rule" className="st-nav__link">Texte (IA)</NavLink>
-          <NavLink to="/memecoin" className="st-nav__link">Memecoins</NavLink>
+          <SectionLink to="/memecoin" active={section === 'tokens'}>Memecoins</SectionLink>
+          <SectionLink to="/memecoin/portfolio" active={section === 'paper'}>Paper</SectionLink>
         </nav>
       </header>
       <main className="st-main">
         <Outlet />
       </main>
     </>
+  );
+}
+
+// A top-bar link lit by the memecoin section, not by NavLink's own prefix match (see nav-sections.ts).
+function SectionLink({ to, active, children }: { to: string; active: boolean; children: React.ReactNode }) {
+  return (
+    <Link to={to} className={`st-nav__link${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
+      {children}
+    </Link>
   );
 }
 

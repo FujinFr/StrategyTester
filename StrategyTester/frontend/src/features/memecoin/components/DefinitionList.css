@@ -1,0 +1,5 @@
+/* Styles of <DefinitionList/>: label / value grid, long addresses wrap instead of overflowing. */
+.st-deflist { display: grid; grid-template-columns: max-content 1fr; gap: var(--st-space-2) var(--st-space-6); margin: 0; }
+.st-deflist dt { color: var(--st-text-muted); font-size: var(--st-text-sm); }
+.st-deflist dd { margin: 0; }
+.st-deflist__address { overflow-wrap: anywhere; font-size: var(--st-text-sm); }

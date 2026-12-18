@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
-import { fetchToken, fetchTokenHistory, fetchTokens } from './memecoin.api';
+import { fetchPortfolio, fetchPosition, fetchPositions, fetchToken, fetchTokenHistory, fetchTokens } from './memecoin.api';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const page = { items: [], nextCursor: null };
@@ -54,5 +54,25 @@ describe('memecoin api client (relative URLs through the shared http client)', (
     const error: unknown = await fetchToken('MINT').catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(HttpError);
     expect([(error as HttpError).status, (error as HttpError).detail]).toEqual([404, 'Token not found']);
+  });
+
+  it('fetchPositions: bare route, then status and cursor as query parameters', async () => {
+    const spy = spyFetch(json(200, page));
+    await fetchPositions();
+    await fetchPositions({ status: 'unevaluable', cursor: 'x/y' });
+    expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/positions');
+    expect(spy.mock.calls[1]?.[0]).toBe('/api/memecoin/positions?status=unevaluable&cursor=x%2Fy');
+  });
+
+  it('fetchPosition: the id cannot escape its path segment', async () => {
+    const spy = spyFetch(json(404, {}));
+    await fetchPosition('../portfolio').catch(() => undefined);
+    expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/positions/..%2Fportfolio');
+  });
+
+  it('fetchPortfolio: GET /portfolio', async () => {
+    const spy = spyFetch(json(200, { openPositions: 0 }));
+    await expect(fetchPortfolio()).resolves.toEqual({ openPositions: 0 });
+    expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/portfolio');
   });
 });

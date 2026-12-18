@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatIsoUtc, formatNumber, formatPercent, formatSol, formatTokens, formatUtc, SOL_DECIMALS } from './format';
+import { formatIsoUtc, formatIsoUtcSeconds, formatNumber, formatPercent, formatSol, formatTokens, formatUtc, SOL_DECIMALS } from './format';
 
 // fr-FR uses narrow no-break spaces: normalise them for readable assertions
 const plain = (s: string) => s.replace(/[\u202f\u00a0]/g, ' ');
@@ -23,6 +23,8 @@ describe('format', () => {
     expect(formatIsoUtc('2026-12-01T10:15:00.000Z')).toBe('01/12/2026 10:15');
     expect(formatIsoUtc('2026-12-01T11:15:00+01:00')).toBe('01/12/2026 10:15');
     expect(formatIsoUtc('nope')).toBe('—');
+    expect(formatIsoUtcSeconds('2026-12-01T11:15:07+01:00')).toBe('01/12/2026 10:15:07');
+    expect(formatIsoUtcSeconds('nope')).toBe('—');
   });
 
   it('formatUtc: an unreadable date is "—", not a RangeError', () => {

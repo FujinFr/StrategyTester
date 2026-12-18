@@ -4,6 +4,7 @@ import TokensPage from './pages/TokensPage';
 import TokenDetailPage from './pages/TokenDetailPage';
 import MyBuysPage from './pages/MyBuysPage';
 import PortfolioPage from './pages/PortfolioPage';
+import PositionDetailPage from './pages/PositionDetailPage';
 import PerformancePage from './pages/PerformancePage';
 
 export const memecoinRoutes: RouteObject[] = [
@@ -11,5 +12,6 @@ export const memecoinRoutes: RouteObject[] = [
   { path: 'tokens/:mint', element: <TokenDetailPage /> },
   { path: 'my-buys', element: <MyBuysPage /> },
   { path: 'portfolio', element: <PortfolioPage /> },
+  { path: 'positions/:id', element: <PositionDetailPage /> },
   { path: 'performance', element: <PerformancePage /> },
 ];
