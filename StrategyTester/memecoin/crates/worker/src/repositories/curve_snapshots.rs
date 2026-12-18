@@ -148,7 +148,7 @@ fn write_error(error: &mongodb::error::Error) -> WriteError {
     }
 }
 
-// TODO: share with store/mongo_sink.rs::is_duplicate_key once #129 is merged
+// TODO: share with repositories/tokens.rs::is_duplicate_key once #129 is merged
 fn is_duplicate_key(error: &mongodb::error::Error) -> bool {
     matches!(
         error.kind.as_ref(),

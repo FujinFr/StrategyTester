@@ -213,7 +213,7 @@ fn decode_data(data: &Value) -> Result<Vec<u8>, PubsubError> {
 
 /// First characters of untrusted text, for an error message. Control characters are dropped: the
 /// text comes from the server and a newline would forge a log line.
-// TODO: share with `ingest/event.rs::snippet` once #129 (which touches that file) is merged.
+// TODO: share with `integrations/pumpportal/new_token.rs::snippet` once #129 (which touches that file) is merged.
 fn snippet(text: &str) -> String {
     text.chars()
         .filter(|c| !c.is_control())

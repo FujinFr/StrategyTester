@@ -60,7 +60,7 @@ pub struct IngestConfig {
     /// Without it, a server that accepts then drops us at once would be hammered at the
     /// minimum delay forever (PumpPortal times out clients that reconnect too eagerly).
     pub healthy_after: Duration,
-    /// When to stop waiting on a database that keeps failing (see [`super::breaker`]).
+    /// When to stop waiting on a database that keeps failing (see [`crate::services::BreakerConfig`]).
     pub sink_breaker: BreakerConfig,
     /// Longest one token write may take, retries included ([`SINK_TIMEOUT`] in production).
     pub sink_timeout: Duration,

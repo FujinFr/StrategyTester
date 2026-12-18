@@ -1,3 +1,11 @@
+//! Settings: environment variables read once and validated at start-up (the worker refuses to
+//! start on a bad value). Secrets are wrapped in [`Secret`] so they never reach a log.
+//!
+//! ```text
+//!  environment ──► Settings::from_env ──► Settings ──► main wires handlers / repositories
+//!  (MONGODB_URI, PUMPPORTAL_WS_URL,       (Secret URLs,          (no default lives anywhere else)
+//!   HELIUS_WS_URL, SNAPSHOT_*, …)          SnapshotSettings)
+//! ```
 mod settings;
 
 pub use settings::{Secret, Settings, SettingsError, SnapshotSettings, ws_host_for_logs};

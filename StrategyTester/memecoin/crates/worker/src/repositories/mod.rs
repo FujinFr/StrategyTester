@@ -1,3 +1,12 @@
+//! All MongoDB access of the worker, and the start-up checks on its indexes. **Schema and indexes
+//! belong to the API** (Mongoose + `syncIndexes`): the worker creates NO index and NO collection.
+//!
+//! ```text
+//!  TokenSink (trait) ◄── MongoTokenSink      `tokens`          upsert on `mint`, `$setOnInsert`
+//!  MongoSnapshotWriter                       `curvesnapshots`  insert, unique `{token, capturedAt}`
+//!  unique_*_index_exists                     start-up guards (refuse to run without the index)
+//!  wait_until_ready                          bounded wait for a start-up condition
+//! ```
 mod curve_snapshots;
 mod indexes;
 mod token_sink;
