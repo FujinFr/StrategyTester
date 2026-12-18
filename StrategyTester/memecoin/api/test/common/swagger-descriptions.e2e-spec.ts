@@ -14,10 +14,13 @@ import { findMissingPropDescriptions } from '../utils/mongoose-descriptions';
 import { createTestApp } from '../utils/test-app';
 
 const MODULES_DIR: string = path.resolve(__dirname, '../../src/modules');
+const COMMON_DIR: string = path.resolve(__dirname, '../../src/common');
+/** Every folder whose dto/ subfolders the guard scans: a DTO under src/common (pagination) is held to the same rule. */
+const DTO_ROOTS: string[] = [MODULES_DIR, COMMON_DIR];
 
 describe('Swagger descriptions', () => {
-  it('finds the DTO classes of every module that has a dto/ folder', () => {
-    const dtos: ExportsByDomain = exportsByDomain(MODULES_DIR, 'dto');
+  it.each(DTO_ROOTS)('finds the DTO classes of every domain that has a dto/ folder under %s', (root) => {
+    const dtos: ExportsByDomain = exportsByDomain(root, 'dto');
     expect(dtos.size).toBeGreaterThan(0);
     for (const [domain, exported] of dtos) {
       expect([domain, classesOf(exported).length > 0]).toEqual([domain, true]);
@@ -25,7 +28,7 @@ describe('Swagger descriptions', () => {
   });
 
   it('has a description on every DTO field and every parameter of the OpenAPI document', async () => {
-    const dtos = [...exportsByDomain(MODULES_DIR, 'dto').values()].flatMap(classesOf);
+    const dtos = DTO_ROOTS.flatMap((root) => [...exportsByDomain(root, 'dto').values()].flatMap(classesOf));
     const { app } = await createTestApp('mongodb://127.0.0.1:1/memecoin'); // nothing listens: lazy connection
     try {
       const document = buildOpenApiDocument(app, dtos);

@@ -12,8 +12,10 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   args: {
     tokens: [
-      { mint: 'So1ana1111111111111111111111111111111111111', symbol: 'PEPE2', name: 'Pepe Two', status: 'paper_eligible', score: null, curveProgress: 0.41, ageSecs: 312, stale: false, mock: true },
-      { mint: 'So1ana2222222222222222222222222222222222222', symbol: 'RUG', name: 'Totally Safe', status: 'rejected', score: null, curveProgress: 0.07, ageSecs: 64, stale: true, mock: true },
+      { mint: 'So11111111111111111111111111111111111111112', symbol: 'PEPE2', name: 'Pepe Two', creator: 'Cr3at0r1111111111111111111111111111111111111', createdAt: '2026-12-01T10:15:00.000Z', status: 'paper_eligible' },
+      { mint: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', symbol: 'RUG', name: 'Totally Safe', creator: 'Cr3at0r2222222222222222222222222222222222222', createdAt: '2026-12-01T09:02:00.000Z', status: 'rejected' },
+      { mint: 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL', symbol: 'MAYBE', name: 'Not Sure Yet', creator: 'Cr3at0r3333333333333333333333333333333333333', createdAt: '2026-12-01T08:40:00.000Z', status: 'quarantined' },
     ],
   },
 };
+export const Empty: Story = { args: { tokens: [] } };

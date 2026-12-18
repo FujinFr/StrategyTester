@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { type BacktestRequest, type BacktestResponse } from '../types';
 import { runBacktest } from '../api/client';
-import { describeHttpError, type ErrorDescription } from '../utils/describe-http-error';
+import { describeHttpError, type ErrorDescription } from '@/common/api/describe-http-error';
 import StrategyForm from '../components/StrategyForm';
 import { useNavigate } from 'react-router-dom';
 import { Card, ErrorMessage, Loader, PageHeader } from '@/common/components';

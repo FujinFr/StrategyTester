@@ -1,12 +1,19 @@
 // TokenStatusBadge — status → <Badge> tone (quarantine = warn, NOT down: 'cannot tell' ≠ 'dangerous').
-import { Badge } from '@/common/components';
+import { Badge, type BadgeProps } from '@/common/components';
 import type { TokenStatus } from '../types';
-void Badge;
+import { STATUS_LABELS } from '../utils/tokens';
+
 export interface TokenStatusBadgeProps {
   status: TokenStatus;
 }
 
-export function TokenStatusBadge(props: TokenStatusBadgeProps) {
-  void props;
-  return null; // TODO
+const STATUS_TONES: Record<TokenStatus, BadgeProps['tone']> = {
+  rejected: 'down',
+  quarantined: 'warn',
+  watched: 'neutral',
+  paper_eligible: 'up',
+};
+
+export function TokenStatusBadge({ status }: TokenStatusBadgeProps) {
+  return <Badge tone={STATUS_TONES[status]}>{STATUS_LABELS[status]}</Badge>;
 }

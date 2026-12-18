@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { ICursor } from '../../tokens/interfaces/token-records.interface';
-import { decodeCursor, encodeCursor, splitPage } from '../../tokens/utils/cursor.utils';
+import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
+import { decodeCursor, encodeCursor, splitPage } from '../../../common/pagination/utils/cursor.utils';
 import type { ListWalletsQueryDto } from '../dto/wallet.dto';
 import type { WatchedWalletDto, WatchedWalletPageDto } from '../dto/wallet-response.dto';
 import type { IWalletRecord } from '../interfaces/wallet-records.interface';
