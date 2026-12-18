@@ -6,8 +6,9 @@ use mongodb::error::{ErrorKind, RETRYABLE_WRITE_ERROR, WriteFailure};
 use mongodb::{Collection, Database};
 
 use super::indexes::TOKENS_COLLECTION;
-use super::token::TokenDoc;
-use crate::ingest::{NewTokenEvent, RecordOutcome, SinkError, TokenSink};
+use super::{RecordOutcome, SinkError, TokenSink};
+use crate::integrations::pumpportal::NewTokenEvent;
+use crate::models::TokenDoc;
 
 /// MongoDB's "duplicate key" error code.
 const DUPLICATE_KEY: i32 = 11_000;

@@ -1,15 +1,24 @@
-//! memecoin-worker — read-only ingestion of Pump.fun token creations into MongoDB.
+//! memecoin-worker — read-only ingestion of Pump.fun tokens into MongoDB.
+//!
+//! Same layers as the NestJS backends (`~/.claude/rules/rust-layout.md`); data flows one way,
+//! `integrations` decode at the frontier, `services` decide, `repositories` store:
 //!
 //! ```text
-//!  PumpPortal websocket ──► ingest::run_ingestion ──► TokenSink ──► MongoDB `tokens`
-//!   (subscribeNewToken)      parse · reconnect         (trait)       ($setOnInsert upsert)
+//!  PumpPortal ws ─► handlers/ingest ─► integrations/pumpportal ─► services/breaker ─► repositories/tokens ─► `tokens`
+//!                                       (NewTokenEvent)            (Gate)             (TokenSink)
+//!
+//!  Helius ws ─────► handlers (W5, ⬜) ─► integrations/solana_pubsub ─► services/curve_tracker ─► repositories/curve_snapshots ─► `curvesnapshots`
+//!                                        (AccountUpdate)               │ decodes via integrations/pumpfun     (MongoSnapshotWriter)
+//!                                                                      └ services/credit_meter (bytes -> BudgetMode)
+//!
+//!  config/ (Settings, read at start) · models/ (TokenDoc, CurveSnapshotDoc) shared by repositories
 //! ```
 //!
 //! The worker only LISTENS: no key, no signature, no transaction, ever.
 
-pub mod credits;
-pub mod ingest;
-pub mod pubsub;
-pub mod settings;
-pub mod snapshots;
-pub mod store;
+pub mod config;
+pub mod handlers;
+pub mod integrations;
+pub mod models;
+pub mod repositories;
+pub mod services;

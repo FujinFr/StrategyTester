@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use mongodb::bson;
 use serde::{Deserialize, Serialize};
 
-use crate::ingest::NewTokenEvent;
+use crate::integrations::pumpportal::NewTokenEvent;
 
 /// Mirror of `TOKEN_STATUSES` (`api/src/interfaces/memecoin.types.ts`): the same strings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

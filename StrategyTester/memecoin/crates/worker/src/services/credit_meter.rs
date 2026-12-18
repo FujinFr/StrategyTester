@@ -164,5 +164,5 @@ fn millis(duration: chrono::Duration) -> u128 {
 }
 
 #[cfg(test)]
-#[path = "credits_tests.rs"]
+#[path = "credit_meter_tests.rs"]
 mod tests;
