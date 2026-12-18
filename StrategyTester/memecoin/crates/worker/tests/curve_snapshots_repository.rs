@@ -2,12 +2,15 @@
 //!
 //! ```text
 //! docker run -d --rm -p 27017:27017 mongo:7
-//! MONGODB_TEST_URI=mongodb://localhost:27017 cargo test -p memecoin-worker --test snapshot_writer -- --ignored
+//! MONGODB_TEST_URI=mongodb://localhost:27017 cargo test -p memecoin-worker --test curve_snapshots_repository -- --ignored
 //! ```
 //!
 //! Each test uses its own throw-away database and drops it at the end.
 
+mod common;
+
 use chrono::{DateTime, TimeZone, Utc};
+use common::empty_database;
 use memecoin_core::CurveState;
 use memecoin_worker::models::CurveSnapshotDoc;
 use memecoin_worker::repositories::{
@@ -15,17 +18,9 @@ use memecoin_worker::repositories::{
 };
 use mongodb::bson::{Document, doc, oid::ObjectId};
 use mongodb::options::IndexOptions;
-use mongodb::{Client, Database, IndexModel};
+use mongodb::{Database, IndexModel};
 
 const MINT: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
-
-/// A throw-away database with NO collection yet.
-async fn empty_database(test: &str) -> Database {
-    let uri = std::env::var("MONGODB_TEST_URI").expect("set MONGODB_TEST_URI to run this test");
-    let client = Client::with_uri_str(uri).await.unwrap();
-    let unique = Utc::now().timestamp_nanos_opt().unwrap();
-    client.database(&format!("worker_it_{test}_{unique}"))
-}
 
 async fn create_snapshot_index(db: &Database, unique: bool) {
     db.collection::<Document>("curvesnapshots")

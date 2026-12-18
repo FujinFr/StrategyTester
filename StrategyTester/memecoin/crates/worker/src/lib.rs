@@ -11,7 +11,7 @@
 //!                                        (AccountUpdate)               │ decodes via integrations/pumpfun     (MongoSnapshotWriter)
 //!                                                                      └ services/credit_meter (bytes -> BudgetMode)
 //!
-//!  config/ (Settings, read at start) · models/ (TokenDoc, CurveSnapshotDoc) shared by repositories
+//!  config/ (Settings, read at start) · models/ (TokenDoc, CurveSnapshotDoc) shared by repositories · utils/ (shared pure helpers)
 //! ```
 //!
 //! The worker only LISTENS: no key, no signature, no transaction, ever.
@@ -22,3 +22,4 @@ pub mod integrations;
 pub mod models;
 pub mod repositories;
 pub mod services;
+pub(crate) mod utils;

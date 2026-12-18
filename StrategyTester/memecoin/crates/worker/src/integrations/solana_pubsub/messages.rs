@@ -9,6 +9,8 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Map, Value, json};
 use thiserror::Error;
 
+use crate::utils::text::snippet;
+
 /// Largest account accepted from a notification. A Pump.fun curve is 206 bytes; the cap only stops
 /// a hostile or broken frame from making the worker decode megabytes.
 pub const MAX_ACCOUNT_DATA_BYTES: usize = 1024;
@@ -20,8 +22,6 @@ pub const MAX_FRAME_BYTES: usize = 16 * 1024;
 const MAX_ENCODED_CHARS: usize = MAX_ACCOUNT_DATA_BYTES.div_ceil(3) * 4;
 /// A Solana address in base58 is 32 to 44 characters.
 const ADDRESS_LEN: std::ops::RangeInclusive<usize> = 32..=44;
-/// How much of an untrusted text (error message, unknown method) is kept, and so logged.
-const SNIPPET_CHARS: usize = 120;
 /// `confirmed`: about 1 s behind the tip, without the rollbacks `processed` can show (ADR-018).
 const COMMITMENT: &str = "confirmed";
 const ENCODING: &str = "base64";
@@ -209,16 +209,6 @@ fn decode_data(data: &Value) -> Result<Vec<u8>, PubsubError> {
         return Err(PubsubError::DataTooLarge { len: bytes.len() });
     }
     Ok(bytes)
-}
-
-/// First characters of untrusted text, for an error message. Control characters are dropped: the
-/// text comes from the server and a newline would forge a log line.
-// TODO: share with `integrations/pumpportal/new_token.rs::snippet` once #129 (which touches that file) is merged.
-fn snippet(text: &str) -> String {
-    text.chars()
-        .filter(|c| !c.is_control())
-        .take(SNIPPET_CHARS)
-        .collect()
 }
 
 #[cfg(test)]

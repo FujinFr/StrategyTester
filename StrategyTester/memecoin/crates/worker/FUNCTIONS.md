@@ -28,7 +28,7 @@ nor sends a transaction. The worker creates no index: the API's `syncIndexes` ow
 
 ## handlers/ · services/ · integrations/pumpportal/ · repositories/ — discovery of new tokens
 - ✅ `integrations/pumpportal/new_token.rs` `parse_new_token(&str) -> Result<NewTokenEvent, ParseError>` — pure; requires `txType == "create"`, `mint`, `traderPublicKey`, `name`, `symbol` (the last two cleaned, not refused; refused only if empty once cleaned); numeric fields deliberately NOT read (units unconfirmed)
-  - ✅ `is_base58_address` · `sanitize_text` (drops control chars + every `Default_Ignorable_Code_Point` — zero-width, bidi, BOM, tags, variation selectors —, trims, caps at 256 chars) → `is_default_ignorable` · `is_line_break` (U+2028/2029) · `snippet` (bounded text for errors); a server notice is cleaned the same way
+  - ✅ `is_base58_address` · `sanitize_text` (drops control chars + every `Default_Ignorable_Code_Point` — zero-width, bidi, BOM, tags, variation selectors —, trims, caps at 256 chars) → `is_default_ignorable` · `is_line_break` (U+2028/2029) · `snippet` → `utils/text.rs` (bounded, control chars dropped); a server notice is cleaned the same way
 - ✅ `repositories/token_sink.rs` `trait TokenSink { record(&NewTokenEvent, received_at) -> Result<RecordOutcome, SinkError> }` — idempotent per mint · `RecordOutcome{Inserted, AlreadyKnown}` · `SinkError{message, transient}` — `SinkError::transient` (database failing: retried, counted by the breaker) / `SinkError::rejected` (this document refused: neither)
 - ✅ `services/breaker.rs` `SinkBreaker` — circuit breaker in front of the sink, lives across sessions: `gate(now) -> Gate{Write, Skip}` (skips counted) · `on_success() -> skipped` (the database answered — a write or a refusal: closes) · `on_failure(now) -> opened` · `skipped_so_far()` (running gap, not reset) · `BreakerConfig{open_after: 3, cooldown: 30 s}`
 - ✅ `handlers/ingest.rs` `run_ingestion(config, &sink, &cancel)` — reconnect loop (backon: exponential, jitter, reset after a healthy session)
@@ -45,19 +45,19 @@ nor sends a transaction. The worker creates no index: the API's `syncIndexes` ow
 - ✅ `unsubscribe_request(id, subscription) -> String` — `accountUnsubscribe`
 - ✅ `parse_incoming(&str) -> Result<Incoming, PubsubError>` — never panics; frame > `MAX_FRAME_BYTES` (16 KiB) refused before parsing; precedence `method` > non-null `error` > `result`
   - `Incoming{SubscribeAck{id, subscription}, UnsubscribeAck{id, unsubscribed}, Account(AccountUpdate), RpcError{id?, code, message}}` · `PubsubError{Malformed, FrameTooLarge, NotAnObject, Unrecognised(method?), BadField, UnsupportedEncoding, DataTooLarge, BadBase64}`
-  - ✅ `parse_ack` (u64 result = subscribe, bool = unsubscribe) · `parse_error` (kept even if partly malformed) · `parse_notification` (owner must be 32–44 chars) → `u64_at` · `decode_data` (`[payload, "base64"]`; `MAX_ENCODED_CHARS` checked before decoding, `MAX_ACCOUNT_DATA_BYTES` = 1024 after) · `snippet` (120 chars, control chars dropped; local copy of `integrations/pumpportal/new_token.rs::snippet`, to share after #129)
+  - ✅ `parse_ack` (u64 result = subscribe, bool = unsubscribe) · `parse_error` (kept even if partly malformed) · `parse_notification` (owner must be 32–44 chars) → `u64_at` · `decode_data` (`[payload, "base64"]`; `MAX_ENCODED_CHARS` checked before decoding, `MAX_ACCOUNT_DATA_BYTES` = 1024 after) · `utils/text.rs::snippet` (120 chars, control chars dropped; shared with `pumpportal/new_token.rs`)
   - `AccountUpdate{subscription, slot, owner, data}` — `owner` lets the caller check the Pump.fun program
 - Tests: `messages_tests.rs` (4 live frames captured 2026-12-17, proptests) · Dependency `base64` (added 2026-12-17, decodes account data)
 
 ## repositories/ · models/ — MongoDB side
-- ✅ `models/token.rs` `TokenDoc` (mirror of `token.entity.ts`, camelCase) · `TokenStatus` (mirror of `TOKEN_STATUSES`) · `TokenDoc::from_event(event, received_at)` — seconds/ms conversion made explicit
+- ✅ `models/token.rs` `TokenDoc` (mirror of `token.entity.ts`, camelCase) · `TokenStatus` (mirror of `TOKEN_STATUSES`) · built by `token_doc_from_event(event, received_at)` in `repositories/tokens.rs` (seconds/ms conversion made explicit)
 - ✅ `repositories/indexes.rs` `unique_mint_index_exists(&Database)` · `unique_snapshot_index_exists(&Database)` (`curvesnapshots`, keys `token, capturedAt`) — start-up guards; both = `unique_index_exists(db, collection, keys)`: a unique, non-partial index on exactly those keys, in that order (missing collection = `false`); the worker still creates NO index
   - ✅ `has_unique_index(&[IndexModel], keys)` (pure) → `is_ordered_key_list` → `is_direction` (1 / -1, any numeric spelling) · `is_namespace_not_found` (code 26)
   - ✅ `TOKENS_COLLECTION` · `SNAPSHOTS_COLLECTION` (`pub(crate)`, re-exported by `repositories/mod.rs`; also used by `tokens.rs` and `curve_snapshots.rs`)
 - ✅ `repositories/wait.rs` `wait_until_ready(what, check, WaitSchedule, &cancel) -> Result<Readiness{Ready, GaveUp, Cancelled}, E>` — start-up wait, 1 s doubling to 10 s, 2 min at most; a failing check ends it (not retried)
-- ✅ `repositories/tokens.rs` `MongoTokenSink::record` — `update_one({mint}, {$setOnInsert}).upsert(true)`; duplicate-key error (`is_duplicate_key`, code 11000) = already known · `is_rejection_of_this_document` (write error — unless labelled `RetryableWriteError` or a node-unavailable code (`is_node_unavailable_code`, `NODE_UNAVAILABLE_CODES`: 189, 10107, 11602, 91, 50…) —, invalid argument, BSON serialisation → `rejected`; anything else → `transient`)
+- ✅ `repositories/tokens.rs` `MongoTokenSink::record` — `update_one({mint}, {$setOnInsert}).upsert(true)`; duplicate-key error (`utils/mongo.rs::is_duplicate_key`, code 11000) = already known · `is_rejection_of_this_document` (write error — unless labelled `RetryableWriteError` or a node-unavailable code (`is_node_unavailable_code`, `NODE_UNAVAILABLE_CODES`: 189, 10107, 11602, 91, 50…) —, invalid argument, BSON serialisation → `rejected`; anything else → `transient`)
 
-Tests: unit in each module · `tests/ingest_loop.rs` (fake WS server on 127.0.0.1, `FakeSink` / `FlakySink` / `BrokenSink` / `HangingSink` / `RejectingSink` / `ScriptedSink` (`Answer::{Fail, Refuse}` per call); `Script::WaitThenHold` for a delayed connection) · `tests/mongo_sink.rs` (3 tests, `#[ignore]`, need `MONGODB_TEST_URI` — see the file header) · `tests/common/mod.rs` (helpers).
+Tests: unit in each module · `tests/ingest_loop.rs` (fake WS server on 127.0.0.1, `FakeSink` / `FlakySink` / `BrokenSink` / `HangingSink` / `RejectingSink` / `ScriptedSink` (`Answer::{Fail, Refuse}` per call); `Script::WaitThenHold` for a delayed connection) · `tests/tokens_repository.rs` (3 tests, `#[ignore]`, need `MONGODB_TEST_URI` — see the file header) · `tests/common/mod.rs` (helpers).
 
 Dependencies: the worker no longer lists `reqwest`, `governor`, `helius`, `pump-rust-client` (unused; `pump-rust-client` can build transactions, which this read-only worker must never do). They come back with the wave that uses them.
 
@@ -71,7 +71,7 @@ Dependencies: the worker no longer lists `reqwest`, `governor`, `helius`, `pump-
 - ✅ `repositories/curve_snapshots.rs` `MongoSnapshotWriter::new(&Database)` · `write(mint, captured_at, &CurveState) -> Result<WriteOutcome, WriteError>` — `token_id(mint)` then `insert_one(CurveSnapshotDoc::new(..))`; duplicate key (11000) = `Duplicate` (idempotent per `{token, capturedAt}`); no `tokens` document = `UnknownToken` (not an error, not cached)
   - ✅ `token_id(mint)` — cache, else `find_one({mint})` projected on `_id` → `cached_id` · `remember_id` (std `Mutex`, never held across an await)
   - ✅ `TokenIdCache` (`get`, `insert`) — `mint → ObjectId`, 2 048 entries, emptied when full
-  - ✅ `WriteOutcome{Inserted, Duplicate, UnknownToken}` · `WriteError{message}` (thiserror; the driver text carries no URI) · `is_duplicate_key` (copy of `repositories/tokens.rs`, TODO: share in a `utils/` helper)
+  - ✅ `WriteOutcome{Inserted, Duplicate, UnknownToken}` · `WriteError{message}` (thiserror; the driver text carries no URI) · `is_duplicate_key` → `utils/mongo.rs`
 
 - ✅ `services/curve_tracker.rs` `Tracker` — pure state machine of the follow-ups (no socket, no clock: `now: Instant` passed in); returns `Action{Subscribe{request_id, address}, Unsubscribe{request_id, subscription}, Write(Snapshot{mint, slot, captured_at, state})}`
   - ✅ `new(max_live)` (starts disconnected) · `live()` · `stats() -> TrackerStats` (counters for the W6 summary) · `next_deadline()` (may be early, never late)
@@ -84,4 +84,8 @@ Dependencies: the worker no longer lists `reqwest`, `governor`, `helius`, `pump-
   - The driver (W5) resolves `mint → ObjectId` then calls `CurveSnapshotDoc::new`; `Snapshot.slot` only serves the late-frame filter.
 - ✅ `integrations/pumpfun/bonding_curve.rs` `PUMP_PROGRAM_ID` — owner of every curve account
 
-Tests: `curve_tracker_tests.rs` (41 tests, synthetic 206-byte accounts) · `tests/snapshot_writer.rs` (5, `#[ignore]`, need `MONGODB_TEST_URI`) · cache unit tests in `curve_snapshots.rs` · `bonding_curve_tests.rs` (fixtures = a live SOL curve, its create event as oracle, and a live USDC curve, both captured on 2026-12-17) · unit tests in `curve_snapshot.rs` · proptest on random bytes and on every `u64`.
+Tests: `curve_tracker_tests.rs` (41 tests, synthetic 206-byte accounts) · `tests/curve_snapshots_repository.rs` (5, `#[ignore]`, need `MONGODB_TEST_URI`) · cache unit tests in `curve_snapshots.rs` · `bonding_curve_tests.rs` (fixtures = a live SOL curve, its create event as oracle, and a live USDC curve, both captured on 2026-12-17) · unit tests in `curve_snapshot.rs` · proptest on random bytes and on every `u64`.
+
+## utils/ — shared pure helpers
+- ✅ `mongo.rs` `DUPLICATE_KEY` · `is_duplicate_key(&Error) -> bool` (code 11000)
+- ✅ `text.rs` `SNIPPET_CHARS` (120) · `snippet(&str) -> String` — control characters dropped, then truncated; for untrusted text in errors and logs

@@ -16,16 +16,14 @@ use std::sync::Mutex;
 use chrono::{DateTime, Utc};
 use memecoin_core::CurveState;
 use mongodb::bson::{Document, doc, oid::ObjectId};
-use mongodb::error::{ErrorKind, WriteFailure};
 use mongodb::{Collection, Database};
 
 use super::{SNAPSHOTS_COLLECTION, TOKENS_COLLECTION};
 use crate::models::CurveSnapshotDoc;
+use crate::utils::mongo::is_duplicate_key;
 
 /// Mints kept in the `mint → _id` cache (a few dozen tokens are watched at once).
 const CACHE_CAPACITY: usize = 2_048;
-/// MongoDB's "duplicate key" error code.
-const DUPLICATE_KEY: i32 = 11_000;
 
 /// What happened to one snapshot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,14 +144,6 @@ fn write_error(error: &mongodb::error::Error) -> WriteError {
     WriteError {
         message: error.to_string(),
     }
-}
-
-// TODO: share with repositories/tokens.rs::is_duplicate_key once #129 is merged
-fn is_duplicate_key(error: &mongodb::error::Error) -> bool {
-    matches!(
-        error.kind.as_ref(),
-        ErrorKind::Write(WriteFailure::WriteError(failure)) if failure.code == DUPLICATE_KEY
-    )
 }
 
 #[cfg(test)]

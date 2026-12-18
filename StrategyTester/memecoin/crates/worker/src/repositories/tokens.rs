@@ -8,10 +8,8 @@ use mongodb::{Collection, Database};
 use super::indexes::TOKENS_COLLECTION;
 use super::{RecordOutcome, SinkError, TokenSink};
 use crate::integrations::pumpportal::NewTokenEvent;
-use crate::models::TokenDoc;
-
-/// MongoDB's "duplicate key" error code.
-const DUPLICATE_KEY: i32 = 11_000;
+use crate::models::{TokenDoc, TokenStatus};
+use crate::utils::mongo::is_duplicate_key;
 
 /// Write-error codes that mean "this node cannot take the write right now" — a primary stepping
 /// down (failover), a node shutting down or recovering, an operation cut by its time limit — not
@@ -56,7 +54,7 @@ impl TokenSink for MongoTokenSink {
         event: &NewTokenEvent,
         received_at: DateTime<Utc>,
     ) -> Result<RecordOutcome, SinkError> {
-        let mut fields = bson::to_document(&TokenDoc::from_event(event, received_at))
+        let mut fields = bson::to_document(&token_doc_from_event(event, received_at))
             .map_err(|e| SinkError::rejected(e.to_string()))?;
         fields.remove("mint");
 
@@ -84,6 +82,20 @@ impl TokenSink for MongoTokenSink {
 /// is not a refusal. The label branch has no unit test: the driver keeps `add_label` private, so a
 /// test cannot build a labelled error. Anything else (network, server selection, pool, timeout…) is read as the database
 /// failing.
+/// A freshly discovered token starts as `watched` (the entity's default).
+/// `created_at` is the reception instant: PumpPortal gives no creation time. BSON dates are
+/// milliseconds, so the conversion is explicit.
+fn token_doc_from_event(event: &NewTokenEvent, received_at: DateTime<Utc>) -> TokenDoc {
+    TokenDoc {
+        mint: event.mint.clone(),
+        name: event.name.clone(),
+        symbol: event.symbol.clone(),
+        creator: event.creator.clone(),
+        created_at: bson::DateTime::from_millis(received_at.timestamp_millis()),
+        status: TokenStatus::Watched,
+    }
+}
+
 fn is_rejection_of_this_document(error: &mongodb::error::Error) -> bool {
     match error.kind.as_ref() {
         ErrorKind::Write(WriteFailure::WriteError(write_error)) => {
@@ -99,25 +111,40 @@ fn is_node_unavailable_code(code: i32) -> bool {
     NODE_UNAVAILABLE_CODES.contains(&code)
 }
 
-fn is_duplicate_key(error: &mongodb::error::Error) -> bool {
-    matches!(
-        error.kind.as_ref(),
-        ErrorKind::Write(WriteFailure::WriteError(write_error)) if write_error.code == DUPLICATE_KEY
-    )
-}
-
 #[cfg(test)]
 mod tests {
-    use mongodb::error::{Error, WriteError};
+    use chrono::TimeZone;
 
     use super::*;
+    use crate::utils::mongo::write_error;
 
-    /// A write error as the server would send it (`WriteError` is `#[non_exhaustive]`: built by
-    /// deserialisation, like the driver does).
-    fn write_error(code: i32) -> Error {
-        let write_error: WriteError =
-            bson::from_document(doc! { "code": code, "errmsg": "test" }).unwrap();
-        Error::from(ErrorKind::Write(WriteFailure::WriteError(write_error)))
+    fn event() -> NewTokenEvent {
+        NewTokenEvent {
+            mint: "M".into(),
+            name: "N".into(),
+            symbol: "S".into(),
+            creator: "C".into(),
+        }
+    }
+
+    #[test]
+    fn the_document_has_the_entity_field_names_and_values() {
+        let at = Utc.timestamp_opt(1_800_000_000, 0).unwrap();
+        let doc = bson::to_document(&token_doc_from_event(&event(), at)).unwrap();
+        let mut keys: Vec<&str> = doc.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            ["createdAt", "creator", "mint", "name", "status", "symbol"]
+        );
+        assert_eq!(doc.get_str("status").unwrap(), "watched");
+    }
+
+    #[test]
+    fn dates_are_milliseconds_not_seconds() {
+        let at = Utc.timestamp_opt(1_800_000_000, 0).unwrap();
+        let doc = token_doc_from_event(&event(), at);
+        assert_eq!(doc.created_at.timestamp_millis(), 1_800_000_000_000);
     }
 
     #[test]
@@ -139,11 +166,5 @@ mod tests {
                 "code {code}"
             );
         }
-    }
-
-    #[test]
-    fn a_duplicate_key_is_recognised() {
-        assert!(is_duplicate_key(&write_error(DUPLICATE_KEY)));
-        assert!(!is_duplicate_key(&write_error(189)));
     }
 }

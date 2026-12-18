@@ -14,6 +14,8 @@
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::utils::text::snippet;
+
 /// Longest `name` / `symbol` accepted. On-chain they are far shorter; this only stops absurd input
 /// (the text is written by token creators: untrusted).
 const MAX_TEXT_CHARS: usize = 256;
@@ -21,8 +23,6 @@ const MAX_TEXT_CHARS: usize = 256;
 const ADDRESS_LEN: std::ops::RangeInclusive<usize> = 32..=44;
 /// The base58 alphabet of Bitcoin/Solana: no `0`, `O`, `I`, `l`.
 const BASE58: &str = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-/// How much of a bad message is kept in an error (and so in the logs).
-const SNIPPET_CHARS: usize = 120;
 
 /// What the worker keeps from a creation event.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -162,14 +162,10 @@ fn is_default_ignorable(c: char) -> bool {
     )
 }
 
-/// First characters of untrusted text, for an error message.
-fn snippet(text: &str) -> String {
-    text.chars().take(SNIPPET_CHARS).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::utils::text::SNIPPET_CHARS;
 
     // Shapes rebuilt from the field list of the Go client `codingsandmore/pumpfun-portal`
     // (commit 4d23701a01db, 2024-05-30) and its README values; `name`, `symbol`, `uri`, `pool`
