@@ -24,6 +24,9 @@
 use memecoin_core::CurveState;
 use thiserror::Error;
 
+/// The Pump.fun program, owner of every bonding-curve account (base58, as RPC frames give it).
+pub const PUMP_PROGRAM_ID: &str = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
+
 /// Anchor discriminator of `BondingCurve` (first 8 bytes of sha256("account:BondingCurve")).
 pub const DISCRIMINATOR: [u8; 8] = [23, 183, 248, 55, 96, 216, 172, 96];
 
