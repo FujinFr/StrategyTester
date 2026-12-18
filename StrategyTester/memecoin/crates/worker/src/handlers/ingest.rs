@@ -22,11 +22,11 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 
-use super::breaker::{BreakerConfig, Gate, SinkBreaker};
-use super::event::NewTokenEvent;
-use super::event::{ParseError, parse_new_token};
-use super::sink::{RecordOutcome, SinkError, TokenSink};
-use crate::settings::Secret;
+use crate::config::Secret;
+use crate::integrations::pumpportal::NewTokenEvent;
+use crate::integrations::pumpportal::{ParseError, parse_new_token};
+use crate::repositories::{RecordOutcome, SinkError, TokenSink};
+use crate::services::{BreakerConfig, Gate, SinkBreaker};
 
 /// The ONLY subscription the worker sends: new tokens, which is free.
 /// `subscribeTokenTrade` is metered (0.01 SOL per 10 000 events) and must never be sent here.

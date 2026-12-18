@@ -130,5 +130,5 @@ fn read_array<const N: usize>(data: &[u8], offset: usize) -> Result<[u8; N], Dec
 }
 
 #[cfg(test)]
-#[path = "account_tests.rs"]
+#[path = "bonding_curve_tests.rs"]
 mod tests;

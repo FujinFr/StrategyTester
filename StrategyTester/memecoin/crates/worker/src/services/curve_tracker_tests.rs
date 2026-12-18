@@ -4,8 +4,8 @@ use chrono::{DateTime, TimeZone, Utc};
 use memecoin_core::CurveState;
 
 use super::*;
-use crate::pubsub::AccountUpdate;
-use crate::snapshots::account::{DISCRIMINATOR, PUMP_PROGRAM_ID};
+use crate::integrations::pumpfun::bonding_curve::{DISCRIMINATOR, PUMP_PROGRAM_ID};
+use crate::integrations::solana_pubsub::AccountUpdate;
 
 const MINT: &str = "MintAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const CURVE: &str = "CurveAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";

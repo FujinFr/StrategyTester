@@ -11,10 +11,11 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use futures_util::{SinkExt, StreamExt};
-use memecoin_worker::ingest::{
-    BreakerConfig, IngestConfig, NewTokenEvent, RecordOutcome, SINK_TIMEOUT, SinkError, TokenSink,
-};
-use memecoin_worker::settings::Secret;
+use memecoin_worker::config::Secret;
+use memecoin_worker::handlers::{IngestConfig, SINK_TIMEOUT};
+use memecoin_worker::integrations::pumpportal::NewTokenEvent;
+use memecoin_worker::repositories::{RecordOutcome, SinkError, TokenSink};
+use memecoin_worker::services::BreakerConfig;
 use tokio::net::TcpListener;
 use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::Message;

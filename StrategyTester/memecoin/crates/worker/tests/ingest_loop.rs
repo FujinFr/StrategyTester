@@ -8,12 +8,13 @@ use common::{
     Answer, BrokenSink, FakeSink, FlakySink, HangingSink, RejectingSink, Script, ScriptedSink,
     address, config_for, create_event, fake_server, wait_until,
 };
-use memecoin_worker::ingest::{BreakerConfig, SINK_ATTEMPTS, SUBSCRIBE_NEW_TOKEN, run_ingestion};
+use memecoin_worker::handlers::{SINK_ATTEMPTS, SUBSCRIBE_NEW_TOKEN, run_ingestion};
+use memecoin_worker::services::BreakerConfig;
 use tokio_util::sync::CancellationToken;
 
 /// Runs the loop on its own tokio task so the test can watch it from outside.
 fn spawn_loop(
-    config: memecoin_worker::ingest::IngestConfig,
+    config: memecoin_worker::handlers::IngestConfig,
     sink: FakeSink,
     cancel: &CancellationToken,
 ) -> tokio::task::JoinHandle<()> {

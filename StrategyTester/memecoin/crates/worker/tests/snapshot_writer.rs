@@ -9,8 +9,10 @@
 
 use chrono::{DateTime, TimeZone, Utc};
 use memecoin_core::CurveState;
-use memecoin_worker::snapshots::{CurveSnapshotDoc, MongoSnapshotWriter, WriteOutcome};
-use memecoin_worker::store::unique_snapshot_index_exists;
+use memecoin_worker::models::CurveSnapshotDoc;
+use memecoin_worker::repositories::{
+    MongoSnapshotWriter, WriteOutcome, unique_snapshot_index_exists,
+};
 use mongodb::bson::{Document, doc, oid::ObjectId};
 use mongodb::options::IndexOptions;
 use mongodb::{Client, Database, IndexModel};

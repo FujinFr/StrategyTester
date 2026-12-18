@@ -5,7 +5,7 @@ use std::future::Future;
 use chrono::{DateTime, Utc};
 use thiserror::Error;
 
-use super::event::NewTokenEvent;
+use crate::integrations::pumpportal::NewTokenEvent;
 
 /// What the sink did with a token.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

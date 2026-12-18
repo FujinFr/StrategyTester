@@ -19,8 +19,8 @@ use mongodb::bson::{Document, doc, oid::ObjectId};
 use mongodb::error::{ErrorKind, WriteFailure};
 use mongodb::{Collection, Database};
 
-use super::doc::CurveSnapshotDoc;
-use crate::store::{SNAPSHOTS_COLLECTION, TOKENS_COLLECTION};
+use super::{SNAPSHOTS_COLLECTION, TOKENS_COLLECTION};
+use crate::models::CurveSnapshotDoc;
 
 /// Mints kept in the `mint → _id` cache (a few dozen tokens are watched at once).
 const CACHE_CAPACITY: usize = 2_048;

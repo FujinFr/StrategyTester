@@ -23,8 +23,8 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Utc};
 use memecoin_core::CurveState;
 
-use super::account::{DecodedCurve, PUMP_PROGRAM_ID, decode_bonding_curve};
-use crate::pubsub::AccountUpdate;
+use crate::integrations::pumpfun::{DecodedCurve, PUMP_PROGRAM_ID, decode_bonding_curve};
+use crate::integrations::solana_pubsub::AccountUpdate;
 
 /// JSON-RPC "Invalid params" (seen live on 2026-12-17: "Invalid pubkey provided"): retrying the
 /// same request can only fail again, so the token is dropped. Any other error code is transient.
@@ -422,5 +422,5 @@ impl Tracker {
 }
 
 #[cfg(test)]
-#[path = "tracker_tests.rs"]
+#[path = "curve_tracker_tests.rs"]
 mod tests;
