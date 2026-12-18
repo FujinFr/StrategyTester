@@ -1,6 +1,6 @@
 //! What the score answers: the number, where it comes from, and everything it could not see.
 
-use crate::filters::{Bps, Criterion, Reason, Status};
+use crate::filters::{Bps, Criterion, FreshnessError, Reason, Status};
 
 /// The four weighted parts of the score (spec § 8). "Viral" has weight 0 in the spec and no
 /// measure yet (spec § 10), so it has no pillar: adding it later is one more variant.
@@ -110,6 +110,16 @@ pub enum Absence {
     /// The measurement exists but cannot be graded: a share above 100 %, no buyer to divide by,
     /// a curve that cannot be priced.
     Unusable,
+}
+
+impl From<FreshnessError> for Absence {
+    /// A measurement too old or dated in the future is missing for the score.
+    fn from(error: FreshnessError) -> Self {
+        match error {
+            FreshnessError::InTheFuture => Absence::ObservedInTheFuture,
+            FreshnessError::Stale { age_secs } => Absence::Stale { age_secs },
+        }
+    }
 }
 
 /// The grade of one factor.
@@ -247,6 +257,10 @@ pub struct Confidence {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Score {
     /// The score, 0..=100, **after** the cap of a critical risk.
+    ///
+    /// Never read it alone: missing data earns 0, so a low total may only mean "not measured".
+    /// Read it with [`confidence`](Self::confidence) and [`missing`](Self::missing) — a 70 on
+    /// `Low` confidence is a guess, a 40 with half the factors missing says little about the token.
     pub total: u32,
     /// The pillars' sum before the cap.
     pub uncapped_total: u32,

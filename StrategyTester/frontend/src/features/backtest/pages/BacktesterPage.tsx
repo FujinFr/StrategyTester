@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { type BacktestRequest, type BacktestResponse } from '../types';
 import { runBacktest } from '../api/client';
-import { describeHttpError, type ErrorDescription } from '../utils/describe-http-error';
+import type { ErrorDescription } from '@/common/api/describe-http-error';
+import { describeBacktestError } from '../utils/describe-backtest-error';
 import StrategyForm from '../components/StrategyForm';
 import { useNavigate } from 'react-router-dom';
 import { Card, ErrorMessage, Loader, PageHeader } from '@/common/components';
@@ -24,7 +25,7 @@ function BacktesterPage() {
       // envoie les resultats a la page dediee
       navigate('/results', { state: resOfBacktest });
     } catch (e) {
-      setError(describeHttpError(e));
+      setError(describeBacktestError(e));
     } finally {
       setLoading(false);
     }

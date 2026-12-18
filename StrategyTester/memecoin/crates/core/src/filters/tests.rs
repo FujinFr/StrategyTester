@@ -910,3 +910,49 @@ fn a_valid_config_reads_like_a_plain_one_and_converts_back_and_forth() {
         "max_data_age_secs"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Measured::fresh_at — the one freshness rule shared by the filters and the score
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn fresh_at_accepts_up_to_the_max_age_included() {
+    let m = Measured {
+        value: 7_u32,
+        observed_at: NOW - 60,
+    };
+    assert_eq!(m.fresh_at(NOW, 60), Ok(&7));
+    assert_eq!(m.fresh_at(NOW - 60, 60), Ok(&7)); // observed exactly now: age 0
+}
+
+#[test]
+fn fresh_at_refuses_a_stale_measurement_with_its_age() {
+    let m = Measured {
+        value: 7_u32,
+        observed_at: NOW - 61,
+    };
+    assert_eq!(
+        m.fresh_at(NOW, 60),
+        Err(FreshnessError::Stale { age_secs: 61 })
+    );
+}
+
+#[test]
+fn fresh_at_refuses_a_measurement_from_the_future() {
+    // A clock skew must never make data look fresh (and `now - observed_at` must not underflow).
+    let m = Measured {
+        value: 7_u32,
+        observed_at: NOW + 1,
+    };
+    assert_eq!(m.fresh_at(NOW, 60), Err(FreshnessError::InTheFuture));
+}
+
+#[test]
+fn config_error_new_names_the_field() {
+    let err = ConfigError::new("max_data_age_secs", "must be greater than zero");
+    assert_eq!(err.field, "max_data_age_secs");
+    assert_eq!(
+        err.to_string(),
+        "invalid config: max_data_age_secs: must be greater than zero"
+    );
+}

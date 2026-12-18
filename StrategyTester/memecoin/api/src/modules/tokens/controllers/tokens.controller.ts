@@ -28,7 +28,7 @@ export class TokensController {
     return this.tokensService.get(params.mint);
   }
 
-  @ApiOperation({ summary: 'Curve snapshots of a token, oldest first, paginated by cursor' })
+  @ApiOperation({ summary: 'Curve snapshots of a token, oldest first by default (order=desc: newest first), paginated by cursor' })
   @ApiOkResponse({ type: SnapshotPageDto })
   @ApiBadRequestResponse({ description: 'Invalid mint, from, to, limit or cursor' })
   @ApiNotFoundResponse({ description: 'Unknown mint' })

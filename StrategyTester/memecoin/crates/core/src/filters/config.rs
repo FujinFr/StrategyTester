@@ -18,6 +18,13 @@ pub struct ConfigError {
     pub reason: &'static str,
 }
 
+impl ConfigError {
+    /// The error for `field`, refused because of `reason`.
+    pub const fn new(field: &'static str, reason: &'static str) -> Self {
+        Self { field, reason }
+    }
+}
+
 /// Thresholds of the eliminatory filters (spec § 6) and of the data freshness (spec § 5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FilterConfig {
@@ -119,11 +126,14 @@ impl FilterConfig {
         ];
         for (field, value) in shares {
             if value > FULL_BPS {
-                return Err(invalid(field, "a share cannot exceed 10 000 bps (100 %)"));
+                return Err(ConfigError::new(
+                    field,
+                    "a share cannot exceed 10 000 bps (100 %)",
+                ));
             }
         }
         if self.borderline_margin_bps >= FULL_BPS {
-            return Err(invalid(
+            return Err(ConfigError::new(
                 "borderline_margin_bps",
                 "must stay below 10 000 bps, otherwise nothing could ever be eligible",
             ));
@@ -139,14 +149,14 @@ impl FilterConfig {
         ];
         for (field, value) in positives {
             if value == 0 {
-                return Err(invalid(field, "must be greater than zero"));
+                return Err(ConfigError::new(field, "must be greater than zero"));
             }
         }
         // The slippage is measured fees included and the curve never sells below the spot price,
         // so it can never be under the fee rate: a lower limit would reject every single token.
         let fee_floor_bps = self.fees.protocol() + self.fees.creator();
         if self.max_slippage_bps <= fee_floor_bps {
-            return Err(invalid(
+            return Err(ConfigError::new(
                 "max_slippage_bps",
                 "not above the fees (protocol + creator): every buy would be rejected",
             ));
@@ -157,15 +167,11 @@ impl FilterConfig {
             .buy_quote(self.slippage_probe_lamports, self.fees)
             .is_err()
         {
-            return Err(invalid(
+            return Err(ConfigError::new(
                 "slippage_probe_lamports",
                 "cannot be priced on a fresh curve (too small for the fees, or larger than the curve sells)",
             ));
         }
         Ok(ValidConfig(self))
     }
-}
-
-fn invalid(field: &'static str, reason: &'static str) -> ConfigError {
-    ConfigError { field, reason }
 }

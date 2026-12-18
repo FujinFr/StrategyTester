@@ -17,7 +17,8 @@ namespace st
         , output_(output)
     {
         validateTalibPeriod("MacdNode fast_period", fast_, 2);
-        validateTalibPeriod("MacdNode slow_period", slow_, 2);
+        // 3, not 2: fast_period >= 2 and fast_period < slow_period leave no valid pair with slow_period == 2
+        validateTalibPeriod("MacdNode slow_period", slow_, 3);
         validateTalibPeriod("MacdNode signal_period", signal_, 1);
         if (fast_ >= slow_)
         {

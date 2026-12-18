@@ -3,8 +3,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model, QueryFilter } from 'mongoose';
+import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
 import { isDuplicateKeyError } from '../../../utils/mongo-errors';
-import type { ICursor } from '../../tokens/interfaces/token-records.interface';
 import { WatchedWallet } from '../entities/watched-wallet.entity';
 import type { IWalletRecord } from '../interfaces/wallet-records.interface';
 

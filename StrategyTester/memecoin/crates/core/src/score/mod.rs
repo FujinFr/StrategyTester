@@ -12,6 +12,10 @@
 //!
 //! Each factor is graded 0..=10 000 bps on a linear scale (`Ramp`, in the config); a pillar is the
 //! average of its factors; its points are its weight times that average. Missing data earns 0.
+//!
+//! **Reading a `Score`**: missing data earns 0 instead of being guessed, so `total` alone mixes
+//! "weak token" with "token not measured yet". A consumer (paper trading, the API, the front)
+//! reads `total` together with `confidence` and `missing`, never `total` alone.
 
 mod compute;
 mod config;
