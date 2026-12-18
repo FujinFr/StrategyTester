@@ -2,11 +2,12 @@
 //! No business rule here: it only starts things and stops them.
 
 use anyhow::{Context, Result};
-use memecoin_worker::ingest::{BreakerConfig, IngestConfig, SINK_TIMEOUT, run_ingestion};
-use memecoin_worker::settings::{Settings, ws_host_for_logs};
-use memecoin_worker::store::{
+use memecoin_worker::config::{Settings, ws_host_for_logs};
+use memecoin_worker::handlers::{IngestConfig, SINK_TIMEOUT, run_ingestion};
+use memecoin_worker::repositories::{
     MongoTokenSink, Readiness, WaitSchedule, unique_mint_index_exists, wait_until_ready,
 };
+use memecoin_worker::services::BreakerConfig;
 use mongodb::Client;
 use mongodb::bson::doc;
 use mongodb::options::ClientOptions;

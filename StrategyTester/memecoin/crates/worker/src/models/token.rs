@@ -1,0 +1,59 @@
+//! Mirror of `memecoin/api/src/modules/tokens/entities/token.entity.ts`.
+//! A field change there means a change here (and the other way round).
+
+use mongodb::bson;
+use serde::{Deserialize, Serialize};
+
+/// Mirror of `TOKEN_STATUSES` (`api/src/interfaces/memecoin.types.ts`): the same strings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TokenStatus {
+    Rejected,
+    Quarantined,
+    Watched,
+    PaperEligible,
+}
+
+/// One document of the `tokens` collection. `_id` is not here: MongoDB generates the ObjectId.
+///
+/// Names are camelCase like the entity (ADR-016). There is no amount in a `Token`, so no
+/// `Decimal128` yet: it comes with `curve_snapshots`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenDoc {
+    pub mint: String,
+    pub name: String,
+    pub symbol: String,
+    pub creator: String,
+    /// A BSON date. ⚠️ Seconds vs milliseconds: BSON dates are **milliseconds** since the Unix
+    /// epoch. The conversion is explicit in `repositories::tokens::token_doc_from_event`, never a bare number.
+    pub created_at: bson::DateTime,
+    pub status: TokenStatus,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn statuses_use_the_mongoose_enum_strings() {
+        let names: Vec<String> = [
+            TokenStatus::Rejected,
+            TokenStatus::Quarantined,
+            TokenStatus::Watched,
+            TokenStatus::PaperEligible,
+        ]
+        .iter()
+        .map(|s| serde_json::to_string(s).unwrap())
+        .collect();
+        assert_eq!(
+            names,
+            [
+                r#""rejected""#,
+                r#""quarantined""#,
+                r#""watched""#,
+                r#""paper_eligible""#
+            ]
+        );
+    }
+}

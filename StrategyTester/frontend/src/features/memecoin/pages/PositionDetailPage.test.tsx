@@ -65,9 +65,9 @@ describe('PositionDetailPage', () => {
     const table = await screen.findByRole('table', { name: 'Exécutions' });
     const [buy, sell] = within(table).getAllByRole('row').slice(1);
     expect(within(buy!).getByText('Achat')).toBeInTheDocument();
-    // Seconds shown: executed at :05 on the snapshot of :03 — at the minute both would read 10:00.
-    expect(within(buy!).getByText('01/12/2026 10:00:05')).toBeInTheDocument();
-    expect(within(buy!).getByText('01/12/2026 10:00:03')).toBeInTheDocument();
+    // Seconds shown: executed at :05 on the snapshot of :03 — at the minute both would read 11:00.
+    expect(within(buy!).getByText('01/12/2026 11:00:05')).toBeInTheDocument();
+    expect(within(buy!).getByText('01/12/2026 11:00:03')).toBeInTheDocument();
     expect(within(sell!).getByText('Vente')).toBeInTheDocument();
     expect(within(sell!).getByText('—')).toBeInTheDocument();
   });

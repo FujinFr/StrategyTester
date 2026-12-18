@@ -1,0 +1,168 @@
+//! The snapshot writer against a real MongoDB. Ignored by default (needs a server):
+//!
+//! ```text
+//! docker run -d --rm -p 27017:27017 mongo:7
+//! MONGODB_TEST_URI=mongodb://localhost:27017 cargo test -p memecoin-worker --test curve_snapshots_repository -- --ignored
+//! ```
+//!
+//! Each test uses its own throw-away database and drops it at the end.
+
+mod common;
+
+use chrono::{DateTime, TimeZone, Utc};
+use common::empty_database;
+use memecoin_core::CurveState;
+use memecoin_worker::models::CurveSnapshotDoc;
+use memecoin_worker::repositories::{
+    MongoSnapshotWriter, WriteOutcome, unique_snapshot_index_exists,
+};
+use mongodb::bson::{Document, doc, oid::ObjectId};
+use mongodb::options::IndexOptions;
+use mongodb::{Database, IndexModel};
+
+const MINT: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
+
+async fn create_snapshot_index(db: &Database, unique: bool) {
+    db.collection::<Document>("curvesnapshots")
+        .create_index(
+            IndexModel::builder()
+                .keys(doc! { "token": 1, "capturedAt": 1 })
+                .options(IndexOptions::builder().unique(unique).build())
+                .build(),
+        )
+        .await
+        .unwrap();
+}
+
+/// The database the API's `syncIndexes` would have left: the unique snapshot index in place.
+async fn scratch_database(test: &str) -> Database {
+    let db = empty_database(test).await;
+    create_snapshot_index(&db, true).await;
+    db
+}
+
+async fn insert_token(db: &Database, mint: &str) -> ObjectId {
+    let result = db
+        .collection::<Document>("tokens")
+        .insert_one(doc! { "mint": mint })
+        .await
+        .unwrap();
+    result.inserted_id.as_object_id().unwrap()
+}
+
+fn state() -> CurveState {
+    CurveState {
+        virtual_sol_reserves: u64::MAX,
+        virtual_token_reserves: 1_073_000_000_000_000,
+        real_sol_reserves: 0,
+        real_token_reserves: 793_100_000_000_000,
+        complete: false,
+    }
+}
+
+fn at(millis: i64) -> DateTime<Utc> {
+    Utc.timestamp_millis_opt(millis).unwrap()
+}
+
+#[tokio::test]
+#[ignore = "needs MONGODB_TEST_URI"]
+async fn the_start_up_check_sees_the_unique_snapshot_index_or_its_absence() {
+    let db = empty_database("snapindex").await;
+    // The API never ran: no collection at all.
+    assert!(!unique_snapshot_index_exists(&db).await.unwrap());
+    create_snapshot_index(&db, false).await;
+    assert!(!unique_snapshot_index_exists(&db).await.unwrap());
+    db.collection::<Document>("curvesnapshots")
+        .drop_index("token_1_capturedAt_1")
+        .await
+        .unwrap();
+    create_snapshot_index(&db, true).await;
+    assert!(unique_snapshot_index_exists(&db).await.unwrap());
+    db.drop().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs MONGODB_TEST_URI"]
+async fn a_snapshot_is_stored_and_read_back_exactly() {
+    let db = scratch_database("snapstore").await;
+    let token = insert_token(&db, MINT).await;
+    let writer = MongoSnapshotWriter::new(&db);
+
+    let outcome = writer.write(MINT, at(1_800_000_000_123), &state()).await;
+    assert_eq!(outcome.unwrap(), WriteOutcome::Inserted);
+
+    let stored: CurveSnapshotDoc = db
+        .collection::<CurveSnapshotDoc>("curvesnapshots")
+        .find_one(doc! {})
+        .await
+        .unwrap()
+        .expect("one snapshot");
+    assert_eq!(
+        stored,
+        CurveSnapshotDoc::new(token, at(1_800_000_000_123), &state())
+    );
+    // The value above 2^63 survives as an exact Decimal128.
+    assert_eq!(
+        stored.virtual_sol_reserves.to_string(),
+        u64::MAX.to_string()
+    );
+    db.drop().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs MONGODB_TEST_URI"]
+async fn writing_the_same_instant_twice_is_a_duplicate_not_an_error() {
+    let db = scratch_database("snapdup").await;
+    insert_token(&db, MINT).await;
+    let writer = MongoSnapshotWriter::new(&db);
+
+    let first = writer.write(MINT, at(1_800_000_000_000), &state()).await;
+    let second = writer.write(MINT, at(1_800_000_000_000), &state()).await;
+    let later = writer.write(MINT, at(1_800_000_001_000), &state()).await;
+
+    assert_eq!(first.unwrap(), WriteOutcome::Inserted);
+    assert_eq!(second.unwrap(), WriteOutcome::Duplicate);
+    assert_eq!(later.unwrap(), WriteOutcome::Inserted);
+    let count = db
+        .collection::<Document>("curvesnapshots")
+        .count_documents(doc! {})
+        .await
+        .unwrap();
+    assert_eq!(count, 2);
+    db.drop().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs MONGODB_TEST_URI"]
+async fn an_unknown_mint_writes_nothing_and_is_not_cached() {
+    let db = scratch_database("snapunknown").await;
+    let writer = MongoSnapshotWriter::new(&db);
+
+    let outcome = writer.write(MINT, at(1_800_000_000_000), &state()).await;
+    assert_eq!(outcome.unwrap(), WriteOutcome::UnknownToken);
+
+    // The token shows up afterwards: the earlier miss must not be remembered.
+    insert_token(&db, MINT).await;
+    let outcome = writer.write(MINT, at(1_800_000_000_000), &state()).await;
+    assert_eq!(outcome.unwrap(), WriteOutcome::Inserted);
+    db.drop().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs MONGODB_TEST_URI"]
+async fn the_token_id_is_looked_up_once_then_served_from_the_cache() {
+    let db = scratch_database("snapcache").await;
+    insert_token(&db, MINT).await;
+    let writer = MongoSnapshotWriter::new(&db);
+    let first = writer.write(MINT, at(1_800_000_000_000), &state()).await;
+    assert_eq!(first.unwrap(), WriteOutcome::Inserted);
+
+    // Without the cache the next write would not find the token any more.
+    db.collection::<Document>("tokens")
+        .delete_many(doc! {})
+        .await
+        .unwrap();
+    let second = writer.write(MINT, at(1_800_000_001_000), &state()).await;
+    assert_eq!(second.unwrap(), WriteOutcome::Inserted);
+    db.drop().await.unwrap();
+}

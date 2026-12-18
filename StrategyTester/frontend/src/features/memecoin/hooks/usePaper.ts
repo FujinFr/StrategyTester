@@ -2,6 +2,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { fetchPortfolio, fetchPosition, fetchPositions } from '../api/memecoin.api';
 import type { PositionStatus } from '../types';
+import { CURSOR_PAGING } from './cursor-paging';
 
 export function usePortfolio() {
   return useQuery({
@@ -19,8 +20,7 @@ export function usePositions(status?: PositionStatus) {
     // an infinite query refetches every loaded page: not on each window focus
     staleTime: 30_000,
     refetchOnWindowFocus: false,
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    ...CURSOR_PAGING,
   });
 }
 

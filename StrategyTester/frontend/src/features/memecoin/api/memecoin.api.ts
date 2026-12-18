@@ -1,5 +1,6 @@
 // Calls of /api/memecoin/*. One function per route of spec §14 / §10.6.
 import { getJson, postJson } from '@/common/api/http';
+import { queryString } from '@/common/api/query-string';
 import type {
   HistoryOrder, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto, TokenDetailDto,
   TokenPageDto, TokenStatus,
@@ -26,16 +27,6 @@ export function fetchTokenHistory(mint: string, request: PageRequest & { order?:
   return getJson<SnapshotPageDto>(
     `${BASE}/tokens/${encodeURIComponent(mint)}/history${queryString({ limit: HISTORY_PAGE_SIZE, order: request.order, cursor: request.cursor })}`,
   );
-}
-
-/** "?a=1&b=2" from the defined values only; "" when there are none. */
-function queryString(values: Record<string, string | number | undefined>): string {
-  const params = new URLSearchParams();
-  for (const [name, value] of Object.entries(values)) {
-    if (value !== undefined) params.set(name, String(value));
-  }
-  const text = params.toString();
-  return text === '' ? '' : `?${text}`;
 }
 
 export function verifyTweet(url: string, mint?: string): Promise<{ jobId: string }> {

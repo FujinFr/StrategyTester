@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
-import { validateEnv } from './config/env';
+import { configModuleOptions } from './config/config.options';
 import { throttlerOptions } from './config/throttler.config';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './modules/health/health.module';
@@ -16,14 +16,15 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module';
  * Root module. Domains (all routes live under /api/memecoin, see app.setup.ts):
  *   database/  the Mongoose connection (never blocks the start) and the index sync
  *   health · tokens · paper   routes: /health, /tokens…, /positions, /portfolio (read side)
- *   wallets · tweets · webhooks — skeletons: services throw 'TODO', controllers have no route yet
+ *   wallets      routes: /watched-wallets (POST and DELETE need the admin token)
+ *   webhooks     route: POST /webhooks/helius (secret header) → the `jobs` queue
+ *   tweets       skeleton: DTOs and interfaces only, services throw 'TODO', no route yet
  * Every route: helmet headers (app.setup.ts) + a per-IP rate limit (ThrottlerGuard).
- * The env is read and validated when this file is imported: a test sets process.env before loading it.
+ * The env is read and validated when this file is imported (config/config.options.ts): a test sets process.env before loading it.
  */
 @Module({
   imports: [
-    // jest sets NODE_ENV=test: a developer's .env must not leak into the tests
-    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv, ignoreEnvFile: process.env.NODE_ENV === 'test' }),
+    ConfigModule.forRoot(configModuleOptions),
     ThrottlerModule.forRootAsync({ inject: [ConfigService], useFactory: throttlerOptions }),
     DatabaseModule,
     HealthModule,
