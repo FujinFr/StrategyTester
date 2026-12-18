@@ -43,3 +43,13 @@ nor sends a transaction. The worker creates no index: the API's `syncIndexes` ow
 Tests: unit in each module · `tests/ingest_loop.rs` (fake WS server on 127.0.0.1, `FakeSink` / `FlakySink` / `BrokenSink` / `HangingSink` / `RejectingSink` / `ScriptedSink` (`Answer::{Fail, Refuse}` per call); `Script::WaitThenHold` for a delayed connection) · `tests/mongo_sink.rs` (3 tests, `#[ignore]`, need `MONGODB_TEST_URI` — see the file header) · `tests/common/mod.rs` (helpers).
 
 Dependencies: the worker no longer lists `reqwest`, `governor`, `helius`, `pump-rust-client` (unused; `pump-rust-client` can build transactions, which this read-only worker must never do). They come back with the wave that uses them.
+
+## snapshots/ — bonding-curve snapshots (ADR-018, waves W1…W8)
+- ✅ `account.rs` `decode_bonding_curve(&[u8]) -> Result<DecodedCurve, DecodeError>` — pure; checks the 8-byte `DISCRIMINATOR`, then `quote_mint` (offset 83): not SOL → `DecodedCurve::OtherQuote` (no state, cannot be priced as SOL); SOL → `Sol(CurveState)` with the 4 reserves read by NAME (on-chain order is token then quote) and `complete` (0/1 else `BadCompleteFlag`); trailing bytes accepted; `TooShort` below `MIN_ACCOUNT_LEN` (115)
+  - ✅ `is_sol_quote(mint)` — default pubkey (seen live) or wrapped SOL
+  - ✅ `read_u64` · `read_bool` · `read_pubkey` → `read_array::<N>(data, offset)` (never panics)
+  - ✅ `DecodedCurve{Sol(CurveState), OtherQuote}` · `DecodeError{TooShort, BadDiscriminator, BadCompleteFlag}`
+- ✅ `doc.rs` `CurveSnapshotDoc` (mirror of `curve-snapshot.entity.ts`, camelCase) · `CurveSnapshotDoc::new(token, captured_at, &CurveState)` — ms conversion explicit
+  - ✅ `u64_to_decimal128(u64)` (crate) — exact, exponent 0, via `Decimal128::from_str`
+
+Tests: `account_tests.rs` (fixtures = a live SOL curve, its create event as oracle, and a live USDC curve, both captured on 2026-12-17) · unit tests in `doc.rs` · proptest on random bytes and on every `u64`.
