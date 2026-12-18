@@ -10,29 +10,33 @@
 
 ## pages/
 - `TokensPage()` — tokens table, status filter kept in the URL (`?status=`), "Charger plus" by cursor ✅; opening a token passes `{ status }` as router state (`DetailLocationState`), the mint is `encodeURIComponent`-ed
-  - `useSearchParams()` + `useLocation()` + `parseStatus` → utils/tokens.ts · `useTokens(status)` → hooks/ · `mergeTokenPages` → utils/tokens.ts
+  - `useStatusParam(parseStatus)` → hooks/useStatusParam.ts · `useTokens(status)` → hooks/ · `mergeTokenPages` → utils/tokens.ts
   - `<TokenStatusFilter>` `<TokenTable onSelect>` `<LoadMoreButton>` → components/ · `<PageHeader>` `<Loader>` `<HttpErrorMessage>` → common/components
   - `<HttpErrorMessage error>` (common/components) → `describeHttpError` (common/api) for every failed query
 - `TokenDetailPage()` — identity, latest snapshot, history chart; unknown mint (404/400) = "Token introuvable" state ✅
-  - `useToken(mint)` · `useTokenHistory(mint)` → hooks/ · `isTokenNotFound` · `toSolReservesSeries` · `listPath(location.state)` ("← Tous les tokens" keeps the list's `?status=`) → utils/tokens.ts
-  - `<TokenInfo>` `<CurveSnapshotPanel>` → components/ · `<Card>` `<TimeSeriesChart>` → common/components
-  - `ReservesHistory({ mint })` — chart + `<LoadMoreButton>` "Charger plus d'historique" (pages of 200, **newest first**: the next page goes back in time; the chart re-sorts chronologically) ✅ (local component)
-  - `TokenNotFound({ mint, onBack })` ✅ (local component)
+  - `useToken(mint)` · `useReservesHistory(mint, enabled)` (history asked only once the token exists) → hooks/useTokens.ts · `isTokenNotFound` · `listPath(location.state)` ("← Tous les tokens" keeps the list's `?status=`) → utils/tokens.ts
+  - `<TokenInfo>` `<CurveSnapshotPanel>` `<ReservesHistory {...reserves} resetKey>` → components/ · `<Card>` → common/components
+  - unknown mint → `<PageHeader>` "Token introuvable" with the way back (no local component)
 - `MyBuysPage()` — watched-wallet buys, verdicts, verify-before-buy form
   - `<VerifyTweetForm>` → components/ · `<DataTable>` → common/components
 - `PortfolioPage()` — paper portfolio tiles, then the positions filtered by status (kept in the URL `?status=`), "Charger plus" by cursor; a row opens `/memecoin/positions/:id` ✅
-  - `usePortfolio()` · `usePositions(status)` → hooks/usePaper.ts · `parsePositionStatus` · `mergePositionPages` → utils/paper.ts
+  - `usePortfolio()` · `usePositions(status)` → hooks/usePaper.ts · `useStatusParam(parsePositionStatus)` → hooks/useStatusParam.ts · `mergePositionPages` → utils/paper.ts
   - `<PortfolioSummary>` `<StatusFilter>` `<PositionTable>` `<LoadMoreButton>` → components/ · `<Card>` `<PageHeader>` `<Loader>` `<HttpErrorMessage>` → common/components
 - `PositionDetailPage()` — one paper position: title with the short mint, summary (mint links to its token page, PnL badge) + simulated executions; "back" → `portfolioPath(location.state)`; unknown id (404/400) = "Position introuvable" with the way back ✅
-  - `usePosition(id)` → hooks/usePaper.ts · `isNotFound` → utils/pages.ts · `positionPnl` `formatSignedSol` → utils/paper.ts
-  - `PositionSummary({ position })` ✅ (local component) → `<DefinitionList>` `<PositionStatusBadge>` · `<TradeTable>` → components/
+  - `usePosition(id)` → hooks/usePaper.ts · `isNotFound` → utils/pages.ts · `portfolioPath(location.state)` → utils/paper.ts
+  - `<PositionSummary>` `<TradeTable>` → components/
 - `PerformancePage()` — metrics vs random baseline
   - `fetchPerformance()` → api/
+
+## hooks/ — TanStack Query, one hook per resource (tested next to them: *.test.tsx)
+- `cursor-paging.ts` — `CURSOR_PAGING` = `initialPageParam` + `getNextPageParam`, spread into every `useInfiniteQuery` of a cursor list ✅
+- `useStatusParam(parse)` — `[status, setStatus]` of a list page, kept in the URL `?status=` (unknown value = no filter, `undefined` clears it, history entry replaced) ✅
 
 ## hooks/useTokens.ts ✅ — TanStack Query; lists are `useInfiniteQuery` (cursor = previous page's `nextCursor`)
 - `useTokens(status?)` — over fetchTokens; the status is in the query key, so a filter change restarts at page 1; `staleTime` 30 s, no refetch on focus
 - `useToken(mint)` — over fetchToken
-- `useTokenHistory(mint)` — over fetchTokenHistory with `order: 'desc'` (first page = now); `'desc'` is in the query key
+- `useTokenHistory(mint, enabled?)` — over fetchTokenHistory with `order: 'desc'` (first page = now); `'desc'` is in the query key
+- `useReservesHistory(mint, enabled?)` — `useTokenHistory` + `toSolReservesSeries` (→ utils/tokens.ts) as a flat `ReservesHistoryState` for `<ReservesHistory>`
 
 ## hooks/usePaper.ts ✅ — same patterns as useTokens.ts
 - `usePortfolio()` — over fetchPortfolio, `staleTime` 30 s
@@ -42,8 +46,7 @@
 ## api/memecoin.api.ts — calls /api/memecoin/* (relative URLs, via `getJson`)
 - `PageRequest` ✅ — `{ cursor? }`, the request shape of a page
 - `fetchTokens({ status?, cursor? })` ✅ · `fetchToken(mint)` ✅ · `fetchTokenHistory(mint, { cursor?, order? })` ✅ (limit 200; no `order` = API default asc)
-  - `queryString(values)` — "?a=1&b=2" from the defined values ✅
-  - `getJson` → common/api/http.ts
+  - `queryString(values)` → common/api/query-string.ts · `getJson` → common/api/http.ts
 - `fetchPositions({ status?, cursor? })` ✅ · `fetchPosition(id)` ✅ (id encoded as a path segment) · `fetchPortfolio()` ✅
 - `verifyTweet(url, mint?)` ⬜ · `fetchPerformance()` ⬜
 
@@ -74,12 +77,14 @@
 - `mergePositionPages(pages)` → `mergePages` by id
 - `PositionLocationState` · `PORTFOLIO_PATH` · `portfolioPath(state)` — "back" keeps the status filter the user came from (mirror of `listPath`)
 
-## components/ (⬜ unless stated)
+## components/ (each with its `.stories.tsx`; ✅ unless stated)
 - `StatusFilter({ value, statuses, labels, onChange })` — generic "Tous" + statuses native select ✅ (TokenStatusFilter and PortfolioPage)
 - `DefinitionList({ rows })` — label / value grid, `address` rows wrap anywhere ✅ (TokenInfo, PositionDetailPage)
 - `PositionStatusBadge({ status })` — open = accent, closed = neutral, unevaluable = warn ✅
 - `PositionTable({ positions, onSelect })` — on the shared `DataTable`: mint (button named with date + mint), status, opened, stake, PnL badge, exit reason ✅
 - `PnlBadge({ lamports })` — signed SOL in a Badge toned by its sign; null → "—" ✅
+- `PositionSummary({ position })` — label / value list of one position: mint links to its token page (needs a router), PnL badge, "—" for what a position without exit lacks (tested) ✅
+- `ReservesHistory({ points, isPending, error, isReady, hasMore, isFetchingMore, loadMore, resetKey })` — curve SOL chart or empty message + "Charger plus d'historique"; presentational, fed by `useReservesHistory` ✅
 - `PortfolioSummary({ portfolio })` — StatTiles: capital, realised PnL (+ "PnL partiel" when closed positions were skipped), latent PnL / drawdown ("—" until a current price), counts ✅
 - `TradeTable({ trades })` — on the shared `DataTable`: executions to the **second** (`formatIsoUtcSeconds`: the latency is visible) and their reasons ✅
 - `TokenStatusFilter({ value, onChange })` — `StatusFilter` over the 4 token statuses ✅
@@ -91,6 +96,6 @@
 - `DataFreshnessBadge({ stale, mock })` — badge only when stale or mock
 - `CurveProgress({ progress })` — bonding-curve fill bar
 - `ScoreBreakdown({ score })` — total + 4 sub-scores, reasons, risks → uses StatTile
-- `TokenTable({ tokens, onSelect })` — its own MUI Table, written before the shared `DataTable` was implemented (⬜ move onto it, as PositionTable did), empty message inside ✅
+- `TokenTable({ tokens, onSelect })` — on the shared `DataTable`: symbol (button) + name, short mint, status badge, created ✅
 - `VerifyTweetForm({ onSubmit })` — react-hook-form + zodResolver
   - `VerifyTweetSchema` ✅ → components/verifyTweet.schema.ts

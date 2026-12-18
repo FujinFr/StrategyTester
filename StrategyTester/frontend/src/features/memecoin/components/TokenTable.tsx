@@ -1,6 +1,7 @@
-// TokenTable — main view (spec §15): one row per token (MUI Table, scrolls horizontally on phones).
+// TokenTable — main view (spec §15): one row per token, on the shared DataTable.
 // Router-free: the row asks `onSelect(mint)`, the page decides where to go.
-import { Link, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
+import { Link } from '@mui/material';
+import { DataTable, type DataTableColumn } from '@/common/components';
 import { formatIsoUtc } from '@/common/utils/format';
 import type { TokenDto } from '../types';
 import { shortAddress } from '../utils/tokens';
@@ -12,34 +13,18 @@ export interface TokenTableProps {
 }
 
 export function TokenTable({ tokens, onSelect }: TokenTableProps) {
-  if (tokens.length === 0) return <p className="st-overline">Aucun token.</p>;
-  return (
-    <TableContainer>
-      <Table size="small" aria-label="Tokens">
-        <TableHead>
-          <TableRow>
-            <TableCell>Token</TableCell>
-            <TableCell>Mint</TableCell>
-            <TableCell>Statut</TableCell>
-            <TableCell align="right">Créé le (UTC)</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {tokens.map((token) => (
-            <TableRow key={token.mint} hover>
-              <TableCell>
-                <Link component="button" type="button" underline="hover" onClick={() => onSelect?.(token.mint)}>
-                  {token.symbol}
-                </Link>{' '}
-                {token.name}
-              </TableCell>
-              <TableCell className="st-num" title={token.mint}>{shortAddress(token.mint)}</TableCell>
-              <TableCell><TokenStatusBadge status={token.status} /></TableCell>
-              <TableCell align="right" className="st-num">{formatIsoUtc(token.createdAt)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
-  );
+  const columns: DataTableColumn<TokenDto>[] = [
+    {
+      id: 'token', header: 'Token',
+      cell: (t) => (
+        <>
+          <Link component="button" type="button" underline="hover" onClick={() => onSelect?.(t.mint)}>{t.symbol}</Link> {t.name}
+        </>
+      ),
+    },
+    { id: 'mint', header: 'Mint', mono: true, cell: (t) => <span title={t.mint}>{shortAddress(t.mint)}</span> },
+    { id: 'status', header: 'Statut', cell: (t) => <TokenStatusBadge status={t.status} /> },
+    { id: 'createdAt', header: 'Créé le (UTC)', align: 'right', mono: true, cell: (t) => formatIsoUtc(t.createdAt) },
+  ];
+  return <DataTable rows={tokens} columns={columns} rowKey={(t) => t.mint} ariaLabel="Tokens" empty="Aucun token." />;
 }

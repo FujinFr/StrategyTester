@@ -14,7 +14,7 @@ Each: `<Name>.tsx` + `.stories.tsx` (+ `.css` using tokens.css). A new reusable 
 - **data-display/** `Card({ title, children })` — MUI Paper + overline title ✅
 - **data-display/** `StatTile({ label, value, delta, hint })` — one metric, mono value, signed delta colour ✅
 - **data-display/** `Badge({ children, tone })` — tone = meaning (up/down/warn/mock/neutral/accent) ✅
-- **data-display/** `DataTable({ rows, columns, rowKey, ariaLabel, empty? })` — MUI Table on typed columns `DataTableColumn<T> { id, header, align?, mono?, cell(row) }`; stable `rowKey`; empty state replaces the table; hover on every row; rows are not clickable (to navigate: a link or a button in a cell) ✅. No sorting yet: it would be optional fields on the column + TanStack Table (kept as a dependency) driving the rows. Used by `TradeTable`; `TokenTable` (memecoin) migrates in a PR after #101 is merged.
+- **data-display/** `DataTable({ rows, columns, rowKey, ariaLabel, empty? })` — MUI Table on typed columns `DataTableColumn<T> { id, header, align?, mono?, cell(row) }`; stable `rowKey`; empty state replaces the table; hover on every row; rows are not clickable (to navigate: a link or a button in a cell) ✅. No sorting yet: it would be optional fields on the column + TanStack Table (kept as a dependency) driving the rows. Used by `TradeTable` (backtest), `TradeTable` / `PositionTable` / `TokenTable` (memecoin).
   - `clickableProps(activate)` → `fromInnerControl(event)` (local)
 - **charts/** `TimeSeriesChart({ points, markers?, height })` — lightweight-charts line + optional markers (tone → token), created/removed in useEffect, themed from tokens; shows hours on the time axis when the points are < 1 day apart (`isIntradaySeries`) ✅
 - **feedback/** `ErrorMessage({ title?, message? })` — page error banner (MUI Alert + AlertTitle, role=alert, keeps \n); nothing without a title or a message ✅
@@ -29,6 +29,9 @@ Each: `<Name>.tsx` + `.stories.tsx` (+ `.css` using tokens.css). A new reusable 
 - `HttpError(status, body, retryAfterSeconds?)` — status + raw body + problem+json `detail` / `engineCode` + numeric Retry-After (429) ✅
   - `parseRetryAfter(header)` — "17" / " 30 " → seconds, kept only in ]0, 24 h] (`/^\d{1,6}$/`); a date, 0, a decimal, a huge value or nothing → undefined ✅
   - `parseProblem(body)` — typed fields of a problem+json body, {} otherwise ✅
+
+## api/query-string.ts (tested)
+- `queryString(values)` ✅ — "?a=1&b=2" from the defined values only, each encoded; "" when there are none (moved from memecoin.api)
 
 ## api/describe-http-error.ts (moved from features/backtest, tested)
 - `describeHttpError(error)` — any thrown value → `{ title, detail? }` in French, by HTTP status, generic texts only (a feature's own texts wrap it: `describeBacktestError`) ✅
