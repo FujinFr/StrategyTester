@@ -2,9 +2,11 @@
 //! No business rule here: it only starts things and stops them.
 
 use anyhow::{Context, Result};
-use memecoin_worker::ingest::{IngestConfig, run_ingestion};
+use memecoin_worker::ingest::{BreakerConfig, IngestConfig, SINK_TIMEOUT, run_ingestion};
 use memecoin_worker::settings::{Settings, ws_host_for_logs};
-use memecoin_worker::store::{MongoTokenSink, unique_mint_index_exists};
+use memecoin_worker::store::{
+    MongoTokenSink, Readiness, WaitSchedule, unique_mint_index_exists, wait_until_ready,
+};
 use mongodb::Client;
 use mongodb::bson::doc;
 use mongodb::options::ClientOptions;
@@ -45,14 +47,28 @@ async fn main() -> Result<()> {
         .await
         .context("MongoDB does not answer")?;
     // The unique index on `tokens.mint` is created by the API (`syncIndexes`); without it two
-    // racing upserts could store the same token twice. Refuse to run rather than risk it.
-    let indexed: bool = unique_mint_index_exists(&database)
-        .await
-        .context("cannot list the indexes of `tokens`")?;
-    anyhow::ensure!(
-        indexed,
-        "the unique index on `tokens.mint` is missing: start memecoin-api first (its syncIndexes creates it)"
-    );
+    // racing upserts could store the same token twice. Wait for it (the API may still be
+    // starting), then refuse to run rather than risk it.
+    let schedule = WaitSchedule::default();
+    let readiness: Readiness = wait_until_ready(
+        "the unique index on `tokens.mint`",
+        || unique_mint_index_exists(&database),
+        schedule,
+        &cancel,
+    )
+    .await
+    .context("cannot list the indexes of `tokens`")?;
+    match readiness {
+        Readiness::Ready => {}
+        Readiness::Cancelled => {
+            info!("stopped while waiting for the `tokens.mint` index");
+            return Ok(());
+        }
+        Readiness::GaveUp => anyhow::bail!(
+            "the unique index on `tokens.mint` is still missing after {:?}: start memecoin-api (its syncIndexes creates it)",
+            schedule.give_up_after
+        ),
+    }
     info!(
         database = %settings.mongodb_database,
         ws_host = %ws_host_for_logs(&settings.pumpportal_ws_url),
@@ -65,6 +81,8 @@ async fn main() -> Result<()> {
         reconnect_max: settings.reconnect_max,
         idle_timeout: settings.idle_timeout,
         healthy_after: Duration::from_secs(30),
+        sink_breaker: BreakerConfig::default(),
+        sink_timeout: SINK_TIMEOUT,
     };
     run_ingestion(&config, &MongoTokenSink::new(&database), &cancel).await;
     info!("worker stopped");
