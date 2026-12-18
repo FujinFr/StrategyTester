@@ -1,6 +1,11 @@
 #   make run-engine     => compile + lance le CLI du moteur C++ seul
 #   make test-engine    => compile + lance les 3 harnais de test C++
-#   make test-rules     => assertions des noeuds d'AST (Voie B), cible isolee
+#   make test-rules       => assertions des noeuds d'AST (Voie B), cible isolee
+#   make test-guards      => garde-fous Voie B (enfants nuls, lookback, autres bougies)
+#   make test-equivalence => Voie A (oracle) contre la meme regle en AST, memes chiffres
+#   make test-indicators  => noeuds d'indicateurs contre des valeurs calculees a la main
+#   make test-parser      => parseur JSON -> AST (defauts, erreurs avec chemin, exemples du schema)
+#   make test-catalogue   => les 11 feuilles OHLCV (vague 3) contre des oracles naifs
 #   make run-backend    => API Node :8080 (recompile la lib C++ avant)
 #   make test-backend   => tests du backend (pont koffi + HTTP)
 #   make smoke-ollama   => test de fumee opt-in avec un vrai Ollama (OLLAMA_MODEL requis), hors CI
@@ -22,54 +27,53 @@ VCPKG_FLAGS  := -DCMAKE_TOOLCHAIN_FILE=$(VCPKG_ROOT)/scripts/buildsystems/vcpkg.
 
 build-engine:
 	cmake -S engine -B $(ENGINE_BUILD) $(VCPKG_FLAGS) -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-	cmake --build $(ENGINE_BUILD)
+	cmake --build $(ENGINE_BUILD) --parallel
 
 run-engine: build-engine
 	./$(ENGINE_BUILD)/engine_cli
 
 test-engine:
 	cmake -S engine/tests -B $(TESTS_BUILD) $(VCPKG_FLAGS)
-	cmake --build $(TESTS_BUILD)
+	cmake --build $(TESTS_BUILD) --parallel
 	./$(TESTS_BUILD)/test_asserts
 	./$(TESTS_BUILD)/test_sma_crossover
 	./$(TESTS_BUILD)/test_run
 	./$(TESTS_BUILD)/test_api
 
-# Cible isolée (EXCLUDE_FROM_ALL côté CMake) : tant que bool_nodes.cpp est vide,
-# l'édition de liens échoue. Volontairement hors de test-engine pour ne pas
-# rendre le CI rouge pendant l'écriture de la Voie B.
+# Cible isolée (EXCLUDE_FROM_ALL côté CMake), donc hors de test-engine : le CI
+# (engine.yml) la lance dans sa propre étape, comme les autres suites Voie B.
 test-rules:
 	cmake -S engine/tests -B $(TESTS_BUILD) $(VCPKG_FLAGS)
-	cmake --build $(TESTS_BUILD) --target test_rules
+	cmake --build $(TESTS_BUILD) --parallel --target test_rules
 	./$(TESTS_BUILD)/test_rules
 
-# Garde-fous Voie B (session 2) : rouges tant que les gardes ne sont pas codées.
+# Garde-fous Voie B : cible isolée à part de test_rules (une garde absente segfaulte).
 test-guards:
 	cmake -S engine/tests -B $(TESTS_BUILD) $(VCPKG_FLAGS)
-	cmake --build $(TESTS_BUILD) --target test_guards
+	cmake --build $(TESTS_BUILD) --parallel --target test_guards
 	./$(TESTS_BUILD)/test_guards
 
 # Voie B step 3: Voie A oracle vs the same rule as an AST, same numbers.
 test-equivalence:
 	cmake -S engine/tests -B $(TESTS_BUILD) $(VCPKG_FLAGS)
-	cmake --build $(TESTS_BUILD) --target test_equivalence
+	cmake --build $(TESTS_BUILD) --parallel --target test_equivalence
 	./$(TESTS_BUILD)/test_equivalence
 
 # Voie B step 4: indicator nodes vs hand-computed values.
 test-indicators:
 	cmake -S engine/tests -B $(TESTS_BUILD) $(VCPKG_FLAGS)
-	cmake --build $(TESTS_BUILD) --target test_indicators
+	cmake --build $(TESTS_BUILD) --parallel --target test_indicators
 	./$(TESTS_BUILD)/test_indicators
 
 # Voie B catalogue wave 3: the 11 OHLCV leaves vs hand-computed values and naive oracles.
 test-catalogue:
 	cmake -S engine/tests -B $(TESTS_BUILD) $(VCPKG_FLAGS)
-	cmake --build $(TESTS_BUILD) --target test_catalogue
+	cmake --build $(TESTS_BUILD) --parallel --target test_catalogue
 	./$(TESTS_BUILD)/test_catalogue
 
 test-parser:
 	cmake -S engine/tests -B $(TESTS_BUILD) $(VCPKG_FLAGS)
-	cmake --build $(TESTS_BUILD) --target test_parser
+	cmake --build $(TESTS_BUILD) --parallel --target test_parser
 	./$(TESTS_BUILD)/test_parser
 
 run-backend: build-engine

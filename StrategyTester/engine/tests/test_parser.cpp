@@ -7,6 +7,8 @@
 // throws invalid_argument naming the JSON path; NaN inside a series → Flat.
 // Build: make test-parser
 
+#include "engine_api.h"
+
 #include "core/backtest.hpp"
 #include "core/common_types/types.hpp"
 #include "rules/parser/rule_parser.hpp"
@@ -29,6 +31,7 @@
 #include <ctime>
 #include <fstream>
 #include <memory>
+#include <nlohmann/json.hpp>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -626,6 +629,26 @@ void expectSameAsHandBuiltOhlcv(const std::string &label, const std::string &val
     ok(same, label + ": parsed rule = node built by hand, on every bar");
 }
 
+// Every type the parser builds refuses a key it does not define, whatever its parameters: the check runs in
+// checkedTypeOf, before the builder. A type with no row in kAllowedKeys would be refused as unknown instead,
+// so this list is also the guard that each type has its row (value types, then condition types).
+void testEveryTypeRefusesStrayKey() {
+    const std::vector<std::string> valueTypes = {
+        "const", "field", "add", "sub", "mul", "div",                                                  // constants, fields, arithmetic
+        "sma", "ema", "rsi", "wma", "dema", "tema", "trima", "kama", "linearreg", "stddev", "max",     // periodNodes
+        "min", "sum", "roc", "rocp", "mom", "cmo", "trix",
+        "macd", "bbands", "stoch", "stochrsi", "aroon",                                                // multiOutputNodes
+        "atr", "natr", "adx", "adxr", "cci", "willr", "dx", "mfi", "ultosc", "adosc", "sar", "trange", // leafNodes
+        "obv", "ad", "avgprice", "medprice", "typprice", "wclprice"};
+    for (const std::string &type : valueTypes) {
+        expectError(gtZero(R"({"type":")" + type + R"(","zzz":1})"), "long.left.zzz: unknown key");
+    }
+    for (const char *type : {"gt", "gte", "lt", "lte", "eq", "neq", "crosses_above", "crosses_below", "between", "rising",
+                             "falling", "and", "or", "not"}) {
+        expectError(std::string(R"({"version":1,"long":{"type":")") + type + R"(","zzz":1}})", "long.zzz: unknown key");
+    }
+}
+
 void testCatalogueWave3() {
     const std::vector<st::Candle> candles = ohlcvCandles(300);
     std::printf("\n[11] OHLCV catalogue (wave 3): lookbacks, defaults, parameters, errors\n");
@@ -764,6 +787,90 @@ void testCatalogueBacktests() {
     }
 }
 
+// ------------------------------------------------------------------
+// [N] schema/period-minimums.json: ONE table, read here (engine side) and by
+// backend/test/strategy/rule-validator.spec.ts (schema side). For every period field, with its `neighbour`
+// siblings merged in (so an ordering rule never hides the bound):
+//   - min-1 and max+1 are refused by the parser (invalid_argument) and by the C ABI (ST_ERR_INVALID_RULE = 5 + message)
+//   - min-1 names the minimum in its message ("[min,")
+//   - min is accepted by the parser and by the C ABI (ST_OK)
+//   - max is accepted by the parser and by the C ABI (a period of 5000 warms up for up to 15 000 bars: TEMA, TRIX)
+// ------------------------------------------------------------------
+
+std::string ruleWithPeriod(const nlohmann::json &row, int value) {
+    nlohmann::json node = row.at("node");
+    if (row.contains("neighbour")) {
+        node.update(row.at("neighbour"));
+    }
+    node[row.at("field").get<std::string>()] = value;
+    // `context: condition` = the node is itself the long rule (a trend condition); else a value node inside a `gt`
+    const nlohmann::json longRule = row.value("context", "value") == "condition"
+                                        ? node
+                                        : nlohmann::json{{"type", "gt"}, {"left", node}, {"right", {{"type", "const"}, {"value", 0}}}};
+    return nlohmann::json{{"version", 1}, {"long", longRule}}.dump();
+}
+
+bool parses(const std::string &ruleJson) {
+    try {
+        (void)st::parseRule(ruleJson);
+        return true;
+    } catch (const std::invalid_argument &) {
+        return false;
+    }
+}
+
+std::vector<double> flattenCandles(const std::vector<st::Candle> &candles) {
+    std::vector<double> flat;
+    for (const st::Candle &c : candles) {
+        flat.insert(flat.end(), {static_cast<double>(c.time), c.openPrice, c.highest, c.lowest, c.closePrice, c.volume});
+    }
+    return flat;
+}
+
+// the C ABI on `ruleJson`: returns its code, fills `error`
+int runRuleAbi(const std::vector<double> &flat, int n, const std::string &ruleJson, std::string &error) {
+    std::vector<double> equity(static_cast<std::size_t>(n)), trades(6 * 1000);
+    std::vector<char> message(256, 'X');
+    int nTrades = 0;
+    double metrics[8] = {};
+    const int rc = run_backtest_rule(flat.data(), n, ruleJson.c_str(), equity.data(), trades.data(), 1000, &nTrades,
+                                     metrics, 10000.0, 10.0, message.data(), static_cast<int>(message.size()));
+    error = std::string(message.data());
+    return rc;
+}
+
+void testPeriodMinimums() {
+    std::printf("\n[N] schema/period-minimums.json: the engine refuses min-1 / max+1 and accepts min / max\n");
+    // enough bars for the longest warm-up the table can ask for (TEMA / TRIX at period 5000 = 15 000 bars)
+    const std::vector<st::Candle> candles = sineCandles(16000);
+    const nlohmann::json table = nlohmann::json::parse(readFile(PERIOD_MINIMUMS_FILE));
+    const std::vector<double> flat = flattenCandles(candles);
+    const int n = static_cast<int>(candles.size());
+    ok(table.at("minimums").size() >= 40, "the table lists every period field (>= 40 rows)");
+    for (const nlohmann::json &row : table.at("minimums")) {
+        const std::string id = row.at("id").get<std::string>();
+        const int min = row.at("min").get<int>();
+        const int max = row.at("max").get<int>();
+
+        expectError(ruleWithPeriod(row, min - 1), "[" + std::to_string(min) + ",");
+        std::string error;
+        const int refusedLow = runRuleAbi(flat, n, ruleWithPeriod(row, min - 1), error);
+        ok(refusedLow == ST_ERR_INVALID_RULE && !error.empty(), id + ": min-1 (" + std::to_string(min - 1) + ") -> code 5 + message");
+
+        std::string acceptError;
+        const int accepted = runRuleAbi(flat, n, ruleWithPeriod(row, min), acceptError);
+        ok(accepted == ST_OK, id + ": min (" + std::to_string(min) + ") -> ST_OK" + (accepted == ST_OK ? "" : " [" + acceptError + "]"));
+
+        ok(!parses(ruleWithPeriod(row, max + 1)), id + ": max+1 (" + std::to_string(max + 1) + ") -> refused by the parser");
+        std::string highError;
+        const int refusedHigh = runRuleAbi(flat, n, ruleWithPeriod(row, max + 1), highError);
+        ok(refusedHigh == ST_ERR_INVALID_RULE && !highError.empty(), id + ": max+1 -> code 5 + message");
+        std::string maxError;
+        const int acceptedMax = runRuleAbi(flat, n, ruleWithPeriod(row, max), maxError);
+        ok(acceptedMax == ST_OK, id + ": max (" + std::to_string(max) + ") -> ST_OK" + (acceptedMax == ST_OK ? "" : " [" + maxError + "]"));
+    }
+}
+
 int main() {
     const std::vector<st::Candle> candles = sineCandles(400);
     testOracle(candles);
@@ -778,7 +885,9 @@ int main() {
     testMultiOutputWiring(candles);
     testMultiOutputWave2(candles);
     testCatalogueWave3();
+    testEveryTypeRefusesStrayKey();
     testCatalogueBacktests();
+    testPeriodMinimums();
 
     std::printf("\n=== %d verifications, %d echec(s) ===\n", checksRun, checksFailed);
     return checksFailed == 0 ? 0 : 1;

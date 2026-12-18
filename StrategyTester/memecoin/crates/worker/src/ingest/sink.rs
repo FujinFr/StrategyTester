@@ -16,12 +16,35 @@ pub enum RecordOutcome {
     AlreadyKnown,
 }
 
-/// The sink could not store the token. Only the message travels: the loop just logs it, and
-/// the driver's own error type stays inside the Mongo adapter.
+/// The sink could not store the token. Only the message and its kind travel: the loop logs it,
+/// and the driver's own error type stays inside the Mongo adapter.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("cannot record the token: {message}")]
 pub struct SinkError {
     pub message: String,
+    /// `true` when the database itself is failing (unreachable, timeout, failover): worth a retry,
+    /// and counted by the breaker. `false` when THIS token was refused (bad document, validator):
+    /// retrying gives the same answer, and it says nothing about the database's health — a
+    /// poison token must never open the breaker and starve the healthy ones.
+    pub transient: bool,
+}
+
+impl SinkError {
+    /// The database is failing: retry, and count it toward the breaker.
+    pub fn transient(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            transient: true,
+        }
+    }
+
+    /// This token was refused: no retry, not counted by the breaker.
+    pub fn rejected(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            transient: false,
+        }
+    }
 }
 
 /// A destination for discovered tokens: MongoDB in production, an in-memory fake in tests.
