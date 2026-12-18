@@ -1,8 +1,8 @@
 // Pure helpers of the tokens pages: status filter ⇄ URL, page merging, chart series, address display.
 import type { UTCTimestamp } from 'lightweight-charts';
 import type { TimeSeriesPoint } from '@/common/components';
-import { HttpError } from '@/common/api/http';
 import { SOL_DECIMALS } from '@/common/utils/format';
+import { isNotFound, mergePages } from './pages';
 import { TOKEN_STATUSES, type CurveSnapshotDto, type TokenDto, type TokenStatus } from '../types';
 
 /** Label of each status, shown by the badge and the filter. */
@@ -20,13 +20,7 @@ export function parseStatus(value: string | null): TokenStatus | undefined {
 
 /** All the loaded pages as one list, a mint kept once (first occurrence) whatever the pages contain. */
 export function mergeTokenPages(pages: ReadonlyArray<{ items: TokenDto[] }>): TokenDto[] {
-  const byMint = new Map<string, TokenDto>();
-  for (const page of pages) {
-    for (const token of page.items) {
-      if (!byMint.has(token.mint)) byMint.set(token.mint, token);
-    }
-  }
-  return [...byMint.values()];
+  return mergePages(pages, (token) => token.mint);
 }
 
 /** "So11…1112": the ends are enough to recognise an address; the full one stays in a title. */
@@ -58,7 +52,7 @@ export function toSolReservesSeries(snapshots: readonly CurveSnapshotDto[]): Tim
 
 /** The pages answer 404 for an unknown mint and 400 for a string that is not an address: both mean "no such token". */
 export function isTokenNotFound(error: unknown): boolean {
-  return error instanceof HttpError && (error.status === 404 || error.status === 400);
+  return isNotFound(error);
 }
 
 /** What the list page tells the detail page through the router state: the filter of the list the user came from. */

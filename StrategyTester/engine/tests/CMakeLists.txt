@@ -163,13 +163,16 @@ target_link_libraries(test_indicators PRIVATE ta-lib::ta-lib)
 # and against the Voie A oracle.
 add_executable(test_parser EXCLUDE_FROM_ALL
   test_parser.cpp
+  ${ENGINE_SRC}/src/bridge/api.cpp
   ${ENGINE_SRC}/src/core/backtest.cpp
   ${ENGINE_SRC}/src/core/metrics.cpp
   ${ENGINE_SRC}/src/strategies/sma_crossover/sma_crossover.cpp
   ${VOIE_B_SRC})
 
-target_include_directories(test_parser PRIVATE ${ENGINE_SRC}/src)
-target_compile_definitions(test_parser PRIVATE SCHEMA_EXAMPLES_DIR="${ENGINE_SRC}/../schema/examples")
+target_include_directories(test_parser PRIVATE ${ENGINE_SRC}/src ${ENGINE_SRC}/include)
+target_compile_definitions(test_parser PRIVATE
+  SCHEMA_EXAMPLES_DIR="${ENGINE_SRC}/../schema/examples"
+  PERIOD_MINIMUMS_FILE="${ENGINE_SRC}/../schema/period-minimums.json")
 target_link_libraries(test_parser PRIVATE ta-lib::ta-lib nlohmann_json::nlohmann_json)
 
 # Voie B catalogue wave 3: the 11 OHLCV leaves (trange, price transforms, sar, ultosc, obv, ad, adosc, mfi)
