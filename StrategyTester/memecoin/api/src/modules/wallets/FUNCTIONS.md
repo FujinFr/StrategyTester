@@ -24,11 +24,11 @@ Routes under `/api/memecoin/watched-wallets`; POST and DELETE need `Authorizatio
   - `decodeCursor` · `splitPage` · `encodeCursor` → src/common/pagination/utils/cursor.utils.ts (shared cursor, same sort key shape)
   - `WalletsRepository.listActive`
   - `toWalletDto` → utils/wallet-mapper.utils.ts
-- `WalletsService.get(address)` — 404 when the address was never added ✅
+- `WalletsService.get(address)` — `WalletNotFoundError` (404) when the address was never added ✅
   - `WalletsRepository.findByAddress` · `toWalletDto`
-- `WalletsService.watch(address)` — brings a removed wallet back, else inserts; 409 when it is already watched ✅
+- `WalletsService.watch(address)` — brings a removed wallet back, else inserts; `WalletAlreadyWatchedError` (409) when it is already watched ✅
   - `WalletsRepository.reactivate` · `WalletsRepository.insert` · `toWalletDto`
-- `WalletsService.unwatch(address)` — deactivates; removing a removed wallet is a no-op, 404 when never added ✅
+- `WalletsService.unwatch(address)` — deactivates; removing a removed wallet is a no-op, `WalletNotFoundError` (404) when never added ✅
   - `WalletsRepository.deactivate` · `WalletsRepository.findByAddress`
 - Helius webhook address sync (`enqueueWebhookSync`) ⬜ not written: the `jobs` queue is `modules/webhooks`
 
@@ -39,6 +39,9 @@ Routes under `/api/memecoin/watched-wallets`; POST and DELETE need `Authorizatio
 - `insert(address)` — null on a duplicate: the unique index decides, even under concurrency ✅
   - `isDuplicateKeyError` → utils/mongo-errors.ts
 - `deactivate(address)` — true when an active wallet was deactivated by this call ✅
+
+## errors/wallets.errors.ts (mapped to HTTP by `ApiExceptionFilter`)
+- `WalletNotFoundError` (404) · `WalletAlreadyWatchedError` (409) — no functions
 
 ## entities/watched-wallet.entity.ts
 - `WatchedWallet` / `WatchedWalletSchema` — `address` (unique), `active`, `createdAt`, `deactivatedAt`; index `(active, createdAt, _id)` ✅

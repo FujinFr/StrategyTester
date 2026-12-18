@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import type { Connection } from 'mongoose';
 import { withTimeout } from '../../../utils/with-timeout';
+import { DatabaseNotConnectedError } from '../errors/health.errors';
 import { PING_TIMEOUT_MS } from '../interfaces/health.interface';
 
 @Injectable()
@@ -13,7 +14,7 @@ export class HealthRepository {
   async ping(): Promise<void> {
     const db = this.connection.db; // undefined until the first connection succeeds
     if (db === undefined) {
-      throw new Error('database is not connected');
+      throw new DatabaseNotConnectedError();
     }
     await withTimeout(db.admin().ping(), PING_TIMEOUT_MS, 'database ping');
   }

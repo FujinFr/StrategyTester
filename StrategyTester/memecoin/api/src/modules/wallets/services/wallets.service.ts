@@ -1,6 +1,7 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
 import { decodeCursor, encodeCursor, splitPage } from '../../../common/pagination/utils/cursor.utils';
+import { WalletAlreadyWatchedError, WalletNotFoundError } from '../errors/wallets.errors';
 import type { ListWalletsQueryDto } from '../dto/wallet.dto';
 import type { WatchedWalletDto, WatchedWalletPageDto } from '../dto/wallet-response.dto';
 import type { IWalletRecord } from '../interfaces/wallet-records.interface';
@@ -24,7 +25,7 @@ export class WalletsService {
   async get(address: string): Promise<WatchedWalletDto> {
     const wallet: IWalletRecord | null = await this.walletsRepository.findByAddress(address);
     if (wallet === null) {
-      throw new NotFoundException('Wallet not found');
+      throw new WalletNotFoundError();
     }
     return toWalletDto(wallet);
   }
@@ -34,7 +35,7 @@ export class WalletsService {
     const wallet: IWalletRecord | null =
       (await this.walletsRepository.reactivate(address)) ?? (await this.walletsRepository.insert(address));
     if (wallet === null) {
-      throw new ConflictException('Wallet already watched');
+      throw new WalletAlreadyWatchedError();
     }
     return toWalletDto(wallet);
   }
@@ -43,7 +44,7 @@ export class WalletsService {
   async unwatch(address: string): Promise<void> {
     const deactivated: boolean = await this.walletsRepository.deactivate(address);
     if (!deactivated && (await this.walletsRepository.findByAddress(address)) === null) {
-      throw new NotFoundException('Wallet not found');
+      throw new WalletNotFoundError();
     }
   }
 }

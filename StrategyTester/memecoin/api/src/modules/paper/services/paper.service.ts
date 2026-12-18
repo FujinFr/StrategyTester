@@ -1,5 +1,5 @@
 // Reads of the paper portfolio. Starting a mode already active → 409 Conflict (start/stop: later wave).
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../../config/env';
 import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
@@ -7,6 +7,7 @@ import { decodeCursor, encodeCursor, splitPage } from '../../../common/paginatio
 import type { ListPositionsQueryDto } from '../dto/paper.dto';
 import type { PortfolioDto, PositionDetailDto, PositionPageDto } from '../dto/paper-response.dto';
 import type { IPositionRecord, IRealizedPnl, IStatusCounts, ITradeRecord } from '../interfaces/paper-records.interface';
+import { PositionNotFoundError } from '../errors/paper.errors';
 import { PaperRepository } from '../repositories/paper.repository';
 import { decimalToU64 } from '../../../utils/decimal128';
 import { toPositionDetailDto, toPositionDto } from '../utils/paper-mapper.utils';
@@ -33,7 +34,7 @@ export class PaperService {
   async get(id: string): Promise<PositionDetailDto> {
     const position: IPositionRecord | null = await this.paperRepository.findById(id);
     if (position === null) {
-      throw new NotFoundException('Position not found');
+      throw new PositionNotFoundError();
     }
     const trades: ITradeRecord[] = await this.paperRepository.tradesOf(position._id);
     return toPositionDetailDto(position, trades);
