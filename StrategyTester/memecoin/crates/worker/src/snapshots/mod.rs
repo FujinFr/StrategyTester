@@ -5,13 +5,16 @@
 //!   (base64 account bytes)          (pure, fixed offsets)            Sol(CurveState) | OtherQuote
 //!                                                                        │ Sol only
 //!                                                                        ▼
-//!                                         doc::CurveSnapshotDoc::new ──► `curvesnapshots`
+//!                              writer::MongoSnapshotWriter::write ──► `curvesnapshots`
+//!                              (CurveSnapshotDoc::new, idempotent insert)
 //! ```
 //!
 //! Read-only: this module only decodes and shapes data, it never builds a transaction.
 
 pub mod account;
 pub mod doc;
+pub mod writer;
 
 pub use account::{DecodeError, DecodedCurve, decode_bonding_curve};
 pub use doc::CurveSnapshotDoc;
+pub use writer::{MongoSnapshotWriter, WriteError, WriteOutcome};
