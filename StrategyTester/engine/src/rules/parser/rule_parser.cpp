@@ -59,6 +59,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <initializer_list>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -157,6 +158,19 @@ namespace st {
             return type.get<std::string>();
         }
 
+        [[noreturn]] void unknownType(const std::string &type, const std::string &path)
+        {
+            fail(path + ".type", "unknown '" + type + "'");
+        }
+
+        [[noreturn]] void notACondition(const std::string &type, const std::string &path)
+        {
+            fail(path + ".type", "'" + type + "' is not a condition (expected gt, crosses_above, and, ...)");
+        }
+
+        // how a node position refuses a type it does not build
+        using Refusal = void (*)(const std::string &type, const std::string &path);
+
         void requireOnlyKeys(const json &node, const std::vector<std::string> &allowed, const std::string &path)
         {
             for (const auto &[key, value] : node.items())
@@ -168,14 +182,20 @@ namespace st {
             }
         }
 
-        // the node's type, after checking it carries no key its type does not define
-        std::string checkedTypeOf(const json &node, const std::string &path)
+        // the node's type, after checking it carries no key its type does not define. Every type the parser
+        // builds has a row in kAllowedKeys (test_parser checks them all with a stray key), so a type without
+        // one is refused here with the position's own message (`refuse`), never let through unchecked.
+        std::string checkedTypeOf(const json &node, const std::string &path, Refusal refuse)
         {
             std::string type = typeOf(node, path);
-            if (const auto it = kAllowedKeys.find(type); it != kAllowedKeys.end())
+            const auto it = kAllowedKeys.find(type);
+            if (it == kAllowedKeys.end())
             {
-                requireOnlyKeys(node, it->second, path);
+                refuse(type, path);
+                // `Refusal` cannot carry [[noreturn]]: never dereference end() if a refusal ever returns
+                throw std::logic_error("parser refusal returned for type '" + type + "'");
             }
+            requireOnlyKeys(node, it->second, path);
             return type;
         }
 
@@ -206,8 +226,9 @@ namespace st {
             return node.find(key) != node.end() ? periodOf(node, key, path) : defaultValue;
         }
 
-        // finite number in ]0, 1000] (schema $defs/positiveNumber); an absent key gives `defaultValue`
-        double positiveNumberOf(const json &node, const char *key, const std::string &path, double defaultValue)
+        // finite number in ]0, upper]; an absent key gives `defaultValue`. The error names the bound.
+        double boundedNumberOf(const json &node, const char *key, const std::string &path, double defaultValue,
+                               double upper)
         {
             const auto it = node.find(key);
             if (it == node.end())
@@ -220,32 +241,25 @@ namespace st {
                 fail(at, "expected a number");
             }
             const double value = it->get<double>();
-            if (!std::isfinite(value) || value <= 0.0 || value > kMaxPositiveNumber)
+            if (!std::isfinite(value) || value <= 0.0 || value > upper)
             {
-                fail(at, "must be in ]0, " + std::to_string(static_cast<int>(kMaxPositiveNumber)) + "]");
+                std::ostringstream bound;
+                bound << "must be in ]0, " << upper << "]";
+                fail(at, bound.str());
             }
             return value;
         }
 
-        // finite number in ]0, 1] (schema: exclusiveMinimum 0, maximum 1); an absent key gives `defaultValue`
+        // finite number in ]0, 1000] (schema $defs/positiveNumber)
+        double positiveNumberOf(const json &node, const char *key, const std::string &path, double defaultValue)
+        {
+            return boundedNumberOf(node, key, path, defaultValue, kMaxPositiveNumber);
+        }
+
+        // finite number in ]0, 1] (schema: exclusiveMinimum 0, maximum 1)
         double unitStepOf(const json &node, const char *key, const std::string &path, double defaultValue)
         {
-            const auto it = node.find(key);
-            if (it == node.end())
-            {
-                return defaultValue;
-            }
-            const std::string at = path + "." + key;
-            if (!it->is_number())
-            {
-                fail(at, "expected a number");
-            }
-            const double value = it->get<double>();
-            if (!std::isfinite(value) || value <= 0.0 || value > 1.0)
-            {
-                fail(at, "must be in ]0, 1]");
-            }
-            return value;
+            return boundedNumberOf(node, key, path, defaultValue, kMaxUnitStep);
         }
 
         // the string at `key` mapped to its enum; `choices` keeps the schema's order for the error message
@@ -271,11 +285,6 @@ namespace st {
                 expected += (expected.empty() ? "" : "|") + choice.first;
             }
             fail(path + "." + key, "expected " + expected);
-        }
-
-        [[noreturn]] void unknownType(const std::string &type, const std::string &path)
-        {
-            fail(path + ".type", "unknown '" + type + "'");
         }
 
         std::unique_ptr<ValueNode> parseValue(const json &node, const std::string &path);
@@ -324,7 +333,7 @@ namespace st {
             return withPath(path, [&] { return std::make_unique<Node>(std::move(source), period); });
         }
 
-        // high/low/close indicator: period only, no source
+        // leaf with a single required period and no source (atr, natr, adx, adxr, cci, willr, dx, mfi)
         template <typename Node>
         std::unique_ptr<ValueNode> hlcNode(const json &node, const std::string &path)
         {
@@ -401,7 +410,8 @@ namespace st {
             return withPath(path, [&] { return std::make_unique<AroonNode>(period, output); });
         }
 
-        // leaf with no parameter at all (trange, obv, ad, price transforms): the allowed-keys table already refused any extra key
+        // leaf with no parameter at all (trange, obv, ad, price transforms): checkedTypeOf already refused
+        // any extra key (test_parser checks every leaf type)
         template <typename Node>
         std::unique_ptr<ValueNode> leafNode(const json &, const std::string &)
         {
@@ -414,13 +424,6 @@ namespace st {
             const int fast = optionalPeriodOf(node, "fast_period", path, 3);
             const int slow = optionalPeriodOf(node, "slow_period", path, 10);
             return withPath(path, [&] { return std::make_unique<AdoscNode>(fast, slow); });
-        }
-
-        // Money flow index: required period (no default in the schema)
-        std::unique_ptr<ValueNode> mfiNode(const json &node, const std::string &path)
-        {
-            const int period = periodOf(node, "period", path);
-            return withPath(path, [&] { return std::make_unique<MfiNode>(period); });
         }
 
         // Parabolic SAR: 2 optional steps (schema defaults 0.02 / 0.2); acceleration <= maximum is checked by the node
@@ -448,7 +451,7 @@ namespace st {
                 {"add", Op::Add}, {"sub", Op::Sub}, {"mul", Op::Mul}, {"div", Op::Div}};
 
             const DepthGuard guard(path);
-            const std::string type = checkedTypeOf(node, path);
+            const std::string type = checkedTypeOf(node, path, &unknownType);
             if (type == "const")
             {
                 const json &value = member(node, "value", path);
@@ -505,8 +508,8 @@ namespace st {
             {
                 return build->second(node, path);
             }
-            // high/low/close indicators: no source, they read the candles directly
-            static const std::unordered_map<std::string, ValueBuilder> hlcNodes = {
+            // leaves: no source, they read the candles directly
+            static const std::unordered_map<std::string, ValueBuilder> leafNodes = {
                 {"atr", &hlcNode<AtrNode>},
                 {"natr", &hlcNode<NatrNode>},
                 {"adx", &hlcNode<AdxNode>},
@@ -514,15 +517,10 @@ namespace st {
                 {"cci", &hlcNode<CciNode>},
                 {"willr", &hlcNode<WillrNode>},
                 {"dx", &hlcNode<DxNode>},
-                {"mfi", &mfiNode},
+                {"mfi", &hlcNode<MfiNode>},
                 {"ultosc", &ultoscNode},
-            };
-            if (const auto build = hlcNodes.find(type); build != hlcNodes.end())
-            {
-                return build->second(node, path);
-            }
-            // parameterless leaves, then the leaves with their own parameters
-            static const std::unordered_map<std::string, ValueBuilder> otherLeaves = {
+                {"adosc", &adoscNode},
+                {"sar", &sarNode},
                 {"trange", &leafNode<TrangeNode>},
                 {"obv", &leafNode<ObvNode>},
                 {"ad", &leafNode<AdNode>},
@@ -530,10 +528,8 @@ namespace st {
                 {"medprice", &leafNode<MedpriceNode>},
                 {"typprice", &leafNode<TyppriceNode>},
                 {"wclprice", &leafNode<WclpriceNode>},
-                {"adosc", &adoscNode},
-                {"sar", &sarNode},
             };
-            if (const auto build = otherLeaves.find(type); build != otherLeaves.end())
+            if (const auto build = leafNodes.find(type); build != leafNodes.end())
             {
                 return build->second(node, path);
             }
@@ -547,7 +543,7 @@ namespace st {
                 {"lte", CompareOp::Lte}, {"eq", CompareOp::Eq}, {"neq", CompareOp::Neq}};
 
             const DepthGuard guard(path);
-            const std::string type = checkedTypeOf(node, path);
+            const std::string type = checkedTypeOf(node, path, &notACondition);
             if (const auto op = compare.find(type); op != compare.end())
             {
                 return std::make_unique<CompareNode>(parseValue(member(node, "left", path), path + ".left"),
@@ -602,7 +598,7 @@ namespace st {
             {
                 return std::make_unique<NotNode>(parseBool(member(node, "operand", path), path + ".operand"));
             }
-            fail(path + ".type", "'" + type + "' is not a condition (expected gt, crosses_above, and, ...)");
+            notACondition(type, path);
         }
 
     } // namespace
