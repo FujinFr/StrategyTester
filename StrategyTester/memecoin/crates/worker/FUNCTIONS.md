@@ -57,4 +57,13 @@ Dependencies: the worker no longer lists `reqwest`, `governor`, `helius`, `pump-
 - ✅ `doc.rs` `CurveSnapshotDoc` (mirror of `curve-snapshot.entity.ts`, camelCase) · `CurveSnapshotDoc::new(token, captured_at, &CurveState)` — ms conversion explicit
   - ✅ `u64_to_decimal128(u64)` (crate) — exact, exponent 0, via `Decimal128::from_str`
 
-Tests: `account_tests.rs` (fixtures = a live SOL curve, its create event as oracle, and a live USDC curve, both captured on 2026-12-17) · unit tests in `doc.rs` · proptest on random bytes and on every `u64`.
+- ✅ `tracker.rs` `Tracker` — pure state machine of the follow-ups (no socket, no clock: `now: Instant` passed in); returns `Action{Subscribe{request_id, address}, Unsubscribe{request_id, subscription}, Write(Snapshot{mint, slot, captured_at, state})}`
+  - ✅ `new(max_live)` (starts disconnected) · `live()` · `stats() -> TrackerStats` (counters for the W6 summary) · `next_deadline()` (may be early, never late)
+  - ✅ `start(mint, address, now, window)` — known mint / full / no `checked_add` → `None`; offline → entry waits for `on_connected`; the window is fixed per token (degraded mode only affects later tokens)
+  - ✅ `on_subscribe_ack(request_id, subscription, now)` — entry ended, replaced or expired → `Unsubscribe` · `on_request_error(request_id)` — refused subscribe ends the token
+  - ✅ `on_account(&AccountUpdate, now, captured_at)` — order: unknown sub → deadline reached → owner ≠ `PUMP_PROGRAM_ID` → decode (error counted, kept; `OtherQuote` ends) → older slot / same state skipped → `Write`; `complete` → `Write` then `Unsubscribe`
+  - ✅ `on_tick(now)` — ends every deadline `<= now` (heap with lazy deletion) · `on_disconnected()` — all `Offline`, ids forgotten · `on_connected(now)` — expire, then resubscribe the rest sorted by mint
+  - ✅ `subscribe(mint)` · `unsubscribe(sub)` · `end(mint, End)` (counts why; only an `Active` link needs `Unsubscribe`) · `next_request_id()` (from 1, never reused)
+- ✅ `account.rs` `PUMP_PROGRAM_ID` — owner of every curve account
+
+Tests: `tracker_tests.rs` (26 tests, synthetic 206-byte accounts) · `account_tests.rs` (fixtures = a live SOL curve, its create event as oracle, and a live USDC curve, both captured on 2026-12-17) · unit tests in `doc.rs` · proptest on random bytes and on every `u64`.

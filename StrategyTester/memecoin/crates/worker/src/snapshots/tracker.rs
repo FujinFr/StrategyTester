@@ -1,0 +1,371 @@
+//! Follow-up of each new token's bonding curve during its observation window (ADR-018, wave W3b).
+//!
+//! Pure state machine: no socket, no clock, no database. The driver (W5) feeds it events with the
+//! current time and carries out the [`Action`]s it returns.
+//!
+//! ```text
+//!            start ──► Pending(request) ──ack──► Active(subscription) ──► Write … ──► gone
+//!                         │                         │   (complete, non-SOL quote, foreign owner,
+//!                         │                         │    deadline reached → Unsubscribe)
+//!   disconnected ──► every entry Offline ──connected──► Pending again (non-expired entries only)
+//! ```
+//!
+//! One deadline per token, fixed at `start`: the degraded budget mode only shortens the window of
+//! tokens started after it. Read-only: the only requests are account (un)subscriptions.
+
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap};
+use std::time::{Duration, Instant};
+
+use chrono::{DateTime, Utc};
+use memecoin_core::CurveState;
+
+use super::account::{DecodedCurve, PUMP_PROGRAM_ID, decode_bonding_curve};
+use crate::pubsub::AccountUpdate;
+
+/// What the driver must do after a tracker call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    /// Send `accountSubscribe` for the curve `address`, with this JSON-RPC id.
+    Subscribe { request_id: u64, address: String },
+    /// Send `accountUnsubscribe` for `subscription`, with this JSON-RPC id.
+    Unsubscribe { request_id: u64, subscription: u64 },
+    /// Store this snapshot in `curvesnapshots`.
+    Write(Snapshot),
+}
+
+/// One state of a curve worth storing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snapshot {
+    pub mint: String,
+    pub slot: u64,
+    /// Reception time of the notification: Solana gives a slot, not a time.
+    pub captured_at: DateTime<Utc>,
+    pub state: CurveState,
+}
+
+/// Counters for the periodic summary log (W6). They only grow.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TrackerStats {
+    pub started: u64,
+    pub already_tracked: u64,
+    pub over_capacity: u64,
+    pub subscribe_refused: u64,
+    pub written: u64,
+    /// Same state as the last one written (e.g. the first notification after a resubscription).
+    pub unchanged: u64,
+    /// Slot older than the last one written.
+    pub stale: u64,
+    pub decode_errors: u64,
+    pub unknown_subscription: u64,
+    pub expired: u64,
+    pub completed: u64,
+    /// Curve quoted in something else than SOL (USDC…): never priced, never written.
+    pub other_quote: u64,
+    /// Account no longer owned by the Pump.fun program (closed, for instance).
+    pub foreign_owner: u64,
+}
+
+/// Where an entry stands with the websocket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Link {
+    /// `accountSubscribe` sent with this request id, no answer yet.
+    Pending(u64),
+    /// Subscribed: notifications carry this subscription id.
+    Active(u64),
+    /// No connection: subscribed again on the next `on_connected`.
+    Offline,
+}
+
+struct Entry {
+    address: String,
+    deadline: Instant,
+    link: Link,
+    /// Last state written, with its slot: filters repeats and late frames.
+    last: Option<(u64, CurveState)>,
+}
+
+/// Why a follow-up ends.
+#[derive(Debug, Clone, Copy)]
+enum End {
+    Expired,
+    Completed,
+    OtherQuote,
+    ForeignOwner,
+}
+
+pub struct Tracker {
+    max_live: usize,
+    connected: bool,
+    last_request_id: u64,
+    /// Followed tokens, by mint.
+    entries: HashMap<String, Entry>,
+    /// Active subscription id → mint.
+    by_subscription: HashMap<u64, String>,
+    /// Pending subscribe request id → mint. Kept after the entry ends, so that a late ack is
+    /// unsubscribed at once instead of leaking a subscription.
+    by_request: HashMap<u64, String>,
+    /// Earliest deadline first. Entries ended early leave a stale item, skipped when popped.
+    deadlines: BinaryHeap<Reverse<(Instant, String)>>,
+    stats: TrackerStats,
+}
+
+impl Tracker {
+    /// `max_live`: most tokens followed at once. Starts disconnected.
+    pub fn new(max_live: usize) -> Self {
+        Self {
+            max_live,
+            connected: false,
+            last_request_id: 0,
+            entries: HashMap::new(),
+            by_subscription: HashMap::new(),
+            by_request: HashMap::new(),
+            deadlines: BinaryHeap::new(),
+            stats: TrackerStats::default(),
+        }
+    }
+
+    pub fn live(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn stats(&self) -> TrackerStats {
+        self.stats
+    }
+
+    /// When the driver should call [`Self::on_tick`] next. May be early (stale item), never late.
+    pub fn next_deadline(&self) -> Option<Instant> {
+        self.deadlines
+            .peek()
+            .map(|Reverse((deadline, _))| *deadline)
+    }
+
+    /// Follows a new token for `window` (chosen by the caller from the budget mode).
+    /// `None` when the token is already followed, the tracker is full, or no connection is up
+    /// (it is then subscribed by the next [`Self::on_connected`]).
+    pub fn start(
+        &mut self,
+        mint: &str,
+        address: &str,
+        now: Instant,
+        window: Duration,
+    ) -> Option<Action> {
+        if self.entries.contains_key(mint) {
+            self.stats.already_tracked += 1;
+            return None;
+        }
+        if self.entries.len() >= self.max_live {
+            self.stats.over_capacity += 1;
+            return None;
+        }
+        // The window is at most one day (settings), so this only guards against a wrong caller.
+        let deadline = now.checked_add(window)?;
+        self.stats.started += 1;
+        self.deadlines.push(Reverse((deadline, mint.to_owned())));
+        let entry = Entry {
+            address: address.to_owned(),
+            deadline,
+            link: Link::Offline,
+            last: None,
+        };
+        self.entries.insert(mint.to_owned(), entry);
+        if !self.connected {
+            return None;
+        }
+        Some(self.subscribe(mint))
+    }
+
+    /// Answer to a subscribe request. Returns an `Unsubscribe` when the token ended meanwhile.
+    pub fn on_subscribe_ack(
+        &mut self,
+        request_id: u64,
+        subscription: u64,
+        now: Instant,
+    ) -> Option<Action> {
+        // Not a pending subscribe (an unsubscribe ack, or a request of a dead connection).
+        let mint = self.by_request.remove(&request_id)?;
+        let Some(entry) = self.entries.get_mut(&mint) else {
+            return Some(self.unsubscribe(subscription));
+        };
+        if entry.link != Link::Pending(request_id) {
+            return Some(self.unsubscribe(subscription));
+        }
+        if entry.deadline <= now {
+            self.end(&mint, End::Expired);
+            return Some(self.unsubscribe(subscription));
+        }
+        entry.link = Link::Active(subscription);
+        self.by_subscription.insert(subscription, mint);
+        None
+    }
+
+    /// The server refused a request. A refused subscription ends the follow-up of its token.
+    pub fn on_request_error(&mut self, request_id: u64) {
+        let Some(mint) = self.by_request.remove(&request_id) else {
+            return;
+        };
+        if self
+            .entries
+            .get(&mint)
+            .is_some_and(|e| e.link == Link::Pending(request_id))
+        {
+            self.entries.remove(&mint);
+            self.stats.subscribe_refused += 1;
+        }
+    }
+
+    /// New state of a subscribed curve, received at `now` (monotonic) / `captured_at` (wall clock).
+    pub fn on_account(
+        &mut self,
+        update: &AccountUpdate,
+        now: Instant,
+        captured_at: DateTime<Utc>,
+    ) -> Vec<Action> {
+        let Some(mint) = self.by_subscription.get(&update.subscription).cloned() else {
+            self.stats.unknown_subscription += 1;
+            return Vec::new();
+        };
+        let Some(entry) = self.entries.get_mut(&mint) else {
+            // Cannot happen: an entry leaves `by_subscription` when it ends. Heal and ignore.
+            self.by_subscription.remove(&update.subscription);
+            self.stats.unknown_subscription += 1;
+            return Vec::new();
+        };
+        if entry.deadline <= now {
+            return self.end(&mint, End::Expired).into_iter().collect();
+        }
+        if update.owner != PUMP_PROGRAM_ID {
+            return self.end(&mint, End::ForeignOwner).into_iter().collect();
+        }
+        let state = match decode_bonding_curve(&update.data) {
+            Ok(DecodedCurve::Sol(state)) => state,
+            Ok(DecodedCurve::OtherQuote) => {
+                return self.end(&mint, End::OtherQuote).into_iter().collect();
+            }
+            Err(_) => {
+                self.stats.decode_errors += 1;
+                return Vec::new();
+            }
+        };
+        if let Some((last_slot, last_state)) = entry.last {
+            if update.slot < last_slot {
+                self.stats.stale += 1;
+                return Vec::new();
+            }
+            if state == last_state {
+                self.stats.unchanged += 1;
+                return Vec::new();
+            }
+        }
+        entry.last = Some((update.slot, state));
+        self.stats.written += 1;
+        let mut actions = vec![Action::Write(Snapshot {
+            mint: mint.clone(),
+            slot: update.slot,
+            captured_at,
+            state,
+        })];
+        if state.complete {
+            actions.extend(self.end(&mint, End::Completed));
+        }
+        actions
+    }
+
+    /// Ends every follow-up whose deadline is `<= now`.
+    pub fn on_tick(&mut self, now: Instant) -> Vec<Action> {
+        let mut actions = Vec::new();
+        while let Some(Reverse((deadline, _))) = self.deadlines.peek() {
+            if *deadline > now {
+                break;
+            }
+            let Some(Reverse((deadline, mint))) = self.deadlines.pop() else {
+                break;
+            };
+            // Skip the stale item of a token that already ended.
+            if self
+                .entries
+                .get(&mint)
+                .is_some_and(|e| e.deadline == deadline)
+            {
+                actions.extend(self.end(&mint, End::Expired));
+            }
+        }
+        actions
+    }
+
+    /// The websocket is gone: its subscription and request ids mean nothing any more.
+    pub fn on_disconnected(&mut self) {
+        self.connected = false;
+        self.by_subscription.clear();
+        self.by_request.clear();
+        for entry in self.entries.values_mut() {
+            entry.link = Link::Offline;
+        }
+    }
+
+    /// A websocket is up: expired tokens are dropped, the others subscribed again (sorted by mint,
+    /// so the order is reproducible).
+    pub fn on_connected(&mut self, now: Instant) -> Vec<Action> {
+        self.connected = true;
+        let mut actions = self.on_tick(now);
+        let mut offline: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|(_, e)| e.link == Link::Offline)
+            .map(|(mint, _)| mint.clone())
+            .collect();
+        offline.sort_unstable();
+        actions.extend(offline.iter().map(|mint| self.subscribe(mint)));
+        actions
+    }
+
+    /// Marks `mint` pending and builds its subscribe request. The entry must exist.
+    fn subscribe(&mut self, mint: &str) -> Action {
+        let request_id = self.next_request_id();
+        let entry = self
+            .entries
+            .get_mut(mint)
+            .expect("subscribe is only called on a followed mint");
+        entry.link = Link::Pending(request_id);
+        self.by_request.insert(request_id, mint.to_owned());
+        Action::Subscribe {
+            request_id,
+            address: entry.address.clone(),
+        }
+    }
+
+    fn unsubscribe(&mut self, subscription: u64) -> Action {
+        Action::Unsubscribe {
+            request_id: self.next_request_id(),
+            subscription,
+        }
+    }
+
+    /// Removes `mint` and counts why. Only an active subscription needs an `Unsubscribe`: a
+    /// pending one is unsubscribed when its ack arrives, an offline one no longer exists.
+    fn end(&mut self, mint: &str, why: End) -> Option<Action> {
+        let entry = self.entries.remove(mint)?;
+        let counter = match why {
+            End::Expired => &mut self.stats.expired,
+            End::Completed => &mut self.stats.completed,
+            End::OtherQuote => &mut self.stats.other_quote,
+            End::ForeignOwner => &mut self.stats.foreign_owner,
+        };
+        *counter += 1;
+        let Link::Active(subscription) = entry.link else {
+            return None;
+        };
+        self.by_subscription.remove(&subscription);
+        Some(self.unsubscribe(subscription))
+    }
+
+    /// Ids start at 1 and never repeat within a process (2^64 requests will not happen).
+    fn next_request_id(&mut self) -> u64 {
+        self.last_request_id += 1;
+        self.last_request_id
+    }
+}
+
+#[cfg(test)]
+#[path = "tracker_tests.rs"]
+mod tests;
