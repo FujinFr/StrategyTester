@@ -16,9 +16,18 @@ use memecoin_worker::handlers::{IngestConfig, SINK_TIMEOUT};
 use memecoin_worker::integrations::pumpportal::NewTokenEvent;
 use memecoin_worker::repositories::{RecordOutcome, SinkError, TokenSink};
 use memecoin_worker::services::BreakerConfig;
+use mongodb::{Client, Database};
 use tokio::net::TcpListener;
 use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::Message;
+
+/// A throw-away MongoDB database with NO collection yet (needs `MONGODB_TEST_URI`).
+pub async fn empty_database(test: &str) -> Database {
+    let uri = std::env::var("MONGODB_TEST_URI").expect("set MONGODB_TEST_URI to run this test");
+    let client = Client::with_uri_str(uri).await.unwrap();
+    let unique = Utc::now().timestamp_nanos_opt().unwrap();
+    client.database(&format!("worker_it_{test}_{unique}"))
+}
 
 /// What the fake storage keeps per mint: the event and the instant it was received.
 pub type Stored = HashMap<String, (NewTokenEvent, DateTime<Utc>)>;

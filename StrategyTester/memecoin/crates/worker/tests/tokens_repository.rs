@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! docker run -d --rm -p 27017:27017 mongo:7
-//! MONGODB_TEST_URI=mongodb://localhost:27017 cargo test -p memecoin-worker --test mongo_sink -- --ignored
+//! MONGODB_TEST_URI=mongodb://localhost:27017 cargo test -p memecoin-worker --test tokens_repository -- --ignored
 //! ```
 //!
 //! Each test uses its own throw-away database and drops it at the end.
@@ -12,22 +12,14 @@ mod common;
 use std::sync::Arc;
 
 use chrono::{TimeZone, Utc};
-use common::{address, create_event};
+use common::{address, create_event, empty_database};
 use memecoin_worker::integrations::pumpportal::parse_new_token;
 use memecoin_worker::repositories::{
     MongoTokenSink, RecordOutcome, TokenSink, unique_mint_index_exists,
 };
 use mongodb::bson::{Bson, Document, doc};
 use mongodb::options::IndexOptions;
-use mongodb::{Client, Database, IndexModel};
-
-/// A throw-away database with NO collection yet.
-async fn empty_database(test: &str) -> Database {
-    let uri = std::env::var("MONGODB_TEST_URI").expect("set MONGODB_TEST_URI to run this test");
-    let client = Client::with_uri_str(uri).await.unwrap();
-    let unique = Utc::now().timestamp_nanos_opt().unwrap();
-    client.database(&format!("worker_it_{test}_{unique}"))
-}
+use mongodb::{Database, IndexModel};
 
 async fn create_mint_index(db: &Database, unique: bool) {
     db.collection::<Document>("tokens")

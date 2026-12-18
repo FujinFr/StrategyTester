@@ -1,11 +1,8 @@
 //! Mirror of `memecoin/api/src/modules/tokens/entities/token.entity.ts`.
 //! A field change there means a change here (and the other way round).
 
-use chrono::{DateTime, Utc};
 use mongodb::bson;
 use serde::{Deserialize, Serialize};
-
-use crate::integrations::pumpportal::NewTokenEvent;
 
 /// Mirror of `TOKEN_STATUSES` (`api/src/interfaces/memecoin.types.ts`): the same strings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,60 +26,14 @@ pub struct TokenDoc {
     pub symbol: String,
     pub creator: String,
     /// A BSON date. ⚠️ Seconds vs milliseconds: BSON dates are **milliseconds** since the Unix
-    /// epoch. The conversion is explicit in [`TokenDoc::from_event`], never a bare number.
+    /// epoch. The conversion is explicit in `repositories::tokens::token_doc_from_event`, never a bare number.
     pub created_at: bson::DateTime,
     pub status: TokenStatus,
 }
 
-impl TokenDoc {
-    /// A freshly discovered token starts as `watched` (the entity's default).
-    /// `created_at` is the reception instant: PumpPortal gives no creation time.
-    pub fn from_event(event: &NewTokenEvent, received_at: DateTime<Utc>) -> Self {
-        Self {
-            mint: event.mint.clone(),
-            name: event.name.clone(),
-            symbol: event.symbol.clone(),
-            creator: event.creator.clone(),
-            created_at: bson::DateTime::from_millis(received_at.timestamp_millis()),
-            status: TokenStatus::Watched,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
-
     use super::*;
-
-    fn event() -> NewTokenEvent {
-        NewTokenEvent {
-            mint: "M".into(),
-            name: "N".into(),
-            symbol: "S".into(),
-            creator: "C".into(),
-        }
-    }
-
-    #[test]
-    fn the_document_has_the_entity_field_names_and_values() {
-        let at = Utc.timestamp_opt(1_800_000_000, 0).unwrap();
-        let doc = bson::to_document(&TokenDoc::from_event(&event(), at)).unwrap();
-        let mut keys: Vec<&str> = doc.keys().map(String::as_str).collect();
-        keys.sort_unstable();
-        assert_eq!(
-            keys,
-            ["createdAt", "creator", "mint", "name", "status", "symbol"]
-        );
-        assert_eq!(doc.get_str("status").unwrap(), "watched");
-    }
-
-    #[test]
-    fn dates_are_milliseconds_not_seconds() {
-        let at = Utc.timestamp_opt(1_800_000_000, 0).unwrap();
-        let doc = TokenDoc::from_event(&event(), at);
-        assert_eq!(doc.created_at.timestamp_millis(), 1_800_000_000_000);
-    }
 
     #[test]
     fn statuses_use_the_mongoose_enum_strings() {

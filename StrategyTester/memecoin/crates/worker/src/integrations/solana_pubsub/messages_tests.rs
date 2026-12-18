@@ -1,4 +1,5 @@
 use super::*;
+use crate::utils::text::SNIPPET_CHARS;
 use proptest::prelude::*;
 
 // Frames captured on 2026-12-17 from the public mainnet endpoint (wss://api.mainnet-beta.solana.com),
