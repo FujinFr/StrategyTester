@@ -8,6 +8,7 @@
 //! The worker only LISTENS: no key, no signature, no transaction, ever.
 
 pub mod ingest;
+pub mod pubsub;
 pub mod settings;
 pub mod snapshots;
 pub mod store;
