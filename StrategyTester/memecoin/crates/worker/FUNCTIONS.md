@@ -51,8 +51,9 @@ nor sends a transaction. The worker creates no index: the API's `syncIndexes` ow
 
 ## store/ — MongoDB side
 - ✅ `token.rs` `TokenDoc` (mirror of `token.entity.ts`, camelCase) · `TokenStatus` (mirror of `TOKEN_STATUSES`) · `TokenDoc::from_event(event, received_at)` — seconds/ms conversion made explicit
-- ✅ `indexes.rs` `unique_mint_index_exists(&Database) -> Result<bool>` — start-up guard: `tokens` has a unique, non-partial index on `mint` alone (missing collection = `false`); the worker still creates NO index
-  - ✅ `has_unique_mint_index(&[IndexModel])` (pure) → `is_single_key_on_mint` · `is_namespace_not_found` (code 26) · `TOKENS_COLLECTION` (also used by `mongo_sink.rs`)
+- ✅ `indexes.rs` `unique_mint_index_exists(&Database)` · `unique_snapshot_index_exists(&Database)` (`curvesnapshots`, keys `token, capturedAt`) — start-up guards; both = `unique_index_exists(db, collection, keys)`: a unique, non-partial index on exactly those keys, in that order (missing collection = `false`); the worker still creates NO index
+  - ✅ `has_unique_index(&[IndexModel], keys)` (pure) → `is_ordered_key_list` → `is_direction` (1 / -1, any numeric spelling) · `is_namespace_not_found` (code 26)
+  - ✅ `TOKENS_COLLECTION` · `SNAPSHOTS_COLLECTION` (`pub(crate)`, re-exported by `store/mod.rs`; also used by `mongo_sink.rs` and `snapshots/writer.rs`)
 - ✅ `wait.rs` `wait_until_ready(what, check, WaitSchedule, &cancel) -> Result<Readiness{Ready, GaveUp, Cancelled}, E>` — start-up wait, 1 s doubling to 10 s, 2 min at most; a failing check ends it (not retried)
 - ✅ `mongo_sink.rs` `MongoTokenSink::record` — `update_one({mint}, {$setOnInsert}).upsert(true)`; duplicate-key error (`is_duplicate_key`, code 11000) = already known · `is_rejection_of_this_document` (write error — unless labelled `RetryableWriteError` or a node-unavailable code (`is_node_unavailable_code`, `NODE_UNAVAILABLE_CODES`: 189, 10107, 11602, 91, 50…) —, invalid argument, BSON serialisation → `rejected`; anything else → `transient`)
 
@@ -67,6 +68,10 @@ Dependencies: the worker no longer lists `reqwest`, `governor`, `helius`, `pump-
   - ✅ `DecodedCurve{Sol(CurveState), OtherQuote}` · `DecodeError{TooShort, BadDiscriminator, BadCompleteFlag}`
 - ✅ `doc.rs` `CurveSnapshotDoc` (mirror of `curve-snapshot.entity.ts`, camelCase) · `CurveSnapshotDoc::new(token, captured_at, &CurveState)` — ms conversion explicit
   - ✅ `u64_to_decimal128(u64)` (crate) — exact, exponent 0, via `Decimal128::from_str`
+- ✅ `writer.rs` `MongoSnapshotWriter::new(&Database)` · `write(mint, captured_at, &CurveState) -> Result<WriteOutcome, WriteError>` — `token_id(mint)` then `insert_one(CurveSnapshotDoc::new(..))`; duplicate key (11000) = `Duplicate` (idempotent per `{token, capturedAt}`); no `tokens` document = `UnknownToken` (not an error, not cached)
+  - ✅ `token_id(mint)` — cache, else `find_one({mint})` projected on `_id` → `cached_id` · `remember_id` (std `Mutex`, never held across an await)
+  - ✅ `TokenIdCache` (`get`, `insert`) — `mint → ObjectId`, 2 048 entries, emptied when full
+  - ✅ `WriteOutcome{Inserted, Duplicate, UnknownToken}` · `WriteError{message}` (thiserror; the driver text carries no URI) · `is_duplicate_key` (copy of `store/mongo_sink.rs`, TODO: share once #129 is merged)
 
 - ✅ `tracker.rs` `Tracker` — pure state machine of the follow-ups (no socket, no clock: `now: Instant` passed in); returns `Action{Subscribe{request_id, address}, Unsubscribe{request_id, subscription}, Write(Snapshot{mint, slot, captured_at, state})}`
   - ✅ `new(max_live)` (starts disconnected) · `live()` · `stats() -> TrackerStats` (counters for the W6 summary) · `next_deadline()` (may be early, never late)
@@ -79,4 +84,4 @@ Dependencies: the worker no longer lists `reqwest`, `governor`, `helius`, `pump-
   - The driver (W5) resolves `mint → ObjectId` then calls `CurveSnapshotDoc::new`; `Snapshot.slot` only serves the late-frame filter.
 - ✅ `account.rs` `PUMP_PROGRAM_ID` — owner of every curve account
 
-Tests: `tracker_tests.rs` (41 tests, synthetic 206-byte accounts) · `account_tests.rs` (fixtures = a live SOL curve, its create event as oracle, and a live USDC curve, both captured on 2026-12-17) · unit tests in `doc.rs` · proptest on random bytes and on every `u64`.
+Tests: `tracker_tests.rs` (41 tests, synthetic 206-byte accounts) · `tests/snapshot_writer.rs` (5, `#[ignore]`, need `MONGODB_TEST_URI`) · cache unit tests in `writer.rs` · `account_tests.rs` (fixtures = a live SOL curve, its create event as oracle, and a live USDC curve, both captured on 2026-12-17) · unit tests in `doc.rs` · proptest on random bytes and on every `u64`.
