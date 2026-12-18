@@ -9,14 +9,14 @@
 - `BacktesterPage()` — form page; on submit runs the backtest and navigates to /results ✅
   - `handleRunBacktest(request)` — calls the API, passes the response through router state ✅
     - `runBacktest(request)` ✅ → api/client.ts
-    - `describeHttpError(e)` ✅ → common/api/describe-http-error.ts · `<ErrorMessage title message>` ✅ → common/components
+    - `describeBacktestError(e)` ✅ → utils/describe-backtest-error.ts · `<ErrorMessage title message>` ✅ → common/components
   - `<StrategyForm onRun>` ✅ → components/StrategyForm.tsx
 
 ## pages/RuleBacktestPage.tsx (Voie B, /backtest/rule)
 - `RuleBacktestPage()` — text → rule preview → market fields → backtest → /results; editing the text drops the rule ✅
   - `handleTranslate()` — `parseStrategy(text)` ✅ → api/client.ts
   - `handleRun()` — validates the market (errors on the fields, nothing sent), then `runRuleBacktest({...request, ruleJson})` ✅ → api/client.ts, utils/market.ts
-  - `describeHttpError(e)` ✅ → common/api/describe-http-error.ts · `<ErrorMessage title message>` ✅ → common/components
+  - `describeBacktestError(e)` ✅ → utils/describe-backtest-error.ts · `<ErrorMessage title message>` ✅ → common/components
   - `<RulePreview>` · `<MarketFields>` ✅ → components/
 
 ## pages/ResultsPage.tsx
@@ -51,7 +51,7 @@
   - `parseParams(raw)` — "10, 30" → [10, 30]; null on any junk token ✅
 - `describeRule(rule)` / `describeNode(node)` — rule AST → readable text; unknown type → TYPE(params) ✅
   - `describeIndicator(node)` — TYPE(source, params…).output ✅
-- `describeHttpError(error)` — any thrown value → `ErrorDescription` (moved to common/api/describe-http-error.ts, tested) ✅
+- `describeBacktestError(error)` (utils/describe-backtest-error.ts, tested) — engine codes 1-5, then 422 (the AI produced no valid rule) and 504/408 (computation too long), else `describeHttpError` → common/api ✅
   - `ErrorDescription { title, detail? }` — French title + the precision line (the backend's `detail` when there is one)
   - `describeEngineCode(code, detail)` — 1 Valeur impossible · 2 Stratégie inconnue du moteur · 3 Erreur de calcul du moteur · 4 Erreur interne du moteur · 5 Règle invalide (detail = JSON path); other codes → undefined ✅
   - `describeStatus(error, detail)` — < 400 « Réponse inattendue du serveur » (non-JSON 2xx: proxy) · 400 · 413 · 422 (rephrase) · 429 (Retry-After via `retryHint`: s up to 90, then min rounded up) · 502 « Backend injoignable » · 503 · 504/408 · other 5xx/4xx ✅

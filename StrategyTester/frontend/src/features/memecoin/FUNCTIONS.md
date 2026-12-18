@@ -52,7 +52,7 @@
 
 ## components/ (⬜ unless stated)
 - `TokenStatusFilter({ value, onChange })` — native select, "Tous" + the 4 statuses ✅
-- `LoadMoreButton({ label, loading, hasMore, endMessage, onClick })` — "Charger plus" of a cursor list: disabled + `aria-busy` while loading; stays mounted on the last page to announce `endMessage` in a polite live region and take the focus the button leaves (only after a click, only if the focus was lost); key it by the list identity ✅ (used by TokensPage and ReservesHistory)
+- `LoadMoreButton({ label, loading, hasMore, endMessage, onClick })` — "Charger plus" of a cursor list: `busy` (aria-disabled, focus kept, clicks ignored) + `aria-busy` while loading; phases idle → requested → loading → idle | ended (`nextPhase`), so a refetch never repeats the end; stays mounted on the last page to announce `endMessage` in a polite live region and take the focus the button leaves (only after a click, only if the focus was lost); key it by the list identity ✅ (used by TokensPage and ReservesHistory)
 - `TokenInfo({ token })` — name, status, full mint + creator, creation instant (UTC) ✅
 - `CurveSnapshotPanel({ snapshot })` — 4 reserves via `formatSol` / `formatTokens` (exact), complete badge, null → message ✅
 - `TokenStatusBadge({ status })` — status → Badge tone (quarantine = warn) → uses common/components Badge ✅
