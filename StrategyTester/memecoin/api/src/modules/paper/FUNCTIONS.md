@@ -20,7 +20,7 @@ An amount is a u64 in lamports (or smallest token units): `Decimal128` in Mongo,
   - `decodeCursor`, `encodeCursor`, `splitPage` → src/common/pagination/utils/cursor.utils.ts
   - `PaperRepository.list`
   - `toPositionDto` → utils/paper-mapper.utils.ts
-- `PaperService.get(id)` — position + its trades oldest first; 404 when unknown ✅
+- `PaperService.get(id)` — position + its trades oldest first; `PositionNotFoundError` (404) when unknown ✅
   - `PaperRepository.findById` · `PaperRepository.tradesOf`
   - `toPositionDetailDto` → utils/paper-mapper.utils.ts
 - `PaperService.portfolio()` — initial capital (`PAPER_INITIAL_CAPITAL_LAMPORTS`), realized PnL, counts by status; `unrealizedPnlLamports` and `maxDrawdownPct` are `null` (they need a current price / an equity curve, not computed yet) ✅
@@ -37,10 +37,13 @@ An amount is a u64 in lamports (or smallest token units): `Decimal128` in Mongo,
 - `closedAmounts()` — streamed (lean cursor) entry/exit of the `closed` positions that have an exit amount (`$ne: null`: a missing field AND an explicit null are skipped) ✅
 - `performance()` · `setMode(mode)` ⬜
 
+## errors/paper.errors.ts (mapped to HTTP by `ApiExceptionFilter`)
+- `PositionNotFoundError` (404) — no functions
+
 ## entities/ · dto/ · interfaces/ · utils/
 - `entities/paper-position.entity.ts` — `PaperPosition`, `PaperPositionSchema` (+ the two keyset indexes) ✅
 - `entities/paper-trade.entity.ts` — `PaperTrade`, `PaperTradeSchema` (+ the `positionId` index) ✅
 - `dto/paper.dto.ts` — `ListPositionsQueryDto` (extends `PageQueryDto` → src/common/pagination/dto/page-query.dto.ts), `PositionParamsDto` (`@IsMongoId`) ✅
 - `dto/paper-response.dto.ts` — `PositionDto`, `TradeDto`, `PositionDetailDto`, `PositionPageDto`, `PortfolioDto` ✅
-- `interfaces/paper-records.interface.ts` — `IPositionRecord`, `ITradeRecord`, `IClosedAmounts`, `IStatusCounts` ✅
+- `interfaces/paper-records.interface.ts` — `IPositionRecord`, `ITradeRecord`, `IClosedAmounts`, `IRealizedPnl`, `IStatusCounts` ✅
 - `utils/paper-mapper.utils.ts` — `toPositionDto`, `toTradeDto`, `toPositionDetailDto` (amounts via `decimalToString`) ✅

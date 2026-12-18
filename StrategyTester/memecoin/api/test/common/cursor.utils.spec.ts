@@ -1,5 +1,5 @@
-import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { CursorMismatchError, InvalidCursorError } from '../../src/common/pagination/errors/pagination.errors';
 import type { ICursor } from '../../src/common/pagination/interfaces/cursor.interface';
 import { decodeCursor, encodeCursor, splitPage } from '../../src/common/pagination/utils/cursor.utils';
 
@@ -26,7 +26,7 @@ describe('encodeCursor / decodeCursor', () => {
     ['a JSON primitive', b64('42')],
     ['an impossible date', b64(JSON.stringify({ at: '2026-02-30T00:00:00.000Z', id: '5f8f8c44b54764421b7156c3' }))],
   ])('answers 400 on %s, never a 500', (_label, cursor) => {
-    expect(() => decodeCursor(cursor)).toThrow(BadRequestException);
+    expect(() => decodeCursor(cursor)).toThrow(InvalidCursorError);
   });
 });
 
@@ -39,22 +39,22 @@ describe('cursor bound to a sort order', () => {
   });
 
   it('answers 400 when a cursor is replayed in the other order, instead of silently paging the wrong way', () => {
-    expect(() => decodeCursor(encodeCursor(at, id, 'asc'), 'desc')).toThrow(BadRequestException);
-    expect(() => decodeCursor(encodeCursor(at, id, 'desc'), 'asc')).toThrow(BadRequestException);
+    expect(() => decodeCursor(encodeCursor(at, id, 'asc'), 'desc')).toThrow(CursorMismatchError);
+    expect(() => decodeCursor(encodeCursor(at, id, 'desc'), 'asc')).toThrow(CursorMismatchError);
   });
 
   it('answers 400 when an order is expected and the cursor carries none', () => {
-    expect(() => decodeCursor(encodeCursor(at, id), 'asc')).toThrow(BadRequestException);
+    expect(() => decodeCursor(encodeCursor(at, id), 'asc')).toThrow(CursorMismatchError);
   });
 
   it('answers 400 when a cursor carrying an order is replayed on a list that has a single one', () => {
-    expect(() => decodeCursor(encodeCursor(at, id, 'asc'))).toThrow(BadRequestException);
+    expect(() => decodeCursor(encodeCursor(at, id, 'asc'))).toThrow(CursorMismatchError);
   });
 
   it('answers 400 on an order that is not a string, whatever the list', () => {
     const cursor = b64(JSON.stringify({ at: at.toISOString(), id: id.toHexString(), o: 5 }));
-    expect(() => decodeCursor(cursor)).toThrow(BadRequestException);
-    expect(() => decodeCursor(cursor, 'asc')).toThrow(BadRequestException);
+    expect(() => decodeCursor(cursor)).toThrow(CursorMismatchError);
+    expect(() => decodeCursor(cursor, 'asc')).toThrow(CursorMismatchError);
   });
 });
 

@@ -2,8 +2,8 @@
 // last row served. The client only echoes it back. A cursor that does not decode is a 400, never a 500.
 // A list that can be read in either order writes its order into the cursor and checks it on the way back: replayed
 // with the other order, the same key would silently page the wrong way.
-import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { CursorMismatchError, InvalidCursorError } from '../errors/pagination.errors';
 import type { ICursor } from '../interfaces/cursor.interface';
 
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
@@ -24,7 +24,7 @@ export function decodeCursor(cursor: string, order?: string): ICursor {
     throw invalidCursor();
   }
   if (o !== order) {
-    throw new BadRequestException('Cursor was issued for another list or order');
+    throw new CursorMismatchError();
   }
   return { at: date, id: new Types.ObjectId(id) };
 }
@@ -45,6 +45,6 @@ function parseJson(cursor: string): unknown {
   }
 }
 
-function invalidCursor(): BadRequestException {
-  return new BadRequestException('Invalid cursor');
+function invalidCursor(): InvalidCursorError {
+  return new InvalidCursorError();
 }
