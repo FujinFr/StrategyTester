@@ -21,8 +21,8 @@ make test-rules     # 132 verifications, 0 echec(s)
 make test-guards    # 27 verifications, 0 echec(s)
 ```
 
-Rappel permanent : `FUNCTIONS.md` de la partie touchée à mettre à jour **dans le même
-changement** que chaque fonction écrite.
+Rappel permanent : la carte des fonctions de la partie touchée (vault Obsidian,
+`Projects/StrategyTester/Fonctions/`) est à mettre à jour **dans la même session** que chaque fonction écrite.
 
 ---
 
