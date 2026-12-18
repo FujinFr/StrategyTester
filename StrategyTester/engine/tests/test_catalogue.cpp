@@ -611,6 +611,16 @@ void testSar() {
     checkNoLookAhead("SAR", [] { return std::make_unique<st::SarNode>(0.02, 0.2); });
 
     // TA-Lib lowers acceleration to maximum when acceleration > maximum. We refuse instead.
+    // the refused value is written with full precision: 1.0000001 is not reported as "1"
+    {
+        std::string message;
+        try {
+            st::SarNode bad(1.0000001, 1.0);
+        } catch (const std::invalid_argument &e) {
+            message = e.what();
+        }
+        ok(message.find("got 1.0000001") != std::string::npos, "SAR acceleration 1.0000001: the message names the exact value");
+    }
     ok(throwsInvalid([] { st::SarNode bad(0.5, 0.1); }), "SAR acceleration > maximum → invalid_argument (TA-Lib would lower it silently)");
     ok(!throwsInvalid([] { st::SarNode good(0.2, 0.2); }), "SAR acceleration == maximum is accepted");
     ok(throwsInvalid([] { st::SarNode bad(0.0, 0.2); }), "SAR acceleration 0 → invalid_argument (schema: > 0)");

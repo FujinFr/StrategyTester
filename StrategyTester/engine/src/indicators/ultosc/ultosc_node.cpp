@@ -13,8 +13,9 @@ namespace st
         , period3_(period3)
     {
         validateTalibPeriod("UltoscNode period1", period1_, 1);
-        validateTalibPeriod("UltoscNode period2", period2_, 1);
-        validateTalibPeriod("UltoscNode period3", period3_, 1);
+        // period1 < period2 < period3 leaves no valid triple below 1 < 2 < 3
+        validateTalibPeriod("UltoscNode period2", period2_, 2);
+        validateTalibPeriod("UltoscNode period3", period3_, 3);
         if (!(period1_ < period2_ && period2_ < period3_))
         {
             throw std::invalid_argument("UltoscNode: periods must be strictly increasing (period1 < period2 < period3), got " +

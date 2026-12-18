@@ -143,13 +143,8 @@ fn usable<'a, T>(
     now: u64,
 ) -> Result<&'a T, Absence> {
     let measured = measure.ok_or(Absence::NotObserved)?;
-    let age_secs = now
-        .checked_sub(measured.observed_at)
-        .ok_or(Absence::ObservedInTheFuture)?;
-    if age_secs > cfg.max_data_age_secs {
-        return Err(Absence::Stale { age_secs });
-    }
-    Ok(&measured.value)
+    // `?` turns a `FreshnessError` into an `Absence` through `From` (score/report.rs).
+    Ok(measured.fresh_at(now, cfg.max_data_age_secs)?)
 }
 
 /// The curve if it is fresh AND consistent and tradable. Both curve factors go through this gate:

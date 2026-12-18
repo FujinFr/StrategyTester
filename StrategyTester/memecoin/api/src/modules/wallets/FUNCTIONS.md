@@ -21,7 +21,7 @@ Routes under `/api/memecoin/watched-wallets`; POST and DELETE need `Authorizatio
 
 ## services/wallets.service.ts
 - `WalletsService.list(query)` — one page: asks for `limit + 1` rows, the extra one only says there is a next page ✅
-  - `decodeCursor` · `splitPage` · `encodeCursor` → modules/tokens/utils/cursor.utils.ts (shared cursor, same sort key shape)
+  - `decodeCursor` · `splitPage` · `encodeCursor` → src/common/pagination/utils/cursor.utils.ts (shared cursor, same sort key shape)
   - `WalletsRepository.listActive`
   - `toWalletDto` → utils/wallet-mapper.utils.ts
 - `WalletsService.get(address)` — 404 when the address was never added ✅
@@ -45,7 +45,7 @@ Routes under `/api/memecoin/watched-wallets`; POST and DELETE need `Authorizatio
 
 ## dto/wallet.dto.ts
 - `WalletDto` — `address` (body of POST, path of GET/DELETE), validated by `IsSolanaAddress` → common/validators ✅
-- `ListWalletsQueryDto` — `limit` (1–200, default 50), `cursor` ✅
+- `ListWalletsQueryDto` — extends `PageQueryDto` (src/common/pagination/: `limit` 1–200 default 50, `cursor`) ✅
 
 ## dto/wallet-response.dto.ts
 - `WatchedWalletDto` — address, active, createdAt, deactivatedAt (ISO strings) ✅

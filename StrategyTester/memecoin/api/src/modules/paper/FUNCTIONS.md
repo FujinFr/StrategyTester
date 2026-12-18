@@ -17,7 +17,7 @@ An amount is a u64 in lamports (or smallest token units): `Decimal128` in Mongo,
 
 ## services/paper.service.ts
 - `PaperService.list(query)` — page of positions, newest first, `nextCursor` null on the last page; 400 on a bad cursor ✅
-  - `decodeCursor`, `encodeCursor`, `splitPage` → ../tokens/utils/cursor.utils.ts
+  - `decodeCursor`, `encodeCursor`, `splitPage` → src/common/pagination/utils/cursor.utils.ts
   - `PaperRepository.list`
   - `toPositionDto` → utils/paper-mapper.utils.ts
 - `PaperService.get(id)` — position + its trades oldest first; 404 when unknown ✅
@@ -40,7 +40,7 @@ An amount is a u64 in lamports (or smallest token units): `Decimal128` in Mongo,
 ## entities/ · dto/ · interfaces/ · utils/
 - `entities/paper-position.entity.ts` — `PaperPosition`, `PaperPositionSchema` (+ the two keyset indexes) ✅
 - `entities/paper-trade.entity.ts` — `PaperTrade`, `PaperTradeSchema` (+ the `positionId` index) ✅
-- `dto/paper.dto.ts` — `ListPositionsQueryDto` (extends `PageQueryDto` → ../tokens/dto/tokens.dto.ts), `PositionParamsDto` (`@IsMongoId`) ✅
+- `dto/paper.dto.ts` — `ListPositionsQueryDto` (extends `PageQueryDto` → src/common/pagination/dto/page-query.dto.ts), `PositionParamsDto` (`@IsMongoId`) ✅
 - `dto/paper-response.dto.ts` — `PositionDto`, `TradeDto`, `PositionDetailDto`, `PositionPageDto`, `PortfolioDto` ✅
 - `interfaces/paper-records.interface.ts` — `IPositionRecord`, `ITradeRecord`, `IClosedAmounts`, `IStatusCounts` ✅
 - `utils/paper-mapper.utils.ts` — `toPositionDto`, `toTradeDto`, `toPositionDetailDto` (amounts via `decimalToString`) ✅

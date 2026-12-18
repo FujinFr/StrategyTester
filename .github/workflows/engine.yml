@@ -43,3 +43,19 @@ jobs:
 
       - name: Harnais C++ (assertions + affichage)
         run: make test-engine
+
+      # Les suites Voie B sont des cibles CMake a part (EXCLUDE_FROM_ALL), hors de test-engine :
+      # une etape par suite, pour voir tout de suite laquelle est rouge. Meme vcpkg, aucune
+      # installation de plus.
+      - name: Noeuds d'AST (Voie B)
+        run: make test-rules
+      - name: Garde-fous Voie B
+        run: make test-guards
+      - name: Equivalence Voie A / Voie B
+        run: make test-equivalence
+      - name: Indicateurs TA-Lib (noeuds)
+        run: make test-indicators
+      - name: Parseur JSON -> AST
+        run: make test-parser
+      - name: Catalogue OHLCV
+        run: make test-catalogue

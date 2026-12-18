@@ -7,7 +7,8 @@ import { parseStrategy, runRuleBacktest } from '../api/client';
 import MarketFields from '../components/MarketFields';
 import RulePreview from '../components/RulePreview';
 import type { BacktestResponse, MarketFieldsValue, ParsedRule } from '../types';
-import { describeHttpError, type ErrorDescription } from '../utils/describe-http-error';
+import type { ErrorDescription } from '@/common/api/describe-http-error';
+import { describeBacktestError } from '../utils/describe-backtest-error';
 import { defaultMarketFields, toMarketRequest, type MarketFieldErrors } from '../utils/market';
 
 // "/backtest/rule" — Voie B: text → rule (local AI) → the user checks it → backtest → /results
@@ -28,7 +29,7 @@ function RuleBacktestPage() {
     try {
       setParsed(await parseStrategy(text));
     } catch (e) {
-      setError(describeHttpError(e));
+      setError(describeBacktestError(e));
     } finally {
       setLoading(null);
     }
@@ -48,7 +49,7 @@ function RuleBacktestPage() {
       const result: BacktestResponse = await runRuleBacktest({ ...marketCheck.request, ruleJson: JSON.stringify(parsed.rule) });
       navigate('/results', { state: result });
     } catch (e) {
-      setError(describeHttpError(e));
+      setError(describeBacktestError(e));
     } finally {
       setLoading(null);
     }

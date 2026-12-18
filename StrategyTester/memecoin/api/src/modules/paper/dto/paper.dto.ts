@@ -1,8 +1,8 @@
 // Transport contract of /api/memecoin/positions (query and path parameters).
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsMongoId, IsOptional } from 'class-validator';
+import { PageQueryDto } from '../../../common/pagination/dto/page-query.dto';
 import { POSITION_STATUSES, type PositionStatus } from '../../../interfaces/memecoin.types';
-import { PageQueryDto } from '../../tokens/dto/tokens.dto';
 
 export class ListPositionsQueryDto extends PageQueryDto {
   @ApiPropertyOptional({ enum: POSITION_STATUSES, description: 'Only the positions in this status' })

@@ -9,25 +9,35 @@ Role: ingestion, pipeline, paper trading — adapters hold no business rule. REA
 nor sends a transaction. The worker creates no index: the API's `syncIndexes` owns schema and indexes.
 
 ## main.rs — binary
-- ✅ `main()` — settings → signal task (before any slow step) → Mongo client (`server_selection_timeout` 5 s unless the URI sets one) + ping → refuses to start without the unique `tokens.mint` index → `run_ingestion`
+- ✅ `main()` — settings → signal task (before any slow step) → Mongo client (`server_selection_timeout` 5 s unless the URI sets one) + ping → waits up to 2 min for the unique `tokens.mint` index (`wait_until_ready`), then refuses to start without it → `run_ingestion`
   - ✅ `cancel_on_signal(token)` — Ctrl-C / SIGTERM → `token.cancel()`
-  - → `Settings::from_env`, `unique_mint_index_exists`, `MongoTokenSink::new`, `run_ingestion`
+  - → `Settings::from_env`, `wait_until_ready(unique_mint_index_exists)`, `MongoTokenSink::new`, `run_ingestion`
 
 ## settings.rs — environment, validated at start
-- ✅ `Settings::from_env()` / `from_environment(env)` — `MONGODB_URI`, `PUMPPORTAL_WS_URL`, `RECONNECT_MIN_MS`, `RECONNECT_MAX_MS`, `IDLE_TIMEOUT_SECS`
-  - ✅ `validate(raw)` → `database_name(uri)` (the URI must name the database) · `check_ws_url(url)` (ws/wss + host)
+- ✅ `Settings::from_env()` / `from_environment(env)` — `MONGODB_URI`, `PUMPPORTAL_WS_URL`, `RECONNECT_MIN_MS`, `RECONNECT_MAX_MS`, `IDLE_TIMEOUT_SECS`, and the optional snapshot block (below)
+  - ✅ `validate(raw)` → `database_name(uri)` (the URI must name the database) · `check_ws_url(variable, url)` (ws/wss + host; names the variable) · `snapshot_settings(raw)`
 - ✅ `Secret` — `Debug`/`Display` print `***`; `expose()` only where the value goes to a driver
 - ✅ `ws_host_for_logs(url)` — host only, safe to log
+- ✅ `snapshot_settings(raw) -> Option<SnapshotSettings>` — `None` without `HELIUS_WS_URL` (empty = absent; the other snapshot variables are then not range-checked); `SNAPSHOT_WINDOW_SECS` 1..=86400 (default 120), `SNAPSHOT_DEGRADED_WINDOW_SECS` 1..=window (60), `SNAPSHOT_MAX_LIVE` 1..=1000 (900), `HELIUS_MONTHLY_CREDITS` > 0 (1 000 000), `HELIUS_BUDGET_PERCENT` 1..=100 (80)
+
+## credits.rs — Helius credit meter (pure, ADR-018)
+- ✅ `CreditMeter::new(monthly_credits, percent)` · `record_bytes(bytes, now) -> Option<BudgetMode>` (20 µcredits/byte, u128) · `evaluate(now) -> Option<BudgetMode>` (Some = transition) · `mode()` · `used_credits()` · `used_micro_credits()`
+  - ✅ `monotonic(now)` (the clock never goes back) → `roll_month(now)` (new UTC month = count reset; window cached) → `month_window(now)` · `reassess(now)` → `millis`
+  - `BudgetMode{Normal, Degraded}` — Degraded iff used > percent % of the linear allowance AND > 1 % of the month; back to Normal under 95 % of the threshold (hysteresis)
+- Tests: `credits_tests.rs` (exact boundaries, leap February, clock going back, hysteresis, proptests)
 
 ## ingest/ — discovery of new tokens
 - ✅ `event.rs` `parse_new_token(&str) -> Result<NewTokenEvent, ParseError>` — pure; requires `txType == "create"`, `mint`, `traderPublicKey`, `name`, `symbol` (the last two cleaned, not refused; refused only if empty once cleaned); numeric fields deliberately NOT read (units unconfirmed)
-  - ✅ `is_base58_address` · `sanitize_text` (drops control chars + bidi overrides, trims, caps at 256 chars) → `is_direction_override` · `snippet` (bounded text for errors)
-- ✅ `sink.rs` `trait TokenSink { record(&NewTokenEvent, received_at) -> Result<RecordOutcome, SinkError> }` — idempotent per mint · `RecordOutcome{Inserted, AlreadyKnown}` · `SinkError{message}`
+  - ✅ `is_base58_address` · `sanitize_text` (drops control chars + every `Default_Ignorable_Code_Point` — zero-width, bidi, BOM, tags, variation selectors —, trims, caps at 256 chars) → `is_default_ignorable` · `is_line_break` (U+2028/2029) · `snippet` (bounded text for errors); a server notice is cleaned the same way
+- ✅ `sink.rs` `trait TokenSink { record(&NewTokenEvent, received_at) -> Result<RecordOutcome, SinkError> }` — idempotent per mint · `RecordOutcome{Inserted, AlreadyKnown}` · `SinkError{message, transient}` — `SinkError::transient` (database failing: retried, counted by the breaker) / `SinkError::rejected` (this document refused: neither)
+- ✅ `breaker.rs` `SinkBreaker` — circuit breaker in front of the sink, lives across sessions: `gate(now) -> Gate{Write, Skip}` (skips counted) · `on_success() -> skipped` (the database answered — a write or a refusal: closes) · `on_failure(now) -> opened` · `skipped_so_far()` (running gap, not reset) · `BreakerConfig{open_after: 3, cooldown: 30 s}`
 - ✅ `run.rs` `run_ingestion(config, &sink, &cancel)` — reconnect loop (backon: exponential, jitter, reset after a healthy session)
-  - ✅ `IngestConfig{url, reconnect_min, reconnect_max, idle_timeout, healthy_after}` · `SessionEnd{Cancelled, Closed, Failed}` (+ `reason()`)
-  - ✅ `run_session` — connect (timeout) → send `SUBSCRIBE_NEW_TOKEN` → read loop (`biased` `select!`: cancellation first); idle = no TEXT message for `idle_timeout` (pings do not count); each write bounded by `SINK_TIMEOUT` (10 s, retries included) and cancellable
-    - ✅ `handle_text(text, &sink, received_at)` — parse then record; `received_at` taken at reception; never stops the loop
-      - ✅ `record_with_retry(sink, event, received_at)` — `SINK_ATTEMPTS` (3) tries in all, short `backon` exponential wait (100 ms → 1 s) between them; then the token is dropped (decision, logged)
+  - ✅ `IngestConfig{url, reconnect_min, reconnect_max, idle_timeout, healthy_after, sink_breaker, sink_timeout}` · `SessionEnd{Cancelled, Closed, Failed}` (+ `reason()`)
+  - ✅ `run_session` — connect (timeout) → send `SUBSCRIBE_NEW_TOKEN` → read loop (`biased` `select!`: cancellation first); idle = no TEXT message for `idle_timeout` (pings do not count); each write bounded by `IngestConfig.sink_timeout` (`SINK_TIMEOUT`, 10 s in prod, retries included) and cancellable
+    - ✅ `handle_text(text, &sink, &mut breaker, received_at)` — parse, breaker gate (open → token skipped at once), record; `received_at` taken at reception; never stops the loop
+      - ✅ `note_lost_token(breaker)` — a lost token (transient error after retries, or `sink_timeout`) feeds the breaker; logs at `warn` each time it (re)opens, with `skipped_so_far`. A refused token (`SinkError::rejected`) is neither retried nor counted
+      - ✅ `note_database_answered(breaker)` — a write or a refusal: `on_success()` closes the breaker, logs the skipped tokens once
+      - ✅ `record_with_retry(sink, event, received_at)` — `SINK_ATTEMPTS` (3) tries in all (transient errors only), short `backon` exponential wait (100 ms → 1 s) between them; then the token is dropped (decision, logged)
   - ✅ `new_backoff(config)` · `socket_limits()` (256 KiB max message)
 
 ## pubsub/ — Solana JSON-RPC websocket messages (pure, no socket)
@@ -43,9 +53,10 @@ nor sends a transaction. The worker creates no index: the API's `syncIndexes` ow
 - ✅ `token.rs` `TokenDoc` (mirror of `token.entity.ts`, camelCase) · `TokenStatus` (mirror of `TOKEN_STATUSES`) · `TokenDoc::from_event(event, received_at)` — seconds/ms conversion made explicit
 - ✅ `indexes.rs` `unique_mint_index_exists(&Database) -> Result<bool>` — start-up guard: `tokens` has a unique, non-partial index on `mint` alone (missing collection = `false`); the worker still creates NO index
   - ✅ `has_unique_mint_index(&[IndexModel])` (pure) → `is_single_key_on_mint` · `is_namespace_not_found` (code 26) · `TOKENS_COLLECTION` (also used by `mongo_sink.rs`)
-- ✅ `mongo_sink.rs` `MongoTokenSink::record` — `update_one({mint}, {$setOnInsert}).upsert(true)`; duplicate-key error (`is_duplicate_key`, code 11000) = already known
+- ✅ `wait.rs` `wait_until_ready(what, check, WaitSchedule, &cancel) -> Result<Readiness{Ready, GaveUp, Cancelled}, E>` — start-up wait, 1 s doubling to 10 s, 2 min at most; a failing check ends it (not retried)
+- ✅ `mongo_sink.rs` `MongoTokenSink::record` — `update_one({mint}, {$setOnInsert}).upsert(true)`; duplicate-key error (`is_duplicate_key`, code 11000) = already known · `is_rejection_of_this_document` (write error — unless labelled `RetryableWriteError` or a node-unavailable code (`is_node_unavailable_code`, `NODE_UNAVAILABLE_CODES`: 189, 10107, 11602, 91, 50…) —, invalid argument, BSON serialisation → `rejected`; anything else → `transient`)
 
-Tests: unit in each module · `tests/ingest_loop.rs` (fake WS server on 127.0.0.1, `FakeSink` / `FlakySink` / `BrokenSink` / `HangingSink`) · `tests/mongo_sink.rs` (3 tests, `#[ignore]`, need `MONGODB_TEST_URI` — see the file header) · `tests/common/mod.rs` (helpers).
+Tests: unit in each module · `tests/ingest_loop.rs` (fake WS server on 127.0.0.1, `FakeSink` / `FlakySink` / `BrokenSink` / `HangingSink` / `RejectingSink` / `ScriptedSink` (`Answer::{Fail, Refuse}` per call); `Script::WaitThenHold` for a delayed connection) · `tests/mongo_sink.rs` (3 tests, `#[ignore]`, need `MONGODB_TEST_URI` — see the file header) · `tests/common/mod.rs` (helpers).
 
 Dependencies: the worker no longer lists `reqwest`, `governor`, `helius`, `pump-rust-client` (unused; `pump-rust-client` can build transactions, which this read-only worker must never do). They come back with the wave that uses them.
 
