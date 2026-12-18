@@ -8,6 +8,8 @@
 //! **milliseconds**: divide by 1 000 at the worker's boundary, never inside the core. A value left
 //! in milliseconds reads as ~1 000× in the future and quarantines every criterion.
 
+use thiserror::Error;
+
 use crate::curve::CurveState;
 
 /// A share expressed in basis points (1/10 000): `2 500` = 25 %. Integers only, never `f64`.
@@ -26,6 +28,32 @@ pub struct Measured<T> {
     pub value: T,
     /// When it was observed, in Unix seconds.
     pub observed_at: u64,
+}
+
+/// Why a measurement cannot be used at a given instant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum FreshnessError {
+    /// Observed more than the allowed age ago.
+    #[error("observed {age_secs} s ago, older than the allowed age")]
+    Stale { age_secs: u64 },
+    /// Dated after "now": a clock skew, never treated as fresh.
+    #[error("observed after now (clock skew)")]
+    InTheFuture,
+}
+
+impl<T> Measured<T> {
+    /// The value if it was observed at most `max_age_secs` before `now` (the limit included).
+    /// The one freshness rule of the crate: the filters and the score both read it.
+    pub fn fresh_at(&self, now: u64, max_age_secs: u64) -> Result<&T, FreshnessError> {
+        // `checked_sub` is `None` when `observed_at > now`: no underflow, an explicit refusal.
+        let age_secs = now
+            .checked_sub(self.observed_at)
+            .ok_or(FreshnessError::InTheFuture)?;
+        if age_secs > max_age_secs {
+            return Err(FreshnessError::Stale { age_secs });
+        }
+        Ok(&self.value)
+    }
 }
 
 /// Which authorities of the token are still active (a revoked authority is the normal case).

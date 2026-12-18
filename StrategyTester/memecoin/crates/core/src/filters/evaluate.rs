@@ -1,7 +1,7 @@
 //! The decision: run every criterion, collect every reason, keep the worst status.
 
 use super::config::{FilterConfig, ValidConfig};
-use super::observation::{Bps, FULL_BPS, Measured, TokenObservation};
+use super::observation::{Bps, FULL_BPS, FreshnessError, Measured, TokenObservation};
 use super::report::{Criterion, FilterReport, Reason, Status};
 use crate::error::CoreError;
 
@@ -207,17 +207,16 @@ fn fresh<'a, T>(
 ) -> Result<&'a T, Reason> {
     // `ok_or` turns `Option` into `Result`; `?` returns the `Err` straight away.
     let measured = measure.ok_or(Reason::Missing { criterion })?;
-    let age_secs = now
-        .checked_sub(measured.observed_at)
-        .ok_or(Reason::ObservedInTheFuture { criterion })?;
-    if age_secs > cfg.max_data_age_secs {
-        return Err(Reason::Stale {
-            criterion,
-            age_secs,
-            max_age_secs: cfg.max_data_age_secs,
-        });
-    }
-    Ok(&measured.value)
+    measured
+        .fresh_at(now, cfg.max_data_age_secs)
+        .map_err(|unfresh| match unfresh {
+            FreshnessError::InTheFuture => Reason::ObservedInTheFuture { criterion },
+            FreshnessError::Stale { age_secs } => Reason::Stale {
+                criterion,
+                age_secs,
+                max_age_secs: cfg.max_data_age_secs,
+            },
+        })
 }
 
 /// "At most" criterion on a share in bps. A share above 100 % is impossible: corrupt data.

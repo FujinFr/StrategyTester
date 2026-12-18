@@ -17,5 +17,5 @@ mod tests;
 pub use config::{ConfigError, FilterConfig, ValidConfig};
 pub use evaluate::evaluate;
 pub(crate) use observation::FULL_BPS;
-pub use observation::{Authorities, Bps, Measured, TokenObservation};
+pub use observation::{Authorities, Bps, FreshnessError, Measured, TokenObservation};
 pub use report::{Criterion, FilterReport, Reason, Status};
