@@ -14,10 +14,10 @@
 ## services/tokens.service.ts
 - `TokensService.list(query)` — page of tokens, newest first; `{ items, nextCursor }` ✅
   - `decodeCursor` · `TokensRepository.list(status, after, limit + 1)` · `splitPage` · `toTokenDto` · `encodeCursor`
-- `TokensService.get(mint)` — token + latest snapshot; 404 when unknown ✅
-  - `requireToken(mint)` → `TokensRepository.findByMint` · `TokensRepository.latestSnapshot` · `toTokenDetailDto`
+- `TokensService.get(mint)` — token + latest snapshot; `TokenNotFoundError` (404) when unknown ✅
+  - `requireToken(mint)` (private) → `TokensRepository.findByMint` · `TokensRepository.latestSnapshot` · `toTokenDetailDto`
 - `TokensService.history(mint, query)` — snapshots, `capturedAt` ascending (default) or descending (`order`), within [from, to], paginated ✅
-  - `toRange(query)` (400 when from > to) → `toInstant(name, value)` (`parseIsoDateTime`, 400 on Invalid Date) · `decodeCursor(cursor, order)` (400 on a cursor of the other order) · `requireToken` · `TokensRepository.history` · `splitPage` · `toSnapshotDto` · `encodeCursor(…, order)`
+  - `toRange(query)` → utils/token-range.utils.ts · `decodeCursor(cursor, order)` (`CursorMismatchError` on a cursor of the other order) · `requireToken` · `TokensRepository.history` · `splitPage` · `toSnapshotDto` · `encodeCursor(…, order)`
 
 ## repositories/tokens.repository.ts (read-only: the Rust worker writes; models typed with the lean records, see the file header)
 - `TokensRepository.list(status, after, take)` — keyset: `(createdAt, _id)` descending, `after` = decoded cursor ✅
@@ -26,11 +26,18 @@
 - `TokensRepository.history(token, range, after, take, order)` — `capturedAt` asc/desc (unique per token: one index range scan forward or backward, no SORT; cursor `$gt` asc / `$lt` desc; `after.id` unused), `range` inclusive ✅
 
 ## Pagination
-`decodeCursor` · `encodeCursor` · `splitPage` · `ICursor` · `PageQueryDto` → `src/common/pagination/` (shared with `paper` and `wallets`).
+`decodeCursor` · `encodeCursor` · `splitPage` · `ICursor` · `PageQueryDto` · `InvalidCursorError` → `src/common/pagination/` (shared with `paper` and `wallets`).
 
 ## utils/token-mapper.utils.ts (entity record → response DTO; dates ISO strings, Decimal128 → exact decimal strings)
 - every amount → `decimalToString` (src/utils/decimal128.ts): plain digits for a u64, the stored text otherwise ✅
 - `toTokenDto(token)` · `toSnapshotDto(snapshot)` · `toTokenDetailDto(token, latest)` ✅
+
+## utils/token-range.utils.ts (pure)
+- `toRange(query)` — the optional inclusive [from, to] window of a history request; `InvalidTimeRangeError` (400) when from > to ✅
+  - `toInstant(parameter, value)` — `parseIsoDateTime` → `Date`; `InvalidInstantError` (400) on an Invalid Date, which would otherwise reach Mongo as a CastError (500) ✅ (private)
+
+## errors/tokens.errors.ts (mapped to HTTP by `ApiExceptionFilter`)
+- `TokenNotFoundError` (404) · `InvalidTimeRangeError` (400) · `InvalidInstantError` (400) — no functions
 
 ## interfaces/token-records.interface.ts
 - `ITokenRecord` · `ISnapshotRecord` (lean results) · `ITimeRange` — types (`ICursor` → `src/common/pagination/interfaces/`)

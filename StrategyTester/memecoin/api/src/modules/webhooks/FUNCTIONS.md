@@ -31,4 +31,4 @@
 - `HeliusAcceptedDto` — the 200 answer `{ accepted, duplicates }` ✅
 
 ## dto/helius-webhook.dto.ts
-- `HeliusEventDto` (+ `HeliusNativeTransferDto`, `HeliusTokenTransferDto`) — class-validator + Swagger-documented DTOs of one event; the body is an array of them
+- `HeliusEventDto` (+ `HeliusNativeTransferDto`, `HeliusTokenTransferDto`) — class-validator + Swagger-documented DTOs of one event; the body is an array of them ✅ (`timestamp` is the Helius Unix time in seconds: an external format, kept as received in the job payload)

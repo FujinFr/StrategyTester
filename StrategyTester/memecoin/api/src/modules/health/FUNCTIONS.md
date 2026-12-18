@@ -14,8 +14,11 @@
   - `HealthRepository.ping()` ✅
 
 ## repositories/health.repository.ts
-- `HealthRepository.ping()` — `connection.db.admin().ping()`, bounded by `PING_TIMEOUT_MS` (2 s); throws at once when the connection has never succeeded (`db` undefined) ✅
+- `HealthRepository.ping()` — `connection.db.admin().ping()`, bounded by `PING_TIMEOUT_MS` (2 s); throws `DatabaseNotConnectedError` at once when the connection has never succeeded (`db` undefined) ✅
   - `withTimeout` → utils/with-timeout.ts
+
+## errors/health.errors.ts
+- `DatabaseNotConnectedError` — caught by `HealthService.check` (→ `db: 'down'`), never reaches the filter — no functions
 
 ## interfaces/health.interface.ts
 - `IHealthStatus` (the union of the two answers) · `PING_TIMEOUT_MS`
