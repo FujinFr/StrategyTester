@@ -38,7 +38,8 @@ Each: `<Name>.tsx` + `.stories.tsx` (+ `.css` using tokens.css). A new reusable 
 - `formatNumber(value, digits)` ✅ · `formatPercent(value, digits)` ✅ — non-finite → "—"
 - `formatIsoUtc(iso)` ✅ — an API ISO date → same text as `formatUtc`; unreadable → "—"
 - `SOL_DECIMALS` ✅ — 9, the only place lamports' base is written (also used by `lamportsToSolNumber`)
-- `formatUtc(ms)` ✅ — dd/MM/yyyy HH:mm UTC; non-finite → "—"
+- `formatIsoUtcSeconds(iso)` ✅ — same, to the second (a simulated latency must be visible)
+- `formatUtc(ms, pattern?)` ✅ — dd/MM/yyyy HH:mm UTC (or `pattern`); non-finite → "—"
 - `formatSol(lamports, digits=4)` ✅ — u64 decimal string → "0,0213 SOL", exact via BigInt; non-zero below precision → "< 0,0001"; not a u64 (non-digits, > 20 digits, > 2^64-1) → "—"; `digits` clamped to 0..decimals, NaN → 0
 - `formatTokens(units, digits=2)` ✅ — same for token units (6 decimals)
   - `formatFixedPoint(raw, decimals, digits)` — the BigInt rounding half up, fr-FR grouping

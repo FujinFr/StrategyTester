@@ -1,8 +1,8 @@
 // TokenInfo — the identity of a token: name, symbol, status, full mint and creator addresses, creation instant.
 import { formatIsoUtc } from '@/common/utils/format';
 import type { TokenDto } from '../types';
+import { DefinitionList } from './DefinitionList';
 import { TokenStatusBadge } from './TokenStatusBadge';
-import './TokenInfo.css';
 
 export interface TokenInfoProps {
   token: TokenDto;
@@ -10,17 +10,14 @@ export interface TokenInfoProps {
 
 export function TokenInfo({ token }: TokenInfoProps) {
   return (
-    <dl className="st-token-info">
-      <dt>Nom</dt>
-      <dd>{token.name} ({token.symbol})</dd>
-      <dt>Statut</dt>
-      <dd><TokenStatusBadge status={token.status} /></dd>
-      <dt>Mint</dt>
-      <dd className="st-num st-token-info__address">{token.mint}</dd>
-      <dt>Créateur</dt>
-      <dd className="st-num st-token-info__address">{token.creator}</dd>
-      <dt>Créé le (UTC)</dt>
-      <dd className="st-num">{formatIsoUtc(token.createdAt)}</dd>
-    </dl>
+    <DefinitionList
+      rows={[
+        { label: 'Nom', value: `${token.name} (${token.symbol})` },
+        { label: 'Statut', value: <TokenStatusBadge status={token.status} /> },
+        { label: 'Mint', value: token.mint, address: true },
+        { label: 'Créateur', value: token.creator, address: true },
+        { label: 'Créé le (UTC)', value: <span className="st-num">{formatIsoUtc(token.createdAt)}</span> },
+      ]}
+    />
   );
 }
