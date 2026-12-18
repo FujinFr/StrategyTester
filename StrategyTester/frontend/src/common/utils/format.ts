@@ -1,4 +1,4 @@
-// Number / date formatting, native Intl (no dependency). Dates always in UTC, explicitly.
+// Number / date formatting, native Intl. An instant is shown in the reader's zone (formatInstant); a fixed day in UTC (formatUtc).
 // Docs: Intl.NumberFormat https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat
 //       date-fns + @date-fns/utc ({ in: utc }) https://date-fns.org/docs/Getting-Started
 import { format } from 'date-fns';
@@ -52,14 +52,43 @@ function formatFixedPoint(raw: string, decimals: number, digits: number): string
   return `${whole}${fraction}`;
 }
 
-/** An ISO 8601 string from the API → "dd/MM/yyyy HH:mm" in UTC; unreadable → "—". */
-export function formatIsoUtc(iso: string): string {
-  return formatUtc(Date.parse(iso));
+/**
+ * An instant from the API (ISO 8601) → "dd/MM/yyyy HH:mm" in the zone of the reader: the browser's, or `timeZone` (an IANA
+ * name, for tests or a place's zone). For moments whose hour matters; a fixed day goes through `formatUtc`. Unreadable → "—".
+ */
+export function formatInstant(iso: string, timeZone?: string): string {
+  return formatInZone(Date.parse(iso), false, timeZone);
 }
 
-/** An ISO 8601 string → "dd/MM/yyyy HH:mm:ss" in UTC, when seconds matter (a simulated latency); unreadable → "—". */
-export function formatIsoUtcSeconds(iso: string): string {
-  return formatUtc(Date.parse(iso), 'dd/MM/yyyy HH:mm:ss');
+/** Same as `formatInstant`, to the second ("dd/MM/yyyy HH:mm:ss"): a simulated latency must be visible. */
+export function formatInstantSeconds(iso: string, timeZone?: string): string {
+  return formatInZone(Date.parse(iso), true, timeZone);
+}
+
+const zoneFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** One formatter per (zone, seconds) pair: building an Intl.DateTimeFormat per table cell is slow. */
+function zoneFormatter(withSeconds: boolean, timeZone: string | undefined): Intl.DateTimeFormat {
+  const cacheKey = `${timeZone ?? ''}|${withSeconds}`;
+  let formatter: Intl.DateTimeFormat | undefined = zoneFormatters.get(cacheKey);
+  if (formatter === undefined) {
+    formatter = new Intl.DateTimeFormat('fr-FR', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+      second: withSeconds ? '2-digit' : undefined, hourCycle: 'h23',
+    });
+    zoneFormatters.set(cacheKey, formatter);
+  }
+  return formatter;
+}
+
+/** Built from `formatToParts`, not from the locale's own pattern: the output stays "dd/MM/yyyy HH:mm" on every engine. An invalid `timeZone` throws a RangeError (programmer error). */
+function formatInZone(ms: number, withSeconds: boolean, timeZone: string | undefined): string {
+  if (!Number.isFinite(ms)) return NOT_A_NUMBER;
+  const part: Record<string, string> = {};
+  for (const { type, value } of zoneFormatter(withSeconds, timeZone).formatToParts(ms)) part[type] = value;
+  const hour: string = part.hour === '24' ? '00' : part.hour; // old engines write midnight as 24 under h23
+  const time: string = `${hour}:${part.minute}${withSeconds ? `:${part.second}` : ''}`;
+  return `${part.day}/${part.month}/${part.year} ${time}`;
 }
 
 /** Epoch ms → "dd/MM/yyyy HH:mm" (or `pattern`), in UTC whatever the machine zone; NaN (an unreadable date) → "—" instead of a render crash. */
