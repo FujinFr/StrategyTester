@@ -71,7 +71,7 @@ pub fn parse_new_token(text: &str) -> Result<NewTokenEvent, ParseError> {
             return Err(ParseError::ServerError(snippet(&errors.to_string())));
         }
         if let Some(message) = object.get("message").and_then(Value::as_str) {
-            return Err(ParseError::Notice(snippet(message)));
+            return Err(ParseError::Notice(snippet(&sanitize_text(message))));
         }
     }
     if tx_type != Some("create") {
@@ -114,20 +114,52 @@ fn is_base58_address(text: &str) -> bool {
     ADDRESS_LEN.contains(&text.len()) && text.chars().all(|c| BASE58.contains(c))
 }
 
-/// Makes creator-written text safe to store and to log: control characters and invisible
-/// direction overrides are dropped (a newline would forge a log line, U+202E would reverse the
-/// display), the ends are trimmed, and the length is capped at [`MAX_TEXT_CHARS`] characters.
+/// Makes creator-written text safe to store and to log: control characters and every invisible
+/// character ([`is_default_ignorable`]) are dropped (a newline would forge a log line, U+202E
+/// would reverse the display, U+200B would hide inside a look-alike name), the ends are trimmed, and the length is capped at [`MAX_TEXT_CHARS`] characters.
 fn sanitize_text(text: &str) -> String {
     let kept: String = text
         .chars()
-        .filter(|c| !c.is_control() && !is_direction_override(*c))
+        .filter(|c| !c.is_control() && !is_default_ignorable(*c) && !is_line_break(*c))
         .collect();
     kept.trim().chars().take(MAX_TEXT_CHARS).collect()
 }
 
-/// Bidirectional marks and overrides (LRM/RLM, LRE..RLO, LRI..PDI): invisible, used to spoof text.
-fn is_direction_override(c: char) -> bool {
-    matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+/// U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR: not control characters, yet a front end
+/// or a CSV export may break a line on them.
+fn is_line_break(c: char) -> bool {
+    matches!(c, '\u{2028}' | '\u{2029}')
+}
+
+/// Unicode `Default_Ignorable_Code_Point` (DerivedCoreProperties.txt): characters a renderer shows
+/// as nothing — zero-width space/joiners, bidi marks and overrides (LRM/RLM, LRE..RLO, LRI..PDI),
+/// word joiner, BOM, variation selectors, tag characters, Hangul fillers… Invisible, so they let
+/// a name look identical to another one (`PEPE` vs `PE\u{200b}PE`). Accepted costs for a token
+/// name: emoji sequences lose their joiners (👨‍👩‍👧 → 👨👩👧), the emoji presentation selector
+/// U+FE0F goes (❤️ → ❤, keycaps like 1️⃣ break) and so do tag sequences (subdivision flags).
+/// Table checked against Unicode 16.0 DerivedCoreProperties, reserved slots (2065, FFF0–FFF8,
+/// E0000–E0FFF) included on purpose: a new Unicode version is a deliberate update.
+fn is_default_ignorable(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00ad}'
+            | '\u{034f}'
+            | '\u{061c}'
+            | '\u{115f}'..='\u{1160}'
+            | '\u{17b4}'..='\u{17b5}'
+            | '\u{180b}'..='\u{180f}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{3164}'
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}'
+            | '\u{ffa0}'
+            | '\u{fff0}'..='\u{fff8}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0000}'..='\u{e0fff}'
+    )
 }
 
 /// First characters of untrusted text, for an error message.
@@ -237,6 +269,41 @@ mod tests {
         // Truncation counts characters, never cuts one in the middle.
         let long = "é".repeat(MAX_TEXT_CHARS + 10);
         assert_eq!(sanitize_text(&long).chars().count(), MAX_TEXT_CHARS);
+    }
+
+    #[test]
+    fn invisible_characters_are_dropped_so_a_name_cannot_hide_inside_a_look_alike() {
+        let hidden =
+            "P\u{200b}E\u{200c}P\u{200d}E\u{2060}\u{feff}\u{00ad}\u{e0041}\u{fe0f}\u{3164}";
+        assert_eq!(sanitize_text(hidden), "PEPE");
+        // Visible text around them is untouched, accents and emoji included.
+        assert_eq!(sanitize_text("Café\u{200b} 🐸"), "Café 🐸");
+        assert_eq!(sanitize_text("one\u{2028}two\u{2029}"), "onetwo");
+        // Pinned cost: the emoji presentation selector goes too.
+        assert_eq!(sanitize_text("❤\u{fe0f}"), "❤");
+        // Range ends of the property are covered.
+        for c in [
+            '\u{180b}',
+            '\u{180f}',
+            '\u{206f}',
+            '\u{fff8}',
+            '\u{1bca3}',
+            '\u{1d17a}',
+            '\u{e0fff}',
+        ] {
+            assert!(is_default_ignorable(c), "{:?}", c);
+        }
+        for c in ['a', 'é', '🐸', '\u{2070}', '\u{fe10}'] {
+            assert!(!is_default_ignorable(c), "{:?}", c);
+        }
+    }
+
+    #[test]
+    fn a_server_notice_is_cleaned_like_creator_text() {
+        assert_eq!(
+            parse_new_token(r#"{"message":"ok\nFAKE LOG LINE\u202e"}"#),
+            Err(ParseError::Notice("okFAKE LOG LINE".into()))
+        );
     }
 
     #[test]

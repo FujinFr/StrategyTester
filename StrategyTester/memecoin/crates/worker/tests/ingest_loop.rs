@@ -5,10 +5,10 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    BrokenSink, FakeSink, FlakySink, HangingSink, Script, address, config_for, create_event,
-    fake_server, wait_until,
+    Answer, BrokenSink, FakeSink, FlakySink, HangingSink, RejectingSink, Script, ScriptedSink,
+    address, config_for, create_event, fake_server, wait_until,
 };
-use memecoin_worker::ingest::{SINK_ATTEMPTS, SUBSCRIBE_NEW_TOKEN, run_ingestion};
+use memecoin_worker::ingest::{BreakerConfig, SINK_ATTEMPTS, SUBSCRIBE_NEW_TOKEN, run_ingestion};
 use tokio_util::sync::CancellationToken;
 
 /// Runs the loop on its own tokio task so the test can watch it from outside.
@@ -228,7 +228,8 @@ async fn a_hanging_database_does_not_block_shutdown() {
     let cancel = CancellationToken::new();
     let config = config_for(addr);
     let token = cancel.clone();
-    let handle = tokio::spawn(async move { run_ingestion(&config, &HangingSink, &token).await });
+    let handle =
+        tokio::spawn(async move { run_ingestion(&config, &HangingSink::default(), &token).await });
 
     tokio::time::sleep(Duration::from_millis(200)).await; // the write is now stuck
     stop(handle, &cancel).await; // must end well under the 5 s guard
@@ -314,5 +315,164 @@ async fn an_oversized_message_is_refused_without_crashing() {
 
     // The first connection is cut by the size limit; the loop reconnects and carries on.
     wait_until(|| sink.count() == 1).await;
+    stop(handle, &cancel).await;
+}
+
+#[tokio::test]
+async fn an_open_breaker_skips_tokens_without_waiting_on_the_database() {
+    // Two tokens lost in a row open the breaker; the next three are skipped at once (never
+    // written), then the cut connection is reopened: still open, nothing written either.
+    let (addr, subscriptions) = fake_server(vec![
+        Script::SendAndDrop((1..=5).map(create_event).collect()),
+        Script::SendAndHold(vec![create_event(6)]),
+    ])
+    .await;
+    let cancel = CancellationToken::new();
+    let mut config = config_for(addr);
+    config.sink_breaker = BreakerConfig {
+        open_after: 2,
+        cooldown: Duration::from_secs(60),
+    };
+    let token = cancel.clone();
+    let sink = BrokenSink::default();
+    let calls = std::sync::Arc::clone(&sink.calls);
+    let handle = tokio::spawn(async move { run_ingestion(&config, &sink, &token).await });
+
+    wait_until(|| subscriptions.lock().unwrap().len() == 2).await;
+    tokio::time::sleep(Duration::from_millis(200)).await; // event 6 has been read by now
+    assert_eq!(
+        calls.load(std::sync::atomic::Ordering::SeqCst),
+        2 * SINK_ATTEMPTS,
+        "only the two tokens before the breaker opened were tried"
+    );
+    stop(handle, &cancel).await;
+}
+
+#[tokio::test]
+async fn after_the_cooldown_one_probe_write_closes_the_breaker() {
+    // Tokens 1 and 2 are lost (every attempt fails): the breaker opens. Token 3 arrives inside
+    // the cooldown: skipped, never written. Token 4 arrives after it: the probe, written.
+    let (addr, _) = fake_server(vec![
+        Script::SendAndDrop(vec![create_event(1), create_event(2), create_event(3)]),
+        Script::WaitThenHold(Duration::from_millis(600), vec![create_event(4)]),
+    ])
+    .await;
+    let cancel = CancellationToken::new();
+    let mut config = config_for(addr);
+    config.sink_breaker = BreakerConfig {
+        open_after: 2,
+        cooldown: Duration::from_millis(400),
+    };
+    let token = cancel.clone();
+    let sink = FlakySink::new(2 * SINK_ATTEMPTS);
+    let stored = sink.inner.clone();
+    let calls = std::sync::Arc::clone(&sink.calls);
+    let handle = tokio::spawn(async move { run_ingestion(&config, &sink, &token).await });
+
+    wait_until(|| stored.count() == 1).await;
+    {
+        let tokens = stored.tokens.lock().unwrap();
+        assert!(tokens.contains_key(&address(4)), "the probe was written");
+        assert!(
+            !tokens.contains_key(&address(3)),
+            "skipped inside the cooldown"
+        );
+    }
+    assert_eq!(
+        calls.load(std::sync::atomic::Ordering::SeqCst),
+        2 * SINK_ATTEMPTS + 1,
+        "token 3 never reached the sink; one probe, nothing else"
+    );
+    stop(handle, &cancel).await;
+}
+
+#[tokio::test]
+async fn timed_out_writes_open_the_breaker_too() {
+    // A database that hangs: each write is cut by the sink timeout. After two, the breaker opens
+    // and the next tokens are not even tried.
+    let (addr, subscriptions) = fake_server(vec![Script::SendAndHold(
+        (1..=4).map(create_event).collect(),
+    )])
+    .await;
+    let cancel = CancellationToken::new();
+    let mut config = config_for(addr);
+    config.sink_breaker = BreakerConfig {
+        open_after: 2,
+        cooldown: Duration::from_secs(60),
+    };
+    config.sink_timeout = Duration::from_millis(100);
+    let token = cancel.clone();
+    let sink = HangingSink::default();
+    let calls = std::sync::Arc::clone(&sink.calls);
+    let handle = tokio::spawn(async move { run_ingestion(&config, &sink, &token).await });
+
+    wait_until(|| subscriptions.lock().unwrap().len() == 1).await;
+    wait_until(|| calls.load(std::sync::atomic::Ordering::SeqCst) == 2).await;
+    // Without the breaker, tokens 3 and 4 would each start a write within 2 × 100 ms.
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+    stop(handle, &cancel).await;
+}
+
+#[tokio::test]
+async fn refused_tokens_are_not_retried_and_never_open_the_breaker() {
+    // Every token is refused as a bad document: one call each (no retry), and the breaker stays
+    // closed however many there are — a poison token must not starve the healthy ones.
+    let (addr, _) = fake_server(vec![Script::SendAndHold(
+        (1..=5).map(create_event).collect(),
+    )])
+    .await;
+    let cancel = CancellationToken::new();
+    let mut config = config_for(addr);
+    config.sink_breaker = BreakerConfig {
+        open_after: 1,
+        cooldown: Duration::from_secs(60),
+    };
+    let token = cancel.clone();
+    let sink = RejectingSink::default();
+    let calls = std::sync::Arc::clone(&sink.calls);
+    let handle = tokio::spawn(async move { run_ingestion(&config, &sink, &token).await });
+
+    wait_until(|| calls.load(std::sync::atomic::Ordering::SeqCst) == 5).await;
+    stop(handle, &cancel).await;
+}
+
+#[tokio::test]
+async fn a_refused_probe_closes_the_breaker_so_one_later_loss_does_not_reopen_it() {
+    // Tokens 1 and 2 are lost: the breaker opens. After the cooldown, token 3 (the probe) is
+    // refused: the database answered, so the breaker closes and the count of losses restarts.
+    // Token 4 is lost: one loss, below the threshold of 2. Token 5 must therefore be written.
+    let (addr, _) = fake_server(vec![
+        Script::SendAndDrop(vec![create_event(1), create_event(2)]),
+        Script::WaitThenHold(
+            Duration::from_millis(600),
+            vec![create_event(3), create_event(4), create_event(5)],
+        ),
+    ])
+    .await;
+    let cancel = CancellationToken::new();
+    let mut config = config_for(addr);
+    config.sink_breaker = BreakerConfig {
+        open_after: 2,
+        cooldown: Duration::from_millis(400),
+    };
+    let token = cancel.clone();
+    let mut script = vec![Answer::Fail; 2 * SINK_ATTEMPTS];
+    script.push(Answer::Refuse);
+    script.extend(vec![Answer::Fail; SINK_ATTEMPTS]);
+    let sink = ScriptedSink::new(script);
+    let stored = sink.inner.clone();
+    let calls = std::sync::Arc::clone(&sink.calls);
+    let handle = tokio::spawn(async move { run_ingestion(&config, &sink, &token).await });
+
+    wait_until(|| stored.count() == 1).await;
+    assert!(
+        stored.tokens.lock().unwrap().contains_key(&address(5)),
+        "token 5 was written: the breaker stayed closed after one loss"
+    );
+    assert_eq!(
+        calls.load(std::sync::atomic::Ordering::SeqCst),
+        3 * SINK_ATTEMPTS + 2
+    );
     stop(handle, &cancel).await;
 }
