@@ -24,7 +24,11 @@ export const muiTheme = createTheme({
     button: { textTransform: 'none', fontWeight: 600, letterSpacing: 0 },
   },
   components: {
-    MuiButton: { defaultProps: { disableElevation: true } },
+    MuiButton: {
+      defaultProps: { disableElevation: true },
+      // `busy` buttons (aria-disabled, still focusable): look unavailable without losing the focus ring
+      styleOverrides: { root: { '&[aria-disabled="true"]': { opacity: 0.6, cursor: 'progress' } } },
+    },
     MuiPaper: { defaultProps: { elevation: 0 }, styleOverrides: { root: { border: '1px solid #e7dfd6' } } },
     MuiTextField: { defaultProps: { size: 'small' } },
   },
