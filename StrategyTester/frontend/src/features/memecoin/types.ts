@@ -64,3 +64,69 @@ export interface SnapshotPageDto {
   items: CurveSnapshotDto[];
   nextCursor: string | null;
 }
+
+// Mirrors of the paper-trading DTOs of memecoin/api (src/modules/paper/dto/paper-response.dto.ts).
+// Lamport and token amounts are u64 decimal STRINGS; a PnL is a SIGNED decimal string.
+
+/** Mirror of memecoin/api POSITION_STATUSES. */
+export const POSITION_STATUSES = ['open', 'closed', 'unevaluable'] as const;
+export type PositionStatus = (typeof POSITION_STATUSES)[number];
+/** Mirror of memecoin/api EXIT_REASONS. */
+export type ExitReason = 'takeProfit' | 'stopLoss' | 'maxDuration' | 'manual' | 'unevaluable';
+/** Mirror of memecoin/api TRADE_SIDES. */
+export type TradeSide = 'buy' | 'sell';
+
+/** One row of GET /api/memecoin/positions. */
+export interface PositionDto {
+  id: string;
+  mint: string;
+  status: PositionStatus;
+  /** ISO 8601 instant of the simulated entry. */
+  openedAt: string;
+  closedAt: string | null;
+  /** Lamports spent on the entry, fees included (u64 string). */
+  entrySolLamports: string;
+  /** Smallest token units bought (u64 string). */
+  tokensQty: string;
+  /** Lamports received on the exit, after fees (u64 string); null while open or unevaluable. */
+  exitSolLamports: string | null;
+  exitReason: ExitReason | null;
+  decisionReasons: string[];
+}
+
+/** One simulated execution of a position (its decision log). */
+export interface TradeDto {
+  id: string;
+  side: TradeSide;
+  at: string;
+  solLamports: string;
+  tokens: string;
+  /** Instant of the curve snapshot the price came from (≤ `at`: proves the latency). */
+  curveSnapshotAt: string;
+  reasons: string[];
+}
+
+/** GET /api/memecoin/positions/:id */
+export interface PositionDetailDto extends PositionDto {
+  trades: TradeDto[];
+}
+
+export interface PositionPageDto {
+  items: PositionDto[];
+  nextCursor: string | null;
+}
+
+/** GET /api/memecoin/portfolio */
+export interface PortfolioDto {
+  initialCapitalLamports: string;
+  /** Signed lamports (decimal string). */
+  realizedPnlLamports: string;
+  /** Closed positions left out of realizedPnlLamports (amount missing or not a u64), still counted in closedPositions: above 0, the realised PnL is partial. */
+  skippedPositions: number;
+  openPositions: number;
+  closedPositions: number;
+  unevaluablePositions: number;
+  /** Null until current prices are known. */
+  unrealizedPnlLamports: string | null;
+  maxDrawdownPct: number | null;
+}
