@@ -42,7 +42,7 @@ fn account(state: &CurveState, quote_mint: [u8; 32]) -> Vec<u8> {
 }
 
 const SOL_QUOTE: [u8; 32] = [0; 32];
-const USDC_QUOTE: [u8; 32] = [9; 32];
+const OTHER_QUOTE: [u8; 32] = [9; 32];
 
 fn update(slot: u64, state: &CurveState) -> AccountUpdate {
     AccountUpdate {
@@ -61,15 +61,48 @@ fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
 }
 
-/// A connected tracker following `MINT` with an active subscription `SUB`, started at `t0`.
-fn following(t0: Instant) -> Tracker {
+/// A connected tracker whose `MINT` subscription is sent (request id returned), not yet acked.
+fn pending(t0: Instant) -> (Tracker, u64) {
     let mut tracker = Tracker::new(900);
     tracker.on_connected(t0);
     let Some(Action::Subscribe { request_id, .. }) = tracker.start(MINT, CURVE, t0, WINDOW) else {
         panic!("a new token must be subscribed");
     };
+    (tracker, request_id)
+}
+
+/// A connected tracker following `MINT` with an active subscription `SUB`, started at `t0`.
+fn following(t0: Instant) -> Tracker {
+    let (mut tracker, request_id) = pending(t0);
     assert_eq!(tracker.on_subscribe_ack(request_id, SUB, t0), None);
     tracker
+}
+
+fn unsubscribe_request_id(actions: &[Action]) -> u64 {
+    actions
+        .iter()
+        .find_map(|action| match action {
+            Action::Unsubscribe { request_id, .. } => Some(*request_id),
+            _ => None,
+        })
+        .expect("an unsubscribe was expected")
+}
+
+/// `ended`: the actions of the call that ended the token followed on `SUB`. A frame of `SUB`
+/// arriving later is never written: it counts as `after_unsubscribe` until the unsubscribe ack,
+/// then as an anomaly (`unknown_subscription`).
+fn assert_late_frames_are_dropped(mut tracker: Tracker, ended: &[Action], now: Instant) {
+    let request_id = unsubscribe_request_id(ended);
+    let late = update(200, &state(33_000_000_000));
+
+    assert!(tracker.on_account(&late, now, wall()).is_empty());
+    assert_eq!(tracker.stats().after_unsubscribe, 1);
+    assert_eq!(tracker.stats().unknown_subscription, 0);
+
+    tracker.on_unsubscribe_ack(request_id);
+    assert!(tracker.on_account(&late, now, wall()).is_empty());
+    assert_eq!(tracker.stats().after_unsubscribe, 1);
+    assert_eq!(tracker.stats().unknown_subscription, 1);
 }
 
 fn is_unsubscribe_of(action: &Action, subscription: u64) -> bool {
@@ -114,23 +147,6 @@ fn past_max_live_a_new_token_is_counted_and_not_followed() {
 }
 
 #[test]
-fn request_ids_are_never_reused() {
-    let t0 = Instant::now();
-    let mut tracker = Tracker::new(900);
-    tracker.on_connected(t0);
-    let ids: Vec<u64> = ["A", "B", "C"]
-        .iter()
-        .filter_map(|mint| match tracker.start(mint, CURVE, t0, WINDOW) {
-            Some(Action::Subscribe { request_id, .. }) => Some(request_id),
-            _ => None,
-        })
-        .collect();
-
-    assert_eq!(ids.len(), 3);
-    assert!(ids[0] < ids[1] && ids[1] < ids[2]);
-}
-
-#[test]
 fn a_token_started_while_disconnected_waits_for_the_connection() {
     let t0 = Instant::now();
     let mut tracker = Tracker::new(900);
@@ -147,11 +163,7 @@ fn a_token_started_while_disconnected_waits_for_the_connection() {
 #[test]
 fn an_ack_that_arrives_after_the_window_is_unsubscribed_at_once() {
     let t0 = Instant::now();
-    let mut tracker = Tracker::new(900);
-    tracker.on_connected(t0);
-    let Some(Action::Subscribe { request_id, .. }) = tracker.start(MINT, CURVE, t0, WINDOW) else {
-        panic!("subscribe expected");
-    };
+    let (mut tracker, request_id) = pending(t0);
 
     let action = tracker.on_subscribe_ack(request_id, SUB, t0 + WINDOW);
 
@@ -163,11 +175,7 @@ fn an_ack_that_arrives_after_the_window_is_unsubscribed_at_once() {
 #[test]
 fn an_ack_for_a_token_expired_by_the_tick_is_unsubscribed() {
     let t0 = Instant::now();
-    let mut tracker = Tracker::new(900);
-    tracker.on_connected(t0);
-    let Some(Action::Subscribe { request_id, .. }) = tracker.start(MINT, CURVE, t0, WINDOW) else {
-        panic!("subscribe expected");
-    };
+    let (mut tracker, request_id) = pending(t0);
     assert!(tracker.on_tick(t0 + WINDOW).is_empty()); // still pending: nothing to unsubscribe yet
 
     let action = tracker.on_subscribe_ack(request_id, SUB, t0 + WINDOW + ms(5));
@@ -185,20 +193,100 @@ fn an_unknown_ack_id_is_ignored() {
 }
 
 #[test]
-fn a_refused_subscription_stops_following_the_token() {
+fn an_invalid_params_error_ends_the_follow_up_at_once() {
     let t0 = Instant::now();
-    let mut tracker = Tracker::new(900);
-    tracker.on_connected(t0);
-    let Some(Action::Subscribe { request_id, .. }) = tracker.start(MINT, CURVE, t0, WINDOW) else {
-        panic!("subscribe expected");
-    };
+    let (mut tracker, request_id) = pending(t0);
 
-    tracker.on_request_error(request_id);
+    assert_eq!(tracker.on_request_error(request_id, -32602), None);
 
     assert_eq!(tracker.live(), 0);
     assert_eq!(tracker.stats().subscribe_refused, 1);
+    assert_eq!(tracker.stats().subscribe_retried, 0);
     // A late ack for the refused request must not revive the token.
     assert_eq!(tracker.on_subscribe_ack(request_id, SUB, t0), None);
+    assert_eq!(tracker.live(), 0);
+}
+
+#[test]
+fn a_transient_error_is_retried_twice_with_new_ids_then_ends_the_follow_up() {
+    let t0 = Instant::now();
+    let (mut tracker, first) = pending(t0);
+
+    let Some(Action::Subscribe {
+        request_id: second,
+        address,
+    }) = tracker.on_request_error(first, -32000)
+    else {
+        panic!("a first retry was expected");
+    };
+    assert_eq!(address, CURVE);
+    assert!(second > first);
+    // The refused request is forgotten: its ack cannot hijack the retry.
+    assert_eq!(tracker.on_subscribe_ack(first, SUB, t0), None);
+
+    let Some(Action::Subscribe {
+        request_id: third, ..
+    }) = tracker.on_request_error(second, -32005)
+    else {
+        panic!("a second retry was expected");
+    };
+    assert!(third > second);
+    assert_eq!(tracker.live(), 1);
+
+    assert_eq!(tracker.on_request_error(third, -32000), None);
+    assert_eq!(tracker.live(), 0);
+    assert_eq!(tracker.stats().subscribe_retried, 2);
+    assert_eq!(tracker.stats().subscribe_refused, 1);
+}
+
+#[test]
+fn a_retried_subscription_becomes_active_on_its_ack() {
+    let t0 = Instant::now();
+    let (mut tracker, first) = pending(t0);
+    let Some(Action::Subscribe { request_id, .. }) = tracker.on_request_error(first, -32000) else {
+        panic!("a retry was expected");
+    };
+
+    assert_eq!(tracker.on_subscribe_ack(request_id, SUB, t0), None);
+
+    let actions = tracker.on_account(&update(100, &state(31_000_000_000)), t0, wall());
+    assert_eq!(actions.len(), 1);
+}
+
+#[test]
+fn an_error_for_an_acked_or_unknown_request_changes_nothing() {
+    let t0 = Instant::now();
+    let (mut tracker, request_id) = pending(t0);
+    tracker.on_subscribe_ack(request_id, SUB, t0);
+
+    assert_eq!(tracker.on_request_error(request_id, -32602), None);
+    assert_eq!(tracker.on_request_error(999, -32000), None);
+
+    assert_eq!(tracker.live(), 1);
+    assert_eq!(tracker.stats().subscribe_refused, 0);
+    assert_eq!(tracker.stats().subscribe_retried, 0);
+    assert_eq!(
+        tracker
+            .on_account(&update(100, &state(31_000_000_000)), t0, wall())
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn a_refused_unsubscribe_is_forgotten() {
+    let t0 = Instant::now();
+    let mut tracker = following(t0);
+    let ended = tracker.on_tick(t0 + WINDOW);
+    let request_id = unsubscribe_request_id(&ended);
+
+    assert_eq!(tracker.on_request_error(request_id, -32602), None);
+
+    // No ack will ever come for it: a frame of the old subscription is an anomaly again.
+    let late = update(200, &state(33_000_000_000));
+    assert!(tracker.on_account(&late, t0 + WINDOW, wall()).is_empty());
+    assert_eq!(tracker.stats().unknown_subscription, 1);
+    assert_eq!(tracker.stats().subscribe_refused, 0);
 }
 
 // ── account notifications ──────────────────────────────────────────────────────────────────
@@ -270,12 +358,12 @@ fn a_completed_curve_is_written_then_unsubscribed() {
 fn a_non_sol_curve_is_counted_unsubscribed_and_never_written() {
     let t0 = Instant::now();
     let mut tracker = following(t0);
-    let usdc = AccountUpdate {
-        data: account(&state(31_000_000_000), USDC_QUOTE),
+    let other = AccountUpdate {
+        data: account(&state(31_000_000_000), OTHER_QUOTE),
         ..update(100, &state(31_000_000_000))
     };
 
-    let actions = tracker.on_account(&usdc, t0, wall());
+    let actions = tracker.on_account(&other, t0, wall());
 
     assert!(matches!(actions.as_slice(), [unsubscribe] if is_unsubscribe_of(unsubscribe, SUB)));
     assert_eq!(tracker.stats().other_quote, 1);
@@ -448,7 +536,10 @@ fn the_last_state_survives_a_reconnection() {
     let [Action::Subscribe { request_id, .. }] = actions.as_slice() else {
         panic!("one resubscription expected");
     };
-    tracker.on_subscribe_ack(*request_id, SUB + 7, t0 + ms(20));
+    assert_eq!(
+        tracker.on_subscribe_ack(*request_id, SUB + 7, t0 + ms(20)),
+        None
+    );
     let again = AccountUpdate {
         subscription: SUB + 7,
         ..update(100, &s)
@@ -461,14 +552,7 @@ fn the_last_state_survives_a_reconnection() {
 #[test]
 fn a_late_ack_of_an_old_request_does_not_activate_a_restarted_token() {
     let t0 = Instant::now();
-    let mut tracker = Tracker::new(900);
-    tracker.on_connected(t0);
-    let Some(Action::Subscribe {
-        request_id: old, ..
-    }) = tracker.start(MINT, CURVE, t0, WINDOW)
-    else {
-        panic!("subscribe expected");
-    };
+    let (mut tracker, old) = pending(t0);
     tracker.on_tick(t0 + WINDOW); // ends while still pending
     let restart = t0 + WINDOW + ms(1);
     assert!(tracker.start(MINT, CURVE, restart, WINDOW).is_some());
@@ -483,4 +567,225 @@ fn a_late_ack_of_an_old_request_does_not_activate_a_restarted_token() {
             .is_empty()
     );
     assert_eq!(tracker.live(), 1);
+}
+
+#[test]
+fn a_stale_heap_item_does_not_end_a_restarted_token() {
+    let t0 = Instant::now();
+    let mut tracker = following(t0);
+    let done = CurveState {
+        complete: true,
+        ..state(115_000_000_000)
+    };
+    tracker.on_account(&update(100, &done), t0, wall()); // ends the token, its heap item stays
+    let restart = t0 + Duration::from_secs(30);
+    assert!(tracker.start(MINT, CURVE, restart, WINDOW).is_some());
+
+    assert!(tracker.on_tick(t0 + WINDOW).is_empty());
+
+    assert_eq!(tracker.live(), 1);
+    assert_eq!(tracker.next_deadline(), Some(restart + WINDOW));
+}
+
+#[test]
+fn a_pending_subscription_survives_a_disconnection_under_its_new_id() {
+    let t0 = Instant::now();
+    let (mut tracker, old) = pending(t0);
+
+    tracker.on_disconnected();
+    let actions = tracker.on_connected(t0 + ms(10));
+    let [
+        Action::Subscribe {
+            request_id: new, ..
+        },
+    ] = actions.as_slice()
+    else {
+        panic!("one resubscription expected");
+    };
+
+    // The ack of the dead connection's request is ignored: the entry still waits for the new one.
+    assert_eq!(tracker.on_subscribe_ack(old, SUB, t0 + ms(20)), None);
+    let frame = update(100, &state(31_000_000_000));
+    assert!(tracker.on_account(&frame, t0 + ms(25), wall()).is_empty());
+    assert_eq!(tracker.stats().unknown_subscription, 1);
+    assert_eq!(tracker.live(), 1);
+
+    assert_eq!(tracker.on_subscribe_ack(*new, SUB, t0 + ms(30)), None);
+    assert_eq!(tracker.on_account(&frame, t0 + ms(35), wall()).len(), 1);
+}
+
+#[test]
+fn a_disconnection_forgets_the_unsubscribes_in_flight() {
+    let t0 = Instant::now();
+    let mut tracker = following(t0);
+    tracker.on_tick(t0 + WINDOW);
+
+    tracker.on_disconnected();
+
+    let late = update(200, &state(33_000_000_000));
+    assert!(tracker.on_account(&late, t0 + WINDOW, wall()).is_empty());
+    assert_eq!(tracker.stats().after_unsubscribe, 0);
+    assert_eq!(tracker.stats().unknown_subscription, 1);
+}
+
+// ── late frames after an end ───────────────────────────────────────────────────────────────
+
+#[test]
+fn frames_after_a_completion_are_dropped() {
+    let t0 = Instant::now();
+    let mut tracker = following(t0);
+    let done = CurveState {
+        complete: true,
+        ..state(115_000_000_000)
+    };
+    let ended = tracker.on_account(&update(100, &done), t0, wall());
+
+    assert_late_frames_are_dropped(tracker, &ended, t0);
+}
+
+#[test]
+fn frames_after_a_non_sol_quote_are_dropped() {
+    let t0 = Instant::now();
+    let mut tracker = following(t0);
+    let other = AccountUpdate {
+        data: account(&state(31_000_000_000), OTHER_QUOTE),
+        ..update(100, &state(31_000_000_000))
+    };
+    let ended = tracker.on_account(&other, t0, wall());
+
+    assert_late_frames_are_dropped(tracker, &ended, t0);
+}
+
+#[test]
+fn frames_after_a_foreign_owner_are_dropped() {
+    let t0 = Instant::now();
+    let mut tracker = following(t0);
+    let closed = AccountUpdate {
+        owner: "11111111111111111111111111111111".to_owned(),
+        ..update(100, &state(31_000_000_000))
+    };
+    let ended = tracker.on_account(&closed, t0, wall());
+
+    assert_late_frames_are_dropped(tracker, &ended, t0);
+}
+
+#[test]
+fn frames_after_an_expiry_are_dropped() {
+    let t0 = Instant::now();
+    let mut tracker = following(t0);
+    let ended = tracker.on_tick(t0 + WINDOW);
+
+    assert_late_frames_are_dropped(tracker, &ended, t0 + WINDOW);
+}
+
+#[test]
+fn frames_after_the_orphan_unsubscribe_of_a_late_ack_are_dropped() {
+    let t0 = Instant::now();
+    let (mut tracker, request_id) = pending(t0);
+    tracker.on_tick(t0 + WINDOW); // ends while still pending
+    let ended: Vec<Action> = tracker
+        .on_subscribe_ack(request_id, SUB, t0 + WINDOW + ms(5))
+        .into_iter()
+        .collect();
+
+    assert_late_frames_are_dropped(tracker, &ended, t0 + WINDOW);
+}
+
+// ── capacity, ordering, ids ────────────────────────────────────────────────────────────────
+
+#[test]
+fn a_slot_freed_by_an_end_can_be_taken_again() {
+    let t0 = Instant::now();
+    let mut tracker = Tracker::new(1);
+    tracker.on_connected(t0);
+    tracker.start(MINT, CURVE, t0, WINDOW);
+    tracker.on_tick(t0 + WINDOW);
+
+    let action = tracker.start("OtherMint", "OtherCurve", t0 + WINDOW, WINDOW);
+
+    assert!(
+        matches!(action, Some(Action::Subscribe { ref address, .. }) if address == "OtherCurve")
+    );
+    assert_eq!(tracker.stats().over_capacity, 0);
+}
+
+#[test]
+fn an_overflowing_window_is_not_followed() {
+    let t0 = Instant::now();
+    let mut tracker = Tracker::new(900);
+    tracker.on_connected(t0);
+
+    assert_eq!(tracker.start(MINT, CURVE, t0, Duration::MAX), None);
+
+    assert_eq!(tracker.live(), 0);
+    assert_eq!(tracker.stats().started, 0);
+    assert_eq!(tracker.next_deadline(), None);
+}
+
+#[test]
+fn tokens_are_subscribed_again_in_mint_order() {
+    let t0 = Instant::now();
+    let mut tracker = Tracker::new(900);
+    for (mint, curve) in [
+        ("MintC", "CurveC"),
+        ("MintA", "CurveA"),
+        ("MintB", "CurveB"),
+    ] {
+        tracker.start(mint, curve, t0, WINDOW);
+    }
+
+    let addresses: Vec<String> = tracker
+        .on_connected(t0)
+        .into_iter()
+        .filter_map(|action| match action {
+            Action::Subscribe { address, .. } => Some(address),
+            _ => None,
+        })
+        .collect();
+
+    assert_eq!(addresses, ["CurveA", "CurveB", "CurveC"]);
+}
+
+#[test]
+fn request_ids_are_never_reused() {
+    let t0 = Instant::now();
+    let mut tracker = Tracker::new(900);
+    tracker.on_connected(t0);
+    let mut ids = Vec::new();
+    let mut collect = |actions: Vec<Action>| {
+        for action in actions {
+            match action {
+                Action::Subscribe { request_id, .. } | Action::Unsubscribe { request_id, .. } => {
+                    ids.push(request_id);
+                }
+                Action::Write(_) => {}
+            }
+        }
+    };
+
+    collect(
+        tracker
+            .start("MintA", "CurveA", t0, WINDOW)
+            .into_iter()
+            .collect(),
+    );
+    collect(
+        tracker
+            .start("MintB", "CurveB", t0, Duration::from_secs(10))
+            .into_iter()
+            .collect(),
+    );
+    collect(tracker.on_tick(t0 + Duration::from_secs(10))); // MintB ends while pending: nothing
+    collect(tracker.on_subscribe_ack(1, SUB, t0).into_iter().collect());
+    let done = CurveState {
+        complete: true,
+        ..state(115_000_000_000)
+    };
+    collect(tracker.on_account(&update(100, &done), t0, wall())); // Write + Unsubscribe
+    tracker.start("MintC", "CurveC", t0 + ms(1), WINDOW);
+    tracker.on_disconnected();
+    collect(tracker.on_connected(t0 + ms(2))); // MintC resubscribed
+
+    assert_eq!(ids.len(), 4, "ids: {ids:?}");
+    assert!(ids.windows(2).all(|pair| pair[0] < pair[1]), "ids: {ids:?}");
 }

@@ -12,6 +12,9 @@
 //!
 //! One deadline per token, fixed at `start`: the degraded budget mode only shortens the window of
 //! tokens started after it. Read-only: the only requests are account (un)subscriptions.
+//!
+//! A refused subscription ends the follow-up when the server says its parameters are invalid, and
+//! is otherwise retried at once, a few times (`MAX_SUBSCRIBE_RETRIES`), before giving up.
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
@@ -22,6 +25,13 @@ use memecoin_core::CurveState;
 
 use super::account::{DecodedCurve, PUMP_PROGRAM_ID, decode_bonding_curve};
 use crate::pubsub::AccountUpdate;
+
+/// JSON-RPC "Invalid params" (seen live on 2026-12-17: "Invalid pubkey provided"): retrying the
+/// same request can only fail again, so the token is dropped. Any other error code is transient.
+const INVALID_PARAMS: i64 = -32602;
+
+/// Resubscriptions tried per token after a transient error, before the token is dropped.
+const MAX_SUBSCRIBE_RETRIES: u8 = 2;
 
 /// What the driver must do after a tracker call.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,14 +60,20 @@ pub struct TrackerStats {
     pub started: u64,
     pub already_tracked: u64,
     pub over_capacity: u64,
+    /// Subscription refused for good: invalid parameters, or still failing after the retries.
     pub subscribe_refused: u64,
+    /// Subscription sent again after a transient error.
+    pub subscribe_retried: u64,
     pub written: u64,
     /// Same state as the last one written (e.g. the first notification after a resubscription).
     pub unchanged: u64,
     /// Slot older than the last one written.
     pub stale: u64,
     pub decode_errors: u64,
+    /// Frame of a subscription that is neither active nor being closed: an anomaly.
     pub unknown_subscription: u64,
+    /// Frame of a subscription we already asked to close, still in flight: expected, harmless.
+    pub after_unsubscribe: u64,
     pub expired: u64,
     pub completed: u64,
     /// Curve quoted in something else than SOL (USDC…): never priced, never written.
@@ -81,6 +97,8 @@ struct Entry {
     address: String,
     deadline: Instant,
     link: Link,
+    /// Resubscriptions already sent after a transient error.
+    retries: u8,
     /// Last state written, with its slot: filters repeats and late frames.
     last: Option<(u64, CurveState)>,
 }
@@ -92,6 +110,7 @@ enum End {
     Completed,
     OtherQuote,
     ForeignOwner,
+    SubscribeRefused,
 }
 
 pub struct Tracker {
@@ -102,9 +121,13 @@ pub struct Tracker {
     entries: HashMap<String, Entry>,
     /// Active subscription id → mint.
     by_subscription: HashMap<u64, String>,
-    /// Pending subscribe request id → mint. Kept after the entry ends, so that a late ack is
-    /// unsubscribed at once instead of leaking a subscription.
+    /// Pending subscribe request id → mint. An entry is removed at the ack, at the error, or at
+    /// the disconnection. It outlives the token's own entry, so that a late ack is unsubscribed
+    /// at once instead of leaking a subscription.
     by_request: HashMap<u64, String>,
+    /// Unsubscribe request id → subscription, until its ack: frames of that subscription may
+    /// still arrive meanwhile and are not anomalies. Emptied on disconnection.
+    closing: HashMap<u64, u64>,
     /// Earliest deadline first. Entries ended early leave a stale item, skipped when popped.
     deadlines: BinaryHeap<Reverse<(Instant, String)>>,
     stats: TrackerStats,
@@ -120,6 +143,7 @@ impl Tracker {
             entries: HashMap::new(),
             by_subscription: HashMap::new(),
             by_request: HashMap::new(),
+            closing: HashMap::new(),
             deadlines: BinaryHeap::new(),
             stats: TrackerStats::default(),
         }
@@ -141,8 +165,10 @@ impl Tracker {
     }
 
     /// Follows a new token for `window` (chosen by the caller from the budget mode).
-    /// `None` when the token is already followed, the tracker is full, or no connection is up
-    /// (it is then subscribed by the next [`Self::on_connected`]).
+    /// `None` when the token is already followed, the tracker is full, the window overflows, or no
+    /// connection is up (it is then subscribed by the next [`Self::on_connected`]).
+    /// A replayed creation event does not restart a token: the driver only calls `start` on
+    /// `RecordOutcome::Inserted` (ingestion is idempotent per mint).
     pub fn start(
         &mut self,
         mint: &str,
@@ -166,13 +192,14 @@ impl Tracker {
             address: address.to_owned(),
             deadline,
             link: Link::Offline,
+            retries: 0,
             last: None,
         };
         self.entries.insert(mint.to_owned(), entry);
         if !self.connected {
             return None;
         }
-        Some(self.subscribe(mint))
+        self.subscribe(mint)
     }
 
     /// Answer to a subscribe request. Returns an `Unsubscribe` when the token ended meanwhile.
@@ -182,14 +209,16 @@ impl Tracker {
         subscription: u64,
         now: Instant,
     ) -> Option<Action> {
-        // Not a pending subscribe (an unsubscribe ack, or a request of a dead connection).
+        // Unknown id: a request of a dead connection (unsubscribe acks never come here).
         let mint = self.by_request.remove(&request_id)?;
-        let Some(entry) = self.entries.get_mut(&mint) else {
+        let Some(entry) = self
+            .entries
+            .get_mut(&mint)
+            .filter(|e| e.link == Link::Pending(request_id))
+        else {
+            // The token ended or was restarted meanwhile: this subscription is orphaned.
             return Some(self.unsubscribe(subscription));
         };
-        if entry.link != Link::Pending(request_id) {
-            return Some(self.unsubscribe(subscription));
-        }
         if entry.deadline <= now {
             self.end(&mint, End::Expired);
             return Some(self.unsubscribe(subscription));
@@ -199,19 +228,29 @@ impl Tracker {
         None
     }
 
-    /// The server refused a request. A refused subscription ends the follow-up of its token.
-    pub fn on_request_error(&mut self, request_id: u64) {
-        let Some(mint) = self.by_request.remove(&request_id) else {
-            return;
-        };
-        if self
-            .entries
-            .get(&mint)
-            .is_some_and(|e| e.link == Link::Pending(request_id))
-        {
-            self.entries.remove(&mint);
-            self.stats.subscribe_refused += 1;
+    /// Answer to an unsubscribe request: its subscription cannot send frames any more.
+    pub fn on_unsubscribe_ack(&mut self, request_id: u64) {
+        self.closing.remove(&request_id);
+    }
+
+    /// The server refused a request, with JSON-RPC error `code`. A refused unsubscribe is
+    /// forgotten. A refused subscription is sent again (new id) after a transient error, at most
+    /// `MAX_SUBSCRIBE_RETRIES` times; otherwise the follow-up of its token ends.
+    pub fn on_request_error(&mut self, request_id: u64, code: i64) -> Option<Action> {
+        if self.closing.remove(&request_id).is_some() {
+            return None;
         }
+        let mint = self.by_request.remove(&request_id)?;
+        let entry = self
+            .entries
+            .get_mut(&mint)
+            .filter(|e| e.link == Link::Pending(request_id))?;
+        if code == INVALID_PARAMS || entry.retries >= MAX_SUBSCRIBE_RETRIES {
+            return self.end(&mint, End::SubscribeRefused);
+        }
+        entry.retries += 1;
+        self.stats.subscribe_retried += 1;
+        self.subscribe(&mint)
     }
 
     /// New state of a subscribed curve, received at `now` (monotonic) / `captured_at` (wall clock).
@@ -222,13 +261,13 @@ impl Tracker {
         captured_at: DateTime<Utc>,
     ) -> Vec<Action> {
         let Some(mint) = self.by_subscription.get(&update.subscription).cloned() else {
-            self.stats.unknown_subscription += 1;
+            self.count_unrouted(update.subscription);
             return Vec::new();
         };
         let Some(entry) = self.entries.get_mut(&mint) else {
             // Cannot happen: an entry leaves `by_subscription` when it ends. Heal and ignore.
             self.by_subscription.remove(&update.subscription);
-            self.stats.unknown_subscription += 1;
+            self.count_unrouted(update.subscription);
             return Vec::new();
         };
         if entry.deadline <= now {
@@ -274,10 +313,11 @@ impl Tracker {
     /// Ends every follow-up whose deadline is `<= now`.
     pub fn on_tick(&mut self, now: Instant) -> Vec<Action> {
         let mut actions = Vec::new();
-        while let Some(Reverse((deadline, _))) = self.deadlines.peek() {
-            if *deadline > now {
-                break;
-            }
+        while self
+            .deadlines
+            .peek()
+            .is_some_and(|Reverse((deadline, _))| *deadline <= now)
+        {
             let Some(Reverse((deadline, mint))) = self.deadlines.pop() else {
                 break;
             };
@@ -298,6 +338,7 @@ impl Tracker {
         self.connected = false;
         self.by_subscription.clear();
         self.by_request.clear();
+        self.closing.clear();
         for entry in self.entries.values_mut() {
             entry.link = Link::Offline;
         }
@@ -315,29 +356,42 @@ impl Tracker {
             .map(|(mint, _)| mint.clone())
             .collect();
         offline.sort_unstable();
-        actions.extend(offline.iter().map(|mint| self.subscribe(mint)));
+        actions.extend(offline.iter().filter_map(|mint| self.subscribe(mint)));
         actions
     }
 
-    /// Marks `mint` pending and builds its subscribe request. The entry must exist.
-    fn subscribe(&mut self, mint: &str) -> Action {
+    /// Marks `mint` pending and builds its subscribe request. `None` if `mint` is not followed.
+    fn subscribe(&mut self, mint: &str) -> Option<Action> {
         let request_id = self.next_request_id();
-        let entry = self
-            .entries
-            .get_mut(mint)
-            .expect("subscribe is only called on a followed mint");
+        let entry = self.entries.get_mut(mint)?;
         entry.link = Link::Pending(request_id);
         self.by_request.insert(request_id, mint.to_owned());
-        Action::Subscribe {
+        Some(Action::Subscribe {
             request_id,
             address: entry.address.clone(),
-        }
+        })
     }
 
     fn unsubscribe(&mut self, subscription: u64) -> Action {
+        let request_id = self.next_request_id();
+        self.closing.insert(request_id, subscription);
         Action::Unsubscribe {
-            request_id: self.next_request_id(),
+            request_id,
             subscription,
+        }
+    }
+
+    /// A frame of a subscription no entry listens to: expected while its unsubscribe is in
+    /// flight, an anomaly otherwise.
+    fn count_unrouted(&mut self, subscription: u64) {
+        if self
+            .closing
+            .values()
+            .any(|closing| *closing == subscription)
+        {
+            self.stats.after_unsubscribe += 1;
+        } else {
+            self.stats.unknown_subscription += 1;
         }
     }
 
@@ -350,6 +404,7 @@ impl Tracker {
             End::Completed => &mut self.stats.completed,
             End::OtherQuote => &mut self.stats.other_quote,
             End::ForeignOwner => &mut self.stats.foreign_owner,
+            End::SubscribeRefused => &mut self.stats.subscribe_refused,
         };
         *counter += 1;
         let Link::Active(subscription) = entry.link else {
@@ -361,7 +416,7 @@ impl Tracker {
 
     /// Ids start at 1 and never repeat within a process (2^64 requests will not happen).
     fn next_request_id(&mut self) -> u64 {
-        self.last_request_id += 1;
+        self.last_request_id = self.last_request_id.wrapping_add(1);
         self.last_request_id
     }
 }

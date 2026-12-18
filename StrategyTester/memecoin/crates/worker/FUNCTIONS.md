@@ -59,11 +59,13 @@ Dependencies: the worker no longer lists `reqwest`, `governor`, `helius`, `pump-
 
 - ✅ `tracker.rs` `Tracker` — pure state machine of the follow-ups (no socket, no clock: `now: Instant` passed in); returns `Action{Subscribe{request_id, address}, Unsubscribe{request_id, subscription}, Write(Snapshot{mint, slot, captured_at, state})}`
   - ✅ `new(max_live)` (starts disconnected) · `live()` · `stats() -> TrackerStats` (counters for the W6 summary) · `next_deadline()` (may be early, never late)
-  - ✅ `start(mint, address, now, window)` — known mint / full / no `checked_add` → `None`; offline → entry waits for `on_connected`; the window is fixed per token (degraded mode only affects later tokens)
-  - ✅ `on_subscribe_ack(request_id, subscription, now)` — entry ended, replaced or expired → `Unsubscribe` · `on_request_error(request_id)` — refused subscribe ends the token
-  - ✅ `on_account(&AccountUpdate, now, captured_at)` — order: unknown sub → deadline reached → owner ≠ `PUMP_PROGRAM_ID` → decode (error counted, kept; `OtherQuote` ends) → older slot / same state skipped → `Write`; `complete` → `Write` then `Unsubscribe`
-  - ✅ `on_tick(now)` — ends every deadline `<= now` (heap with lazy deletion) · `on_disconnected()` — all `Offline`, ids forgotten · `on_connected(now)` — expire, then resubscribe the rest sorted by mint
-  - ✅ `subscribe(mint)` · `unsubscribe(sub)` · `end(mint, End)` (counts why; only an `Active` link needs `Unsubscribe`) · `next_request_id()` (from 1, never reused)
+  - ✅ `start(mint, address, now, window)` — known mint / full / window overflow (`checked_add`) / offline → `None` (offline: the entry waits for `on_connected`); the window is fixed per token (degraded mode only affects later tokens); the driver calls it only on `RecordOutcome::Inserted`, so a replayed creation event never restarts a token
+  - ✅ `on_subscribe_ack(request_id, subscription, now)` — unknown id → `None` · entry ended, restarted or expired → `Unsubscribe` (orphan) · `on_unsubscribe_ack(request_id)` — the subscription leaves `closing`
+  - ✅ `on_request_error(request_id, code) -> Option<Action>` — a refused unsubscribe is forgotten · `-32602` (`INVALID_PARAMS`) → end, `subscribe_refused` · other code → `Subscribe` again with a new id, at most `MAX_SUBSCRIBE_RETRIES` (2) per token (`subscribe_retried`), then end
+  - ✅ `on_account(&AccountUpdate, now, captured_at)` — order: unrouted sub (`after_unsubscribe` if its unsubscribe is in flight, else `unknown_subscription`) → deadline reached → owner ≠ `PUMP_PROGRAM_ID` → decode (error counted, kept; `OtherQuote` ends) → older slot / same state skipped → `Write`; `complete` → `Write` then `Unsubscribe`
+  - ✅ `on_tick(now)` — ends every deadline `<= now` (heap with lazy deletion) · `on_disconnected()` — all `Offline`, ids and in-flight unsubscribes forgotten · `on_connected(now)` — expire, then resubscribe the rest sorted by mint
+  - ✅ `subscribe(mint) -> Option<Action>` (no panic path) · `unsubscribe(sub)` (records it in `closing`) · `count_unrouted(sub)` · `end(mint, End)` (counts why; only an `Active` link needs `Unsubscribe`) · `next_request_id()` (from 1, `wrapping_add`, never reused)
+  - The driver (W5) resolves `mint → ObjectId` then calls `CurveSnapshotDoc::new`; `Snapshot.slot` only serves the late-frame filter.
 - ✅ `account.rs` `PUMP_PROGRAM_ID` — owner of every curve account
 
-Tests: `tracker_tests.rs` (26 tests, synthetic 206-byte accounts) · `account_tests.rs` (fixtures = a live SOL curve, its create event as oracle, and a live USDC curve, both captured on 2026-12-17) · unit tests in `doc.rs` · proptest on random bytes and on every `u64`.
+Tests: `tracker_tests.rs` (41 tests, synthetic 206-byte accounts) · `account_tests.rs` (fixtures = a live SOL curve, its create event as oracle, and a live USDC curve, both captured on 2026-12-17) · unit tests in `doc.rs` · proptest on random bytes and on every `u64`.
