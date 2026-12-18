@@ -5,11 +5,6 @@ name: frontend
 on:
   workflow_call:
   workflow_dispatch: # pour pouvoir run le test avec le bouton sur Actrions
-  push:
-    branches: [main]
-    paths:
-      - "StrategyTester/frontend/**"
-      - ".github/workflows/frontend.yml"
   pull_request: # checked before the merge; never pull_request_target (a fork gets no secret, a read-only token)
     branches: [main]
     paths:
