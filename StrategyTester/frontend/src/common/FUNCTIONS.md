@@ -9,7 +9,7 @@ Shared by every feature: look here before writing a helper or a component in a f
 
 ## components/<type>/<Name>/ — design system, imported via the barrel `@/common/components`
 Each: `<Name>.tsx` + `.stories.tsx` (+ `.css` using tokens.css). A new reusable component goes here, in its type.
-- **buttons/** `Button({ children, variant, disabled, onClick, type })` — MUI Button (primary/ghost/danger) ✅
+- **buttons/** `Button({ children, variant, disabled, busy, onClick, type })` — MUI Button (primary/ghost/danger); `busy` = aria-disabled (dimmed by the theme), focusable, clicks ignored, a busy submit does not submit ✅
 - **layout/** `PageHeader({ title, subtitle, overline, actions })` — title block of a page ✅
 - **data-display/** `Card({ title, children })` — MUI Paper + overline title ✅
 - **data-display/** `StatTile({ label, value, delta, hint })` — one metric, mono value, signed delta colour ✅
@@ -31,13 +31,15 @@ Each: `<Name>.tsx` + `.stories.tsx` (+ `.css` using tokens.css). A new reusable 
   - `parseProblem(body)` — typed fields of a problem+json body, {} otherwise ✅
 
 ## api/describe-http-error.ts (moved from features/backtest, tested)
-- `describeHttpError(error)` — any thrown value → `{ title, detail? }` in French, by engineCode then HTTP status ✅
+- `describeHttpError(error)` — any thrown value → `{ title, detail? }` in French, by HTTP status, generic texts only (a feature's own texts wrap it: `describeBacktestError`) ✅
+- `httpErrorDetail(error)` — problem+json `detail`, else a short plain-text body ✅
 
 ## utils/format.ts — Intl fr-FR, dates in UTC (tested: format.test.ts)
 - `formatNumber(value, digits)` ✅ · `formatPercent(value, digits)` ✅ — non-finite → "—"
 - `formatIsoUtc(iso)` ✅ — an API ISO date → same text as `formatUtc`; unreadable → "—"
 - `SOL_DECIMALS` ✅ — 9, the only place lamports' base is written (also used by `lamportsToSolNumber`)
-- `formatUtc(ms)` ✅ — dd/MM/yyyy HH:mm UTC; non-finite → "—"
+- `formatIsoUtcSeconds(iso)` ✅ — same, to the second (a simulated latency must be visible)
+- `formatUtc(ms, pattern?)` ✅ — dd/MM/yyyy HH:mm UTC (or `pattern`); non-finite → "—"
 - `formatSol(lamports, digits=4)` ✅ — u64 decimal string → "0,0213 SOL", exact via BigInt; non-zero below precision → "< 0,0001"; not a u64 (non-digits, > 20 digits, > 2^64-1) → "—"; `digits` clamped to 0..decimals, NaN → 0
 - `formatTokens(units, digits=2)` ✅ — same for token units (6 decimals)
   - `formatFixedPoint(raw, decimals, digits)` — the BigInt rounding half up, fr-FR grouping

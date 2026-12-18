@@ -1,6 +1,9 @@
 // Calls of /api/memecoin/*. One function per route of spec §14 / §10.6.
 import { getJson, postJson } from '@/common/api/http';
-import type { HistoryOrder, SnapshotPageDto, TokenDetailDto, TokenPageDto, TokenStatus } from '../types';
+import type {
+  HistoryOrder, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto, TokenDetailDto,
+  TokenPageDto, TokenStatus,
+} from '../types';
 
 const BASE = '/api/memecoin';
 const HISTORY_PAGE_SIZE = 200; // the API maximum: fewer round trips for a chart
@@ -40,8 +43,19 @@ export function verifyTweet(url: string, mint?: string): Promise<{ jobId: string
   throw new Error('TODO verifyTweet');
 }
 
-export function fetchPortfolio(): Promise<unknown> {
-  throw new Error('TODO fetchPortfolio');
+/** Paper positions, newest first, optionally of one status. */
+export function fetchPositions(request: PageRequest & { status?: PositionStatus } = {}): Promise<PositionPageDto> {
+  return getJson<PositionPageDto>(`${BASE}/positions${queryString({ status: request.status, cursor: request.cursor })}`);
+}
+
+/** One paper position with its trades (decision log). */
+export function fetchPosition(id: string): Promise<PositionDetailDto> {
+  return getJson<PositionDetailDto>(`${BASE}/positions/${encodeURIComponent(id)}`);
+}
+
+/** Paper capital, realised PnL and position counts. */
+export function fetchPortfolio(): Promise<PortfolioDto> {
+  return getJson<PortfolioDto>(`${BASE}/portfolio`);
 }
 
 export function fetchPerformance(): Promise<unknown> {

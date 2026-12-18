@@ -1,7 +1,7 @@
-// TokenStatusFilter — "all or one status" select (native: works with the keyboard and on phones, testable).
-import { TextField } from '@mui/material';
+// TokenStatusFilter — the shared StatusFilter over the 4 token statuses.
 import { TOKEN_STATUSES, type TokenStatus } from '../types';
-import { parseStatus, STATUS_LABELS } from '../utils/tokens';
+import { STATUS_LABELS } from '../utils/tokens';
+import { StatusFilter } from './StatusFilter';
 
 export interface TokenStatusFilterProps {
   /** undefined = every status. */
@@ -10,20 +10,5 @@ export interface TokenStatusFilterProps {
 }
 
 export function TokenStatusFilter({ value, onChange }: TokenStatusFilterProps) {
-  return (
-    <TextField
-      select
-      size="small"
-      label="Statut"
-      value={value ?? ''}
-      onChange={(event) => onChange(parseStatus(event.target.value))}
-      slotProps={{ select: { native: true } }}
-      sx={{ minWidth: 180 }}
-    >
-      <option value="">Tous</option>
-      {TOKEN_STATUSES.map((status) => (
-        <option key={status} value={status}>{STATUS_LABELS[status]}</option>
-      ))}
-    </TextField>
-  );
+  return <StatusFilter value={value} statuses={TOKEN_STATUSES} labels={STATUS_LABELS} onChange={onChange} />;
 }

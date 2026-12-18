@@ -22,12 +22,17 @@ export function compileRuleValidator(schema: object): (rule: unknown) => TRuleVa
 
 /** One line per error: "<JSON pointer> <message>", e.g. "/long/left/period must be >= 1". */
 function formatErrors(errors: ErrorObject[]): string {
-  // A failed oneOf yields one error per rejected branch; the deepest paths point at the real culprit
-  return [...errors]
-    .sort((a, b) => depth(b.instancePath) - depth(a.instancePath))
-    .slice(0, MAX_RULE_ERRORS)
-    .map((e) => `${e.instancePath || '/'} ${e.message ?? 'is invalid'}`)
-    .join('\n');
+  // A failed oneOf yields one error per rejected branch. The deepest paths point at the real culprit, and among
+  // equals the errors of the node's own keywords come before "type is not the one of this branch", which every
+  // other branch repeats (without this, a growing catalogue pushes the useful line out of the first MAX_RULE_ERRORS).
+  const lines = [...errors]
+    .sort((a, b) => depth(b.instancePath) - depth(a.instancePath) || Number(isTypeMismatch(a)) - Number(isTypeMismatch(b)))
+    .map((e) => `${e.instancePath || '/'} ${e.message ?? 'is invalid'}`);
+  return [...new Set(lines)].slice(0, MAX_RULE_ERRORS).join('\n');
+}
+
+function isTypeMismatch(error: ErrorObject): boolean {
+  return error.instancePath.endsWith('/type') && (error.keyword === 'enum' || error.keyword === 'const');
 }
 
 function depth(pointer: string): number {

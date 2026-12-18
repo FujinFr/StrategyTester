@@ -12,7 +12,8 @@ namespace st
         , slow_(slowPeriod)
     {
         validateTalibPeriod("AdoscNode fast_period", fast_, 2);
-        validateTalibPeriod("AdoscNode slow_period", slow_, 2);
+        // 3, not 2: fast_period >= 2 and fast_period < slow_period leave no valid pair with slow_period == 2
+        validateTalibPeriod("AdoscNode slow_period", slow_, 3);
         if (fast_ >= slow_)
         {
             throw std::invalid_argument("AdoscNode: fast_period (" + std::to_string(fast_) + ") must be < slow_period (" +
