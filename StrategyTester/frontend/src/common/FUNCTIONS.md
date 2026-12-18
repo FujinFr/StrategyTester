@@ -37,12 +37,13 @@ Each: `<Name>.tsx` + `.stories.tsx` (+ `.css` using tokens.css). A new reusable 
 - `describeHttpError(error)` — any thrown value → `{ title, detail? }` in French, by HTTP status, generic texts only (a feature's own texts wrap it: `describeBacktestError`) ✅
 - `httpErrorDetail(error)` — problem+json `detail`, else a short plain-text body ✅
 
-## utils/format.ts — Intl fr-FR, dates in UTC (tested: format.test.ts)
+## utils/format.ts — Intl fr-FR; an instant in the reader's zone, a fixed day in UTC (tested: format.test.ts; vitest runs in Europe/Paris, test/setup.ts)
 - `formatNumber(value, digits)` ✅ · `formatPercent(value, digits)` ✅ — non-finite → "—"
-- `formatIsoUtc(iso)` ✅ — an API ISO date → same text as `formatUtc`; unreadable → "—"
+- `formatInstant(iso, timeZone?)` ✅ — an API instant (ISO 8601) → "dd/MM/yyyy HH:mm" in the browser's zone (or an IANA `timeZone`); for moments whose hour matters; unreadable → "—"
+  - `formatInZone` · `zoneFormatter` — built from `formatToParts` (same output on every engine, midnight = 00), one cached `Intl.DateTimeFormat` per zone
 - `SOL_DECIMALS` ✅ — 9, the only place lamports' base is written (also used by `lamportsToSolNumber`)
-- `formatIsoUtcSeconds(iso)` ✅ — same, to the second (a simulated latency must be visible)
-- `formatUtc(ms, pattern?)` ✅ — dd/MM/yyyy HH:mm UTC (or `pattern`); non-finite → "—"
+- `formatInstantSeconds(iso, timeZone?)` ✅ — same, to the second (a simulated latency must be visible)
+- `formatUtc(ms, pattern?)` ✅ — dd/MM/yyyy HH:mm in UTC (or `pattern`), for a fixed day (backtest candles); non-finite → "—"
 - `formatSol(lamports, digits=4)` ✅ — u64 decimal string → "0,0213 SOL", exact via BigInt; non-zero below precision → "< 0,0001"; not a u64 (non-digits, > 20 digits, > 2^64-1) → "—"; `digits` clamped to 0..decimals, NaN → 0
 - `formatTokens(units, digits=2)` ✅ — same for token units (6 decimals)
   - `formatFixedPoint(raw, decimals, digits)` — the BigInt rounding half up, fr-FR grouping

@@ -14,7 +14,7 @@ export const Default: Story = {
     rows: [
       { label: 'Nom', value: 'Pepe Two (PEPE2)' },
       { label: 'Mint', value: 'So11111111111111111111111111111111111111112', address: true },
-      { label: 'Créé le (UTC)', value: '01/12/2026 10:15' },
+      { label: 'Créé le (heure locale)', value: '01/12/2026 10:15' },
     ],
   },
 };

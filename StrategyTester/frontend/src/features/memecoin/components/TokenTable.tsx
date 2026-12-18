@@ -2,7 +2,7 @@
 // Router-free: the row asks `onSelect(mint)`, the page decides where to go.
 import { Link } from '@mui/material';
 import { DataTable, type DataTableColumn } from '@/common/components';
-import { formatIsoUtc } from '@/common/utils/format';
+import { formatInstant } from '@/common/utils/format';
 import type { TokenDto } from '../types';
 import { shortAddress } from '../utils/tokens';
 import { TokenStatusBadge } from './TokenStatusBadge';
@@ -24,7 +24,7 @@ export function TokenTable({ tokens, onSelect }: TokenTableProps) {
     },
     { id: 'mint', header: 'Mint', mono: true, cell: (t) => <span title={t.mint}>{shortAddress(t.mint)}</span> },
     { id: 'status', header: 'Statut', cell: (t) => <TokenStatusBadge status={t.status} /> },
-    { id: 'createdAt', header: 'Créé le (UTC)', align: 'right', mono: true, cell: (t) => formatIsoUtc(t.createdAt) },
+    { id: 'createdAt', header: 'Créé le (heure locale)', align: 'right', mono: true, cell: (t) => formatInstant(t.createdAt) },
   ];
   return <DataTable rows={tokens} columns={columns} rowKey={(t) => t.mint} ariaLabel="Tokens" empty="Aucun token." />;
 }

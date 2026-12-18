@@ -1,7 +1,7 @@
 // PositionSummary — one paper position as a label / value list: status, mint (links to its token page), dates, amounts, PnL, reasons.
 import { Link } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
-import { formatIsoUtc, formatSol, formatTokens } from '@/common/utils/format';
+import { formatInstant, formatSol, formatTokens } from '@/common/utils/format';
 import type { PositionDetailDto } from '../types';
 import { EXIT_REASON_LABELS, positionPnl } from '../utils/paper';
 import { DefinitionList, type DefinitionRow } from './DefinitionList';
@@ -20,8 +20,8 @@ export function PositionSummary({ position }: PositionSummaryProps) {
       label: 'Mint', address: true,
       value: <Link component={RouterLink} to={`/memecoin/tokens/${encodeURIComponent(position.mint)}`} underline="hover">{position.mint}</Link>,
     },
-    { label: 'Ouverte le (UTC)', value: formatIsoUtc(position.openedAt) },
-    { label: 'Clôturée le (UTC)', value: position.closedAt === null ? '—' : formatIsoUtc(position.closedAt) },
+    { label: 'Ouverte le (heure locale)', value: formatInstant(position.openedAt) },
+    { label: 'Clôturée le (heure locale)', value: position.closedAt === null ? '—' : formatInstant(position.closedAt) },
     { label: 'Mise', value: formatSol(position.entrySolLamports) },
     { label: 'Tokens', value: formatTokens(position.tokensQty) },
     { label: 'Reçu à la sortie', value: position.exitSolLamports === null ? '—' : formatSol(position.exitSolLamports) },

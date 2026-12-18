@@ -32,7 +32,7 @@ describe('PositionSummary', () => {
 
   it('an open position has no exit: dashes instead of amounts, no PnL', () => {
     renderSummary({ ...closed, status: 'open', closedAt: null, exitSolLamports: null, exitReason: null, decisionReasons: [] });
-    expect(valueOf('Clôturée le (UTC)')).toHaveTextContent('—');
+    expect(valueOf('Clôturée le (heure locale)')).toHaveTextContent('—');
     expect(valueOf('Reçu à la sortie')).toHaveTextContent('—');
     expect(valueOf('PnL')).toHaveTextContent('—');
     expect(valueOf('Raison de sortie')).toHaveTextContent('—');

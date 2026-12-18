@@ -1,7 +1,7 @@
 // PositionTable — paper positions, one row each, on the shared DataTable. Router-free: `onSelect(id)`.
 import { Link } from '@mui/material';
 import { DataTable, type DataTableColumn } from '@/common/components';
-import { formatIsoUtc, formatSol } from '@/common/utils/format';
+import { formatInstant, formatSol } from '@/common/utils/format';
 import type { PositionDto } from '../types';
 import { EXIT_REASON_LABELS, positionPnl } from '../utils/paper';
 import { shortAddress } from '../utils/tokens';
@@ -20,13 +20,13 @@ export function PositionTable({ positions, onSelect }: PositionTableProps) {
       cell: (p) => (
         // The accessible name tells two positions on the same token apart.
         <Link component="button" type="button" underline="hover" title={p.mint} onClick={() => onSelect?.(p.id)}
-          aria-label={`Voir la position ouverte le ${formatIsoUtc(p.openedAt)} sur ${shortAddress(p.mint)}`}>
+          aria-label={`Voir la position ouverte le ${formatInstant(p.openedAt)} sur ${shortAddress(p.mint)}`}>
           {shortAddress(p.mint)}
         </Link>
       ),
     },
     { id: 'status', header: 'Statut', cell: (p) => <PositionStatusBadge status={p.status} /> },
-    { id: 'openedAt', header: 'Ouverte le (UTC)', align: 'right', mono: true, cell: (p) => formatIsoUtc(p.openedAt) },
+    { id: 'openedAt', header: 'Ouverte le (heure locale)', align: 'right', mono: true, cell: (p) => formatInstant(p.openedAt) },
     { id: 'entry', header: 'Mise', align: 'right', mono: true, cell: (p) => formatSol(p.entrySolLamports) },
     { id: 'pnl', header: 'PnL', align: 'right', mono: true, cell: (p) => <PnlBadge lamports={positionPnl(p)} /> },
     { id: 'exit', header: 'Sortie', cell: (p) => (p.exitReason === null ? '—' : EXIT_REASON_LABELS[p.exitReason]) },
