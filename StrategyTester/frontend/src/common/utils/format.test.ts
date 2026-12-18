@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatIsoUtc, formatIsoUtcSeconds, formatNumber, formatPercent, formatSol, formatTokens, formatUtc, SOL_DECIMALS } from './format';
+import { formatInstant, formatInstantSeconds, formatNumber, formatPercent, formatSol, formatTokens, formatUtc, SOL_DECIMALS } from './format';
 
 // fr-FR uses narrow no-break spaces: normalise them for readable assertions
 const plain = (s: string) => s.replace(/[\u202f\u00a0]/g, ' ');
@@ -19,12 +19,26 @@ describe('format', () => {
     expect(formatNumber(Infinity)).toBe('—');
   });
 
-  it('formatIsoUtc: an API date → UTC text, unreadable → "—"', () => {
-    expect(formatIsoUtc('2026-12-01T10:15:00.000Z')).toBe('01/12/2026 10:15');
-    expect(formatIsoUtc('2026-12-01T11:15:00+01:00')).toBe('01/12/2026 10:15');
-    expect(formatIsoUtc('nope')).toBe('—');
-    expect(formatIsoUtcSeconds('2026-12-01T11:15:07+01:00')).toBe('01/12/2026 10:15:07');
-    expect(formatIsoUtcSeconds('nope')).toBe('—');
+  it('formatInstant: an API instant → the reader\'s zone, winter and summer (DST)', () => {
+    expect(formatInstant('2026-12-01T10:15:00.000Z', 'Europe/Paris')).toBe('01/12/2026 11:15');
+    expect(formatInstant('2026-07-01T10:15:00.000Z', 'Europe/Paris')).toBe('01/07/2026 12:15');
+    expect(formatInstant('2026-12-01T10:15:00.000Z', 'America/New_York')).toBe('01/12/2026 05:15');
+  });
+
+  it('formatInstant: an offset in the input is the same instant; the day can change with the zone', () => {
+    expect(formatInstant('2026-12-01T11:15:00+01:00', 'UTC')).toBe('01/12/2026 10:15');
+    expect(formatInstant('2026-12-01T23:30:00.000Z', 'Europe/Paris')).toBe('02/12/2026 00:30');
+  });
+
+  it('formatInstant: no zone given = the machine\'s (vitest runs in Europe/Paris, see test/setup.ts), midnight is 00, not 24', () => {
+    expect(formatInstant('2026-12-01T10:15:00.000Z')).toBe('01/12/2026 11:15');
+    expect(formatInstant('2026-12-01T23:00:00.000Z')).toBe('02/12/2026 00:00');
+  });
+
+  it('formatInstantSeconds: adds the seconds; unreadable → "—"', () => {
+    expect(formatInstantSeconds('2026-12-01T10:15:07.900Z', 'UTC')).toBe('01/12/2026 10:15:07');
+    expect(formatInstantSeconds('nope')).toBe('—');
+    expect(formatInstant('')).toBe('—');
   });
 
   it('formatUtc: an unreadable date is "—", not a RangeError', () => {

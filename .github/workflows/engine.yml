@@ -24,6 +24,9 @@ permissions:
 
 jobs:
   test:
+    # A pull request runs the tests only while the repository is public (Actions minutes are free
+    # then); a private repository keeps them for pushes to main. Push and manual runs always pass.
+    if: github.event_name != 'pull_request' || !github.event.repository.private
     runs-on: ubuntu-latest
     timeout-minutes: 15 # garde-fou : un job bloque peut tourner 6 h par defaut
     defaults:

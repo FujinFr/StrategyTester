@@ -18,9 +18,11 @@ jobs:
     uses: ./.github/workflows/engine.yml
   backend:
     uses: ./.github/workflows/backend.yml
+  frontend:
+    uses: ./.github/workflows/frontend.yml
     
   publish:
-    needs: [engine, backend] # ← le verrou : pas de tests verts, pas de publication
+    needs: [engine, backend, frontend] # ← le verrou : pas de tests verts, pas de publication
     runs-on: ubuntu-latest
     timeout-minutes: 30
 

@@ -22,10 +22,10 @@ describe('CurveSnapshotPanel', () => {
     expect(shown('Tokens réels')).toContain('9 007 199 254,74');
   });
 
-  it('says whether the curve is complete, and when it was read (UTC)', () => {
+  it('says whether the curve is complete, and when it was read (reader zone)', () => {
     const { rerender } = render(<CurveSnapshotPanel snapshot={snapshot({ isCurveComplete: true })} />);
     expect(screen.getByText('Courbe terminée')).toBeInTheDocument();
-    expect(plainText(document.body.textContent)).toContain('Lu le 01/12/2026 10:20 UTC');
+    expect(plainText(document.body.textContent)).toContain('Lu le 01/12/2026 11:20');
     rerender(<CurveSnapshotPanel snapshot={snapshot({ isCurveComplete: false })} />);
     expect(screen.getByText('Courbe en cours')).toBeInTheDocument();
   });
