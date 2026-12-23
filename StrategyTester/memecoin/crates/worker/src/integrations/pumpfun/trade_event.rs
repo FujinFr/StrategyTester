@@ -62,8 +62,9 @@ pub struct LoggedTrades {
     pub unreadable: u32,
 }
 
-/// Reads the logs of a transaction that succeeded (a failed one changed nothing on the chain, whatever
-/// it logged). The chain cuts long logs: a trade lost that way shows up later as a gap in the reserves.
+/// Reads the logs of a transaction. One failed program undoes the whole transaction, so what it logged
+/// before never happened; the caller still leaves out the transactions the chain reports as failed, for
+/// the logs may be cut before the failure. The chain cuts long logs: a trade lost that way shows up later as a gap in the reserves.
 pub fn trades_in_logs<S: AsRef<str>>(logs: &[S], slot: u64) -> LoggedTrades {
     let mut found = LoggedTrades::default();
     let mut running: Vec<&str> = Vec::new();
@@ -71,6 +72,7 @@ pub fn trades_in_logs<S: AsRef<str>>(logs: &[S], slot: u64) -> LoggedTrades {
         match read_line(line.as_ref()) {
             Line::Starts(program) => running.push(program),
             Line::Ends => drop(running.pop()),
+            Line::Fails => return LoggedTrades::default(),
             Line::Data(payload) if running.last() == Some(&PUMP_PROGRAM_ID) => {
                 match trade_in(payload, slot) {
                     Ok(trade) => found.trades.extend(trade),
@@ -86,6 +88,7 @@ pub fn trades_in_logs<S: AsRef<str>>(logs: &[S], slot: u64) -> LoggedTrades {
 enum Line<'a> {
     Starts(&'a str),
     Ends,
+    Fails,
     Data(&'a str),
     Other,
 }
@@ -105,7 +108,7 @@ fn read_line(line: &str) -> Line<'_> {
     match event {
         _ if program.ends_with(':') => Line::Other, // `log:`, `return:`
         "success" => Line::Ends,
-        _ if event.starts_with("failed") => Line::Ends,
+        _ if event.starts_with("failed") => Line::Fails,
         _ if event.starts_with("invoke [") => Line::Starts(program),
         _ => Line::Other,
     }

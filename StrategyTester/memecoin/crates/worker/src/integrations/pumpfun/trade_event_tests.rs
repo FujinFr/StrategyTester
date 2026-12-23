@@ -92,15 +92,12 @@ fn keeps_every_trade_of_a_transaction_in_order() {
 fn an_event_logged_by_another_program_is_ignored() {
     let evil = "Program GcKJeQNPbM1TmLo5EYj3bLanbnHWHgvTZjfbzK5VgjNc invoke [1]";
     let pump_ends = "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P success";
-    let pump_fails =
-        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x1";
     let imitation = "Program log: Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P invoke [2]";
     for logs in [
         vec![LIVE_EVENT],
         vec![evil, LIVE_EVENT],
         vec![evil, imitation, LIVE_EVENT],
         vec![evil, PUMP_STARTS, pump_ends, LIVE_EVENT],
-        vec![evil, PUMP_STARTS, pump_fails, LIVE_EVENT],
         vec![PUMP_STARTS, evil, LIVE_EVENT],
     ] {
         assert_eq!(
@@ -109,6 +106,16 @@ fn an_event_logged_by_another_program_is_ignored() {
             "{logs:?}"
         );
     }
+}
+
+/// The trade was made, then undone with the rest of the transaction.
+#[test]
+fn a_failed_transaction_holds_no_trade() {
+    let failure =
+        "Program GcKJeQNPbM1TmLo5EYj3bLanbnHWHgvTZjfbzK5VgjNc failed: custom program error: 0x1";
+    let mut logs = LIVE_LOGS;
+    logs[LIVE_LOGS.len() - 1] = failure;
+    assert_eq!(trades_in_logs(&logs, SLOT), LoggedTrades::default());
 }
 
 #[test]
