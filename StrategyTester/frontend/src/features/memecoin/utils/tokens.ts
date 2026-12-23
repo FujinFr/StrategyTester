@@ -1,9 +1,10 @@
 // Pure helpers of the tokens pages: status filter ⇄ URL, page merging, chart series, address display.
 import type { UTCTimestamp } from 'lightweight-charts';
+import { HttpError } from '@/common/api/http';
 import type { TimeSeriesPoint } from '@/common/components';
-import { SOL_DECIMALS } from './amounts';
+import { priceInLamports, SOL_DECIMALS } from './amounts';
 import { isNotFound, mergePages } from './pages';
-import { TOKEN_STATUSES, type CurveSnapshotDto, type TokenDto, type TokenStatus } from '../types';
+import { TOKEN_STATUSES, type CurveSnapshotDto, type TokenDetailDto, type TokenDto, type TokenStatus } from '../types';
 
 /** Label of each status, shown by the badge and the filter. */
 export const STATUS_LABELS: Record<TokenStatus, string> = {
@@ -35,19 +36,58 @@ export function lamportsToSolNumber(lamports: string): number {
   return Number(`${digits.slice(0, -SOL_DECIMALS)}.${digits.slice(-SOL_DECIMALS)}`);
 }
 
-/** Real SOL held by the curve over time, in chronological order whatever the order of the input (the history is served newest first). Times are whole seconds, strictly increasing (the chart needs it): when two snapshots fall in the same second, the most recent one wins, whatever their order in the array. */
+/** Real SOL held by the curve over time (see `toSeries`). */
 export function toSolReservesSeries(snapshots: readonly CurveSnapshotDto[]): TimeSeriesPoint[] {
-  const bySecond = new Map<number, { ms: number; sol: number }>();
+  return toSeries(snapshots, (snapshot) => lamportsToSolNumber(snapshot.realSolReserves));
+}
+
+/** Price of one token over time, in lamports (see `toSeries`). */
+export function toPriceSeries(snapshots: readonly CurveSnapshotDto[]): TimeSeriesPoint[] {
+  return toSeries(snapshots, priceInLamports);
+}
+
+/** One value per snapshot, in chronological order whatever the order of the input (the history is served newest first). Times are whole seconds, strictly increasing (the chart needs it): when two snapshots fall in the same second, the most recent one wins, whatever their order in the array. */
+function toSeries(snapshots: readonly CurveSnapshotDto[], valueOf: (snapshot: CurveSnapshotDto) => number): TimeSeriesPoint[] {
+  const bySecond = new Map<number, { ms: number; value: number }>();
   for (const snapshot of snapshots) {
     const ms = Date.parse(snapshot.capturedAt);
-    const sol = lamportsToSolNumber(snapshot.realSolReserves);
-    if (Number.isNaN(ms) || Number.isNaN(sol)) continue; // the chart rejects NaN
+    const value: number = valueOf(snapshot);
+    if (Number.isNaN(ms) || Number.isNaN(value)) continue; // the chart rejects NaN
     const second = Math.floor(ms / 1000);
-    if (ms > (bySecond.get(second)?.ms ?? -Infinity)) bySecond.set(second, { ms, sol });
+    if (ms > (bySecond.get(second)?.ms ?? -Infinity)) bySecond.set(second, { ms, value });
   }
   return [...bySecond.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([time, { sol }]) => ({ time: time as UTCTimestamp, value: sol }));
+    .map(([time, { value }]) => ({ time: time as UTCTimestamp, value }));
+}
+
+/** Change between the first and the last point, in percent; fewer than two points, or a first value of 0 → null. */
+export function changePercent(points: readonly TimeSeriesPoint[]): number | null {
+  if (points.length < 2 || points[0].value === 0) return null;
+  return (points[points.length - 1].value / points[0].value - 1) * 100;
+}
+
+/** Same limit as the paper trading (`max_curve_age_secs`): past it, a curve state no longer gives a price. */
+const MAX_SNAPSHOT_AGE_MS = 60_000;
+
+/** Was the snapshot already too old at `nowMs`? An unreadable date is stale: never a fresh-looking unknown. */
+export function isStale(capturedAt: string, nowMs: number): boolean {
+  return !(nowMs - Date.parse(capturedAt) <= MAX_SNAPSHOT_AGE_MS);
+}
+
+const LIVE_REFRESH_MS = 5_000;
+const IDLE_REFRESH_MS = 30_000;
+
+/** How often a token page asks again: often while its curve moves (or it was just created), slowly afterwards, never stopping. */
+export function refreshInterval(token: TokenDetailDto | undefined, nowMs: number): number {
+  const lastNews: string | undefined = token?.latestSnapshot?.capturedAt ?? token?.createdAt;
+  return lastNews !== undefined && !isStale(lastNews, nowMs) ? LIVE_REFRESH_MS : IDLE_REFRESH_MS;
+}
+
+/** The pace of the next request after `error`: an API that limits us says how long to stay quiet. */
+export function waitAtLeast(error: unknown, intervalMs: number): number {
+  const askedSeconds: number = error instanceof HttpError ? (error.retryAfterSeconds ?? 0) : 0;
+  return Math.max(intervalMs, askedSeconds * 1000);
 }
 
 /** The pages answer 404 for an unknown mint and 400 for a string that is not an address: both mean "no such token". */

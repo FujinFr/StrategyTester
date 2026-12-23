@@ -1,7 +1,11 @@
+import type { UTCTimestamp } from 'lightweight-charts';
 import { describe, expect, it } from 'vitest';
 import { HttpError } from '@/common/api/http';
-import type { CurveSnapshotDto, TokenDto } from '../types';
-import { isTokenNotFound, lamportsToSolNumber, listPath, mergeTokenPages, parseStatus, shortAddress, toSolReservesSeries } from './tokens';
+import type { CurveSnapshotDto, TokenDetailDto, TokenDto } from '../types';
+import {
+  changePercent, isStale, isTokenNotFound, lamportsToSolNumber, listPath, mergeTokenPages, parseStatus, refreshInterval, shortAddress,
+  toPriceSeries, toSolReservesSeries, waitAtLeast,
+} from './tokens';
 
 const token = (mint: string): TokenDto => ({ mint, name: mint, symbol: mint, creator: 'c', createdAt: '2026-12-01T00:00:00.000Z', status: 'watched' });
 const snapshot = (capturedAt: string, realSolReserves: string): CurveSnapshotDto => ({
@@ -104,5 +108,48 @@ describe('listPath', () => {
     for (const status of ['', 'nope', 'rejected&x=1', '<script>', '//evil.example']) {
       expect([status, listPath({ status })]).toEqual([status, '/memecoin']);
     }
+  });
+});
+
+describe('price series and freshness', () => {
+  const at = (capturedAt: string, virtualSolReserves: string): CurveSnapshotDto => ({
+    capturedAt, virtualSolReserves, virtualTokenReserves: '1000000000000000', realSolReserves: '0', realTokenReserves: '0', isCurveComplete: false,
+  });
+  const point = (value: number) => ({ time: 0 as UTCTimestamp, value });
+
+  it('prices one whole token in lamports, chronologically, skipping a curve without a price', () => {
+    const series = toPriceSeries([at('2026-12-01T10:00:02.000Z', '45000000000'), at('2026-12-01T10:00:01.000Z', '0'), at('2026-12-01T10:00:00.000Z', '30000000000')]);
+    expect(series.map((p) => p.value)).toEqual([30, 45]);
+  });
+
+  it('change between the ends; null when there is nothing to compare', () => {
+    expect(changePercent([point(30), point(90), point(45)])).toBeCloseTo(50);
+    expect(changePercent([point(30)])).toBeNull();
+    expect(changePercent([])).toBeNull();
+    expect(changePercent([point(0), point(1)])).toBeNull();
+  });
+
+  it('stale past 60 s, and always when the date is unreadable', () => {
+    const read = Date.UTC(2026, 11, 1, 10, 0, 0);
+    expect(isStale('2026-12-01T10:00:00.000Z', read + 60_000)).toBe(false);
+    expect(isStale('2026-12-01T10:00:00.000Z', read + 60_001)).toBe(true);
+    expect(isStale('not a date', read)).toBe(true);
+  });
+
+  it('waits as long as a rate-limited API asks, never less than the usual pace', () => {
+    expect(waitAtLeast(new HttpError(429, '', 40), 5_000)).toBe(40_000);
+    expect(waitAtLeast(new HttpError(429, '', 1), 5_000)).toBe(5_000);
+    expect(waitAtLeast(null, 5_000)).toBe(5_000);
+  });
+
+  it('refreshes fast while the curve moves or the token is new, slowly otherwise', () => {
+    const now = Date.UTC(2026, 11, 1, 10, 0, 30);
+    const token = (createdAt: string, latestSnapshot: CurveSnapshotDto | null): TokenDetailDto => ({
+      mint: 'M', name: 'n', symbol: 's', creator: 'c', status: 'watched', createdAt, latestSnapshot,
+    });
+    expect(refreshInterval(token('2026-12-01T10:00:00.000Z', null), now)).toBe(5_000);
+    expect(refreshInterval(token('2026-12-01T09:00:00.000Z', at('2026-12-01T10:00:00.000Z', '1')), now)).toBe(5_000);
+    expect(refreshInterval(token('2026-12-01T09:00:00.000Z', null), now)).toBe(30_000);
+    expect(refreshInterval(undefined, now)).toBe(30_000);
   });
 });

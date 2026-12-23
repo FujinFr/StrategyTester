@@ -4,6 +4,7 @@ import { CurveSnapshotPanel } from './CurveSnapshotPanel';
 const meta = {
   title: 'Memecoin/CurveSnapshotPanel',
   component: CurveSnapshotPanel,
+  args: { checkedAt: Date.UTC(2026, 11, 1, 10, 20, 4) },
 } satisfies Meta<typeof CurveSnapshotPanel>;
 export default meta;
 
@@ -27,3 +28,4 @@ export const HugeAmounts: Story = {
   },
 };
 export const NoSnapshot: Story = { args: { snapshot: null } };
+export const Old: Story = { args: { ...InProgress.args, checkedAt: Date.UTC(2026, 11, 1, 10, 35) } };

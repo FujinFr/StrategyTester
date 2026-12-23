@@ -8,11 +8,12 @@ const snapshot = (overrides: Partial<CurveSnapshotDto>): CurveSnapshotDto => ({
   capturedAt: '2026-12-01T10:20:00.000Z', virtualSolReserves: '0', virtualTokenReserves: '0',
   realSolReserves: '0', realTokenReserves: '0', isCurveComplete: false, ...overrides,
 });
+const checkedAt = Date.UTC(2026, 11, 1, 10, 20, 4);
 const shown = (label: string) => plainText(screen.getByText(label).parentElement?.textContent ?? '');
 
 describe('CurveSnapshotPanel', () => {
   it('u64 max and 2^53+1 are displayed digit for digit, not rounded through a number', () => {
-    render(<CurveSnapshotPanel snapshot={snapshot({
+    render(<CurveSnapshotPanel checkedAt={checkedAt} snapshot={snapshot({
       virtualSolReserves: '18446744073709551615', virtualTokenReserves: '18446744073709551615',
       realSolReserves: '9007199254740993', realTokenReserves: '9007199254740993',
     })} />);
@@ -23,15 +24,28 @@ describe('CurveSnapshotPanel', () => {
   });
 
   it('says whether the curve is complete, and when it was read (reader zone)', () => {
-    const { rerender } = render(<CurveSnapshotPanel snapshot={snapshot({ isCurveComplete: true })} />);
+    const { rerender } = render(<CurveSnapshotPanel checkedAt={checkedAt} snapshot={snapshot({ isCurveComplete: true })} />);
     expect(screen.getByText('Courbe terminée')).toBeInTheDocument();
     expect(plainText(document.body.textContent)).toContain('Lu le 01/12/2026 11:20');
-    rerender(<CurveSnapshotPanel snapshot={snapshot({ isCurveComplete: false })} />);
+    rerender(<CurveSnapshotPanel checkedAt={checkedAt} snapshot={snapshot({ isCurveComplete: false })} />);
     expect(screen.getByText('Courbe en cours')).toBeInTheDocument();
   });
 
+  it('shows the price of a new token, far below one lamport-sized SOL display', () => {
+    render(<CurveSnapshotPanel checkedAt={checkedAt}
+      snapshot={snapshot({ virtualSolReserves: '30000000000', virtualTokenReserves: '1073000000000000' })} />);
+    expect(shown("Prix d'un token")).toContain('0,0000000280 SOL');
+  });
+
+  it('flags a reading older than one minute, not a recent one', () => {
+    const { rerender } = render(<CurveSnapshotPanel checkedAt={checkedAt} snapshot={snapshot({})} />);
+    expect(screen.queryByText('Données anciennes')).not.toBeInTheDocument();
+    rerender(<CurveSnapshotPanel checkedAt={checkedAt + 60_000} snapshot={snapshot({})} />);
+    expect(screen.getByText('Données anciennes')).toBeInTheDocument();
+  });
+
   it('no snapshot yet', () => {
-    render(<CurveSnapshotPanel snapshot={null} />);
+    render(<CurveSnapshotPanel checkedAt={checkedAt} snapshot={null} />);
     expect(screen.getByText(/aucun snapshot/i)).toBeInTheDocument();
   });
 });

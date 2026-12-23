@@ -1,27 +1,33 @@
-// CurveSnapshotPanel — the last bonding-curve state of a token: four reserves + whether the curve is complete.
+// CurveSnapshotPanel — the last bonding-curve state of a token: price, four reserves, whether the curve is complete and whether the reading is old.
 // Amounts are exact u64 strings formatted through BigInt (formatSol / formatTokens), never numbers.
 import { Badge, StatTile } from '@/common/components';
-import { formatInstant } from '@/common/utils/format';
-import { formatSol, formatTokens } from '../utils/amounts';
+import { formatInstantSeconds } from '@/common/utils/format';
 import type { CurveSnapshotDto } from '../types';
+import { formatPrice, formatSol, formatTokens } from '../utils/amounts';
+import { isStale } from '../utils/tokens';
+import { DataFreshnessBadge } from './DataFreshnessBadge';
 import './CurveSnapshotPanel.css';
 
 export interface CurveSnapshotPanelProps {
   /** null: no snapshot captured yet. */
   snapshot: CurveSnapshotDto | null;
+  /** Epoch ms of the last request, failed or not: tells the age of the snapshot without a running clock. */
+  checkedAt: number;
 }
 
-export function CurveSnapshotPanel({ snapshot }: CurveSnapshotPanelProps) {
+export function CurveSnapshotPanel({ snapshot, checkedAt }: CurveSnapshotPanelProps) {
   if (snapshot === null) return <p className="st-overline">Aucun snapshot de la courbe pour l'instant.</p>;
   return (
     <div className="st-curve-panel">
       <p className="st-curve-panel__meta">
-        <span className="st-num">Lu le {formatInstant(snapshot.capturedAt)}</span>{' '}
+        <span className="st-num">Lu le {formatInstantSeconds(snapshot.capturedAt)}</span>{' '}
         <Badge tone={snapshot.isCurveComplete ? 'accent' : 'neutral'}>
           {snapshot.isCurveComplete ? 'Courbe terminée' : 'Courbe en cours'}
-        </Badge>
+        </Badge>{' '}
+        <DataFreshnessBadge stale={isStale(snapshot.capturedAt, checkedAt)} />
       </p>
       <div className="st-curve-panel__tiles">
+        <StatTile label="Prix d'un token" value={formatPrice(snapshot)} hint="avant frais et slippage" />
         <StatTile label="SOL virtuels" value={formatSol(snapshot.virtualSolReserves)} />
         <StatTile label="SOL réels" value={formatSol(snapshot.realSolReserves)} />
         <StatTile label="Tokens virtuels" value={formatTokens(snapshot.virtualTokenReserves)} />
