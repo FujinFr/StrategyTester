@@ -8,7 +8,7 @@ use std::num::NonZeroU64;
 use std::time::Duration;
 
 use config::{Config, Environment};
-use memecoin_core::{PaperConfig, ValidPaperConfig};
+use memecoin_core::{Handle, PaperConfig, ValidPaperConfig};
 use mongodb::options::ConnectionString;
 use serde::Deserialize;
 use thiserror::Error;
@@ -73,6 +73,8 @@ struct RawSettings {
     helius_budget_percent: u64,
     paper_enabled: bool,
     paper_initial_capital_lamports: u64,
+    tweet_lookup_provider: String,
+    known_x_accounts: String,
 }
 
 /// Validated settings.
@@ -91,6 +93,15 @@ pub struct Settings {
     pub snapshots: Option<SnapshotSettings>,
     /// Paper trading (simulated positions only); `None` unless `PAPER_ENABLED` is `true`.
     pub paper: Option<PaperSettings>,
+    /// Tweet verification; `None` when `TWEET_LOOKUP_PROVIDER` is `none`.
+    pub tweets: Option<TweetSettings>,
+}
+
+/// Settings of the tweet verification. No key: X's oEmbed endpoint is public.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TweetSettings {
+    /// Accounts whose imitations are reported.
+    pub known_accounts: Vec<Handle>,
 }
 
 /// Settings of the paper trading.
@@ -144,6 +155,8 @@ impl Settings {
             .set_default("helius_budget_percent", 80_i64)?
             .set_default("paper_enabled", false)?
             .set_default("paper_initial_capital_lamports", 10_000_000_000_i64)?
+            .set_default("tweet_lookup_provider", "oembed")?
+            .set_default("known_x_accounts", "")?
             .add_source(env.try_parsing(true))
             .build()?
             .try_deserialize()?;
@@ -168,6 +181,7 @@ impl Settings {
         let snapshots = snapshot_settings(&raw)?;
         let paper = paper_settings(&raw, snapshots.as_ref())?;
         Ok(Self {
+            tweets: tweet_settings(&raw)?,
             snapshots,
             paper,
             mongodb_uri: raw.mongodb_uri,
@@ -289,6 +303,31 @@ fn paper_settings(
     }))
 }
 
+fn tweet_settings(raw: &RawSettings) -> Result<Option<TweetSettings>, SettingsError> {
+    match raw.tweet_lookup_provider.as_str() {
+        "none" => Ok(None),
+        "oembed" => Ok(Some(TweetSettings {
+            known_accounts: known_accounts(&raw.known_x_accounts)?,
+        })),
+        _ => Err(invalid("TWEET_LOOKUP_PROVIDER", "must be oembed or none")),
+    }
+}
+
+/// `elonmusk, @pumpdotfun`: a misspelt name would silently protect nobody, so it stops the start.
+fn known_accounts(list: &str) -> Result<Vec<Handle>, SettingsError> {
+    list.split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(Handle::new)
+        .collect::<Option<Vec<Handle>>>()
+        .ok_or_else(|| {
+            invalid(
+                "KNOWN_X_ACCOUNTS",
+                "must be account names separated by commas (letters, digits, _, 15 at most)",
+            )
+        })
+}
+
 /// A websocket URL: `ws://` or `wss://` with a host. `variable` names it in the error.
 fn check_ws_url(variable: &'static str, url: &str) -> Result<(), SettingsError> {
     let uri: Uri = url
@@ -335,6 +374,31 @@ mod tests {
     }
 
     const GOOD_URI: &str = "mongodb://user:s3cret@localhost:27017/memecoin";
+
+    #[test]
+    fn tweets_are_looked_up_on_oembed_unless_told_otherwise() {
+        let with = |pairs: &[(&str, &str)]| {
+            let mut all = vec![("MONGODB_URI", "mongodb://localhost/memecoin")];
+            all.extend_from_slice(pairs);
+            Settings::from_environment(env(&all)).map(|settings| settings.tweets)
+        };
+        let known_accounts = |list| {
+            with(&[("KNOWN_X_ACCOUNTS", list)])
+                .unwrap()
+                .unwrap()
+                .known_accounts
+        };
+        assert_eq!(with(&[]).unwrap().unwrap().known_accounts, []);
+        assert_eq!(
+            known_accounts(" elonmusk, @pumpdotfun ,"),
+            ["elonmusk", "pumpdotfun"].map(|name| Handle::new(name).unwrap())
+        );
+        // read as a number by the environment, still a name
+        assert_eq!(known_accounts("123"), [Handle::new("123").unwrap()]);
+        assert_eq!(with(&[("TWEET_LOOKUP_PROVIDER", "none")]).unwrap(), None);
+        assert!(with(&[("TWEET_LOOKUP_PROVIDER", "xai")]).is_err());
+        assert!(with(&[("KNOWN_X_ACCOUNTS", "elon musk")]).is_err());
+    }
 
     #[test]
     fn defaults_apply_and_database_comes_from_the_uri() {

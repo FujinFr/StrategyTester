@@ -16,6 +16,8 @@
 //! which simulates a position on the stored curves, and `performance::run_performance` keeps their
 //! results up to date.
 //!
+//! `tweets::run_tweet_verifications` answers the verifications asked through the API, on its own.
+//!
 //! `socket` holds what both share: opening a connection, reading it and the way a session ends.
 mod curve_feed;
 mod follow;
@@ -26,6 +28,9 @@ mod signal_sink;
 mod snapshot_writer;
 mod socket;
 mod tracking_sink;
+mod tweets;
+#[cfg(test)]
+mod tweets_tests;
 
 pub use curve_feed::{
     FeedConfig, FeedReport, FeedStats, PING_EVERY, PONG_TIMEOUT, START_QUEUE, SUMMARY_EVERY,
@@ -37,3 +42,4 @@ pub use paper::{PAPER_TICK, PaperDesk, PaperStats, run_paper};
 pub use performance::{PERFORMANCE_EVERY, run_performance};
 pub use signal_sink::{BASELINE_REASON, SIGNAL_QUEUE, SignalSender, SignalSink, signal_channel};
 pub use snapshot_writer::{DRAIN_TIMEOUT, WRITE_ATTEMPTS, WRITE_TIMEOUT, WriterStats};
+pub use tweets::{BETWEEN_LOOKUPS, MAX_ATTEMPTS, TWEET_TICK, run_tweet_verifications};
