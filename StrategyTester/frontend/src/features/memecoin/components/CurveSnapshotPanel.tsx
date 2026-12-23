@@ -1,7 +1,8 @@
 // CurveSnapshotPanel — the last bonding-curve state of a token: four reserves + whether the curve is complete.
 // Amounts are exact u64 strings formatted through BigInt (formatSol / formatTokens), never numbers.
 import { Badge, StatTile } from '@/common/components';
-import { formatInstant, formatSol, formatTokens } from '@/common/utils/format';
+import { formatInstant } from '@/common/utils/format';
+import { formatSol, formatTokens } from '../utils/amounts';
 import type { CurveSnapshotDto } from '../types';
 import './CurveSnapshotPanel.css';
 

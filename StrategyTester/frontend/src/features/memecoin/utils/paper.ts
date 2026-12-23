@@ -1,5 +1,5 @@
 // Pure helpers of the paper-trading pages: labels, status filter ⇄ URL, exact signed SOL amounts.
-import { formatSol } from '@/common/utils/format';
+import { formatSol } from './amounts';
 import { mergePages } from './pages';
 import { POSITION_STATUSES, type ExitReason, type PositionDto, type PositionStatus } from '../types';
 

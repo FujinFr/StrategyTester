@@ -1,7 +1,8 @@
 // PositionTable — paper positions, one row each, on the shared DataTable. Router-free: `onSelect(id)`.
 import { Link } from '@mui/material';
 import { DataTable, type DataTableColumn } from '@/common/components';
-import { formatInstant, formatSol } from '@/common/utils/format';
+import { formatInstant } from '@/common/utils/format';
+import { formatSol } from '../utils/amounts';
 import type { PositionDto } from '../types';
 import { EXIT_REASON_LABELS, positionPnl } from '../utils/paper';
 import { shortAddress } from '../utils/tokens';
