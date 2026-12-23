@@ -12,8 +12,10 @@ use common::helius::{
 };
 use common::snapshots::FakeSnapshotSink;
 use common::{address, wait_until};
-use memecoin_worker::handlers::{SessionEnd, run_curve_feed, start_channel};
+use memecoin_worker::config::without_secrets;
+use memecoin_worker::handlers::{run_curve_feed, start_channel};
 use tokio_util::sync::CancellationToken;
+use tracing_subscriber::EnvFilter;
 
 const API_KEY: &str = "SECRETKEY-do-not-log-0123456789";
 
@@ -38,12 +40,12 @@ fn logs() -> &'static LogCapture {
     LOGS.get_or_init(|| {
         let capture = LogCapture::default();
         let writer = capture.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
+        // `init`, as in `main`: it also captures what the libraries write through `log`.
+        tracing_subscriber::fmt()
+            .with_env_filter(without_secrets(EnvFilter::new("trace")))
             .with_ansi(false)
             .with_writer(move || writer.clone())
-            .finish();
-        tracing::subscriber::set_global_default(subscriber).expect("no other subscriber here");
+            .init();
         capture
     })
 }
@@ -58,7 +60,8 @@ impl LogCapture {
 async fn the_api_key_is_in_no_log_line_and_no_report_of_a_live_session() {
     let logs = logs();
     let server = FakeHelius::start(HeliusOptions::default()).await;
-    let config = feed_config(format!("{}/?api-key={API_KEY}", server.url()));
+    let mut config = feed_config(format!("{}/?api-key={API_KEY}", server.url()));
+    config.summary_every = std::time::Duration::from_millis(50);
     let (handle, requests) = start_channel(4);
     let cancel = CancellationToken::new();
     let sink = FakeSnapshotSink::default();
@@ -72,6 +75,7 @@ async fn the_api_key_is_in_no_log_line_and_no_report_of_a_live_session() {
     server.push("not json, to make the feed log a warning");
     server.push(notification(subscription, 10, &curve_account(1_000, false)));
     wait_until(|| sink.count() == 1).await;
+    wait_until(|| logs.text().contains("curve feed summary")).await;
     cancel.cancel();
     let report = task.await.unwrap();
 
@@ -83,6 +87,10 @@ async fn the_api_key_is_in_no_log_line_and_no_report_of_a_live_session() {
     assert!(
         captured.contains("ignoring an unusable frame"),
         "{captured}"
+    );
+    assert!(
+        captured.contains("Server handshake done"),
+        "the libraries' own lines are captured too: {captured}"
     );
     assert!(
         captured.contains("127.0.0.1"),
@@ -103,18 +111,23 @@ async fn the_api_key_is_in_no_log_line_and_no_error_of_a_failed_connection() {
     let config = feed_config(format!("ws://{closed_port}/?api-key={API_KEY}"));
     let (_handle, requests) = start_channel(4);
 
-    let report = run_curve_feed(
-        &config,
-        Arc::new(FakeSnapshotSink::default()),
-        requests,
-        &CancellationToken::new(),
-    )
-    .await;
+    let cancel = CancellationToken::new();
+    let task = {
+        let cancel = cancel.clone();
+        tokio::spawn(async move {
+            run_curve_feed(
+                &config,
+                Arc::new(FakeSnapshotSink::default()),
+                requests,
+                &cancel,
+            )
+            .await
+        })
+    };
+    wait_until(|| logs.text().contains("connect: ")).await;
+    cancel.cancel();
+    let report = task.await.unwrap();
 
-    assert!(
-        matches!(&report.end, SessionEnd::Failed(why) if why.starts_with("connect:")),
-        "{report:?}"
-    );
     for shown in [logs.text(), format!("{report:?}")] {
         assert!(!shown.contains(API_KEY), "the key leaked: {shown}");
     }
