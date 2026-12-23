@@ -10,14 +10,14 @@
 //! (`name` and `symbol` are cleaned, not refused, when hostile),
 //! and it does NOT parse the numeric fields yet (a wrongly typed field must not make every message
 //! fail). They come with the first curve snapshot, once a live capture has confirmed their units.
-//! `bondingCurveKey` is read but optional: live events (2026-12-23) had it in 23 of
-//! 27 Pump.fun creations; the 4 others also lacked `name`, `symbol` and `uri`, so they are refused
-//! (`MissingField`). The other launchpads of the same stream (`pool: "bonk"`) do not send it.
+//! `bondingCurveKey` is ignored: it is wrong for many tokens in "mayhem" mode, so the address is
+//! computed from the mint ([`curve_address`]).
 
 use serde_json::{Map, Value};
 use thiserror::Error;
 
 use crate::integrations::ipfs::ipfs_cid;
+use crate::integrations::pumpfun::curve_address;
 use crate::utils::text::snippet;
 
 /// Longest `name` / `symbol` accepted. On-chain they are far shorter; this only stops absurd input
@@ -40,9 +40,9 @@ pub struct NewTokenEvent {
     pub symbol: String,
     /// Base58 address of the creating wallet (`traderPublicKey` on the wire).
     pub creator: String,
-    /// Base58 address of the Pump.fun bonding curve (`bondingCurveKey`), the account whose changes
-    /// are followed. `None` when absent, unusable, or when the event names another `pool`: the
-    /// token is stored all the same, only its curve is not followed.
+    /// Base58 address of the Pump.fun bonding curve, the account whose changes are followed.
+    /// `None` when the event names another `pool`: the token is stored all the same, only its
+    /// curve is not followed.
     pub bonding_curve: Option<String>,
     /// IPFS identifier of the metadata JSON (`uri`), never the address itself: the creator chooses
     /// it, and the worker must not call a server a stranger chose. `None` when it holds none.
@@ -121,7 +121,7 @@ pub fn parse_new_token(text: &str) -> Result<NewTokenEvent, ParseError> {
         name,
         symbol,
         creator: creator.to_owned(),
-        bonding_curve: pump_fun_curve(object),
+        bonding_curve: pump_fun_curve(object, mint),
         metadata_cid: object
             .get("uri")
             .and_then(Value::as_str)
@@ -133,13 +133,12 @@ pub fn parse_new_token(text: &str) -> Result<NewTokenEvent, ParseError> {
 /// The curve address of a Pump.fun token. The stream also carries other launchpads, whose curves
 /// this worker cannot read: following one would spend Helius credits for nothing. An event that
 /// names no pool is taken for Pump.fun.
-fn pump_fun_curve(event: &Map<String, Value>) -> Option<String> {
+fn pump_fun_curve(event: &Map<String, Value>, mint: &str) -> Option<String> {
     let is_pump_fun: bool = match event.get("pool") {
         None => true,
         Some(pool) => pool.as_str() == Some(PUMP_FUN_POOL),
     };
-    let address: &str = event.get("bondingCurveKey")?.as_str()?;
-    (is_pump_fun && is_base58_address(address)).then(|| address.to_owned())
+    is_pump_fun.then(|| curve_address(mint)).flatten()
 }
 
 fn is_base58_address(text: &str) -> bool {
@@ -206,13 +205,16 @@ mod tests {
     const MINT: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
     const CREATOR: &str = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
 
-    const CURVE: &str = "3HrBUqXV4Kgi5LdoXFz7tbXQmdRrHzdyCkuBUHNiuKhE";
+    /// `bondingCurveKey` of the event: the address 3 live tokens shared on 2026-12-23, no account there.
+    const SENT_KEY: &str = "BwWK17cbHxwWBKZkUYvzxLcNQ1YVyaFezduWbtm2de6s";
+    /// The real curve of `MINT`.
+    const CURVE: &str = "GwZBHKZ9r8eDypoMex2REbujYyGddxuf63nDPxASx4q2";
 
     fn create_event() -> String {
         format!(
             r#"{{"signature":"5jVYmDKvNrAGnbdYWqBbCzUVcwQLRdhGXZZJ4NQJbYMf5Ty7rkJq7oc3yTpQ8xJfSA7wzeHmp5J3PcM5R4y6hQ7z",
 "mint":"{MINT}","traderPublicKey":"{CREATOR}","txType":"create","initialBuy":59141732.283464,
-"bondingCurveKey":"{CURVE}","vTokensInBondingCurve":1013858267.716536,
+"bondingCurveKey":"{SENT_KEY}","vTokensInBondingCurve":1013858267.716536,
 "vSolInBondingCurve":31.749999999999982,"marketCapSol":31.31,"name":"Frog Coin","symbol":"FROG",
 "uri":"https://ipfs.io/ipfs/QmPRr4EMmAqukrEYhm2o3yoaBLtHTugdRk17HpWEY32vCK","pool":"pump"}}"#
         )
@@ -234,47 +236,33 @@ mod tests {
         );
     }
 
+    /// The key of the event is wrong for many tokens: whatever it says, the computed address is kept.
     #[test]
-    fn a_missing_or_unusable_curve_address_never_loses_the_token() {
-        let key = format!(r#""bondingCurveKey":"{CURVE}""#);
-        let cases = [
-            ("absent", create_event().replace(&format!("{key},"), "")),
-            (
-                "not text",
-                create_event().replace(&key, r#""bondingCurveKey":5"#),
-            ),
-            (
-                "null",
-                create_event().replace(&key, r#""bondingCurveKey":null"#),
-            ),
-            (
-                "not base58",
-                create_event().replace(CURVE, "not-base58-0OIl"),
-            ),
-            (
-                "other launchpad",
-                create_event().replace(r#""pool":"pump""#, r#""pool":"bonk""#),
-            ),
-            (
-                "pool null",
-                create_event().replace(r#""pool":"pump""#, r#""pool":null"#),
-            ),
-        ];
-        for (case, text) in cases {
-            assert_ne!(text, create_event(), "{case}: the event was not changed");
+    fn the_curve_address_comes_from_the_mint_not_from_the_event() {
+        let event = create_event();
+        assert_ne!(event, event.replace(SENT_KEY, "x"));
+        for text in [
+            event.replace(&format!(r#""bondingCurveKey":"{SENT_KEY}","#), ""),
+            event.replace(SENT_KEY, "not-base58-0OIl"),
+            event.replace(r#","pool":"pump""#, ""),
+        ] {
+            assert_eq!(
+                parse_new_token(&text).unwrap().bonding_curve.as_deref(),
+                Some(CURVE)
+            );
+        }
+    }
+
+    #[test]
+    fn a_token_of_another_launchpad_is_kept_without_a_curve() {
+        for pool in [r#""pool":"bonk""#, r#""pool":null"#] {
+            let text = create_event().replace(r#""pool":"pump""#, pool);
             assert_eq!(
                 parse_new_token(&text).unwrap().bonding_curve,
                 None,
-                "{case}"
+                "{pool}"
             );
         }
-        let without_pool = create_event().replace(r#","pool":"pump""#, "");
-        assert!(
-            parse_new_token(&without_pool)
-                .unwrap()
-                .bonding_curve
-                .is_some()
-        );
     }
 
     #[test]
