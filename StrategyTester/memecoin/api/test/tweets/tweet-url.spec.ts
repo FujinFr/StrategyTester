@@ -21,7 +21,7 @@ describe('parseTweetUrl', () => {
     'https://x.com:8080/jack/status/20', 'https://\u0445.com/jack/status/20', 'https://x.com\\evil.io/jack/status/20',
     'ftp://x.com/jack/status/20', 'javascript://x.com/jack/status/20', 'x.com/jack/status/20', '',
     'https://x.com', 'https://x.com/jack', 'https://x.com/i/communities/20', 'https://x.com/jack/status',
-    ...['0', '-1', '+20', '20a', '18446744073709551616', '%32%30'].map((id) => `https://x.com/jack/status/${id}`),
+    ...['0', '-1', '+20', '20a', '9223372036854775808', '%32%30'].map((id) => `https://x.com/jack/status/${id}`),
   ])('refuses %s', (url) => {
     expect(() => parseTweetUrl(url)).toThrow(InvalidTweetUrlError);
   });

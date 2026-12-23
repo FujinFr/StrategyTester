@@ -6,7 +6,7 @@ import type { ITweetRef } from '../interfaces/tweet-records.interface';
 const HOSTS: ReadonlySet<string> = new Set(['x.com', 'www.x.com', 'mobile.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com']);
 const ACCOUNT = /^[a-z0-9_]{1,15}$/;
 const ID = /^\d{1,20}$/;
-const MAX_ID: bigint = 2n ** 64n - 1n;
+const MAX_ID: bigint = 2n ** 63n - 1n;
 
 /** `/<account>/status/<id>`, `/i/status/<id>` or `/i/web/status/<id>`, whatever follows the id. Throws InvalidTweetUrlError. */
 export function parseTweetUrl(text: string): ITweetRef {
