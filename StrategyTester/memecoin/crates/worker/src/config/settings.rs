@@ -524,7 +524,10 @@ mod tests {
     fn the_default_window_covers_the_longest_paper_position() {
         let config = paper(&[("HELIUS_WS_URL", HELIUS), ("PAPER_ENABLED", "true")]);
         let longest = PaperConfig::default().max_duration_secs;
-        assert_eq!(config.unwrap().unwrap().simulation.max_duration_secs, longest);
+        assert_eq!(
+            config.unwrap().unwrap().simulation.max_duration_secs,
+            longest
+        );
     }
 
     #[test]
