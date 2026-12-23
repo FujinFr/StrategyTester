@@ -1,7 +1,12 @@
 // Each test file uses a different part of this module: unused items are expected.
 #![allow(dead_code)]
 
-//! Shared by the integration tests: an in-memory sink and a fake PumpPortal server.
+//! Shared by the integration tests: an in-memory sink and a fake PumpPortal server; the fake
+//! Helius server and the fake snapshot storage of the curve-feed tests live in `helius` and
+//! `snapshots`.
+
+pub mod helius;
+pub mod snapshots;
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
