@@ -4,6 +4,8 @@
 //! middle of an ingestion. Secrets never reach the logs: see [`Secret`].
 
 use std::fmt;
+use std::fs;
+use std::io::ErrorKind;
 use std::num::NonZeroU64;
 use std::time::Duration;
 
@@ -75,7 +77,8 @@ struct RawSettings {
     paper_initial_capital_lamports: u64,
     tweet_lookup_provider: String,
     ipfs_gateway_url: String,
-    known_x_accounts: String,
+    /// Absent = [`DEFAULT_ACCOUNTS_FILE`], when there is one.
+    known_x_accounts_file: Option<String>,
 }
 
 /// Validated settings.
@@ -135,6 +138,10 @@ pub struct SnapshotSettings {
 
 /// Longest observation window accepted: one day (the paid tier's "token of the day").
 const MAX_WINDOW_SECS: u64 = 24 * 60 * 60;
+/// The variable naming the file of the trusted X accounts, and where it is otherwise: the worker is
+/// started from `memecoin/`.
+const ACCOUNTS_FILE: &str = "KNOWN_X_ACCOUNTS_FILE";
+const DEFAULT_ACCOUNTS_FILE: &str = "config/known-x-accounts.txt";
 /// Subscriptions per websocket connection allowed by Helius.
 const MAX_SUBSCRIPTIONS: usize = 1_000;
 
@@ -163,7 +170,6 @@ impl Settings {
             .set_default("tweet_lookup_provider", "oembed")?
             // ipfs.io and dweb.link answer 429 to every program since 2026; Filebase allows 200 requests a minute
             .set_default("ipfs_gateway_url", "https://ipfs.filebase.io/ipfs")?
-            .set_default("known_x_accounts", "")?
             .add_source(env)
             .build()?
             .try_deserialize()?;
@@ -314,26 +320,43 @@ fn tweet_settings(raw: &RawSettings) -> Result<Option<TweetSettings>, SettingsEr
     match raw.tweet_lookup_provider.as_str() {
         "none" => Ok(None),
         "oembed" => Ok(Some(TweetSettings {
-            known_accounts: known_accounts(&raw.known_x_accounts)?,
+            known_accounts: known_accounts(raw.known_x_accounts_file.as_deref())?,
             ipfs_gateway: ipfs_gateway(&raw.ipfs_gateway_url)?,
         })),
         _ => Err(invalid("TWEET_LOOKUP_PROVIDER", "must be oembed or none")),
     }
 }
 
-/// `elonmusk, @pumpdotfun`: a misspelt name would silently protect nobody, so it stops the start.
-fn known_accounts(list: &str) -> Result<Vec<Handle>, SettingsError> {
-    list.split(',')
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(Handle::new)
-        .collect::<Option<Vec<Handle>>>()
-        .ok_or_else(|| {
-            invalid(
-                "KNOWN_X_ACCOUNTS",
-                "must be account names separated by commas (letters, digits, _, 15 at most)",
-            )
+/// The accounts of the operator's file. Only the default file may be missing (a worker started from
+/// another folder): a path somebody chose must lead somewhere.
+fn known_accounts(chosen: Option<&str>) -> Result<Vec<Handle>, SettingsError> {
+    let path: &str = chosen.unwrap_or(DEFAULT_ACCOUNTS_FILE);
+    match fs::read_to_string(path) {
+        Ok(text) => accounts_in(path, &text),
+        Err(e) if chosen.is_none() && e.kind() == ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(invalid(ACCOUNTS_FILE, &format!("cannot read {path}: {e}"))),
+    }
+}
+
+/// One account per line, `#` starts a comment. A misspelt name would silently protect nobody, so it
+/// stops the start.
+fn accounts_in(path: &str, text: &str) -> Result<Vec<Handle>, SettingsError> {
+    let text: &str = text.trim_start_matches('\u{feff}'); // some editors start a file with it
+    let names = text.lines().enumerate().filter_map(|(index, line)| {
+        let name: &str = line.split('#').next().unwrap_or_default().trim();
+        (!name.is_empty()).then_some((index + 1, name))
+    });
+    names
+        .map(|(number, name)| {
+            Handle::new(name).ok_or_else(|| {
+                let expected = "one account name per line (letters, digits, _, 15 at most)";
+                invalid(
+                    ACCOUNTS_FILE,
+                    &format!("{path}, line {number}: expected {expected}"),
+                )
+            })
         })
+        .collect()
 }
 
 /// A CID is added at its end: no query, no fragment.
@@ -401,31 +424,50 @@ mod tests {
     const GOOD_URI: &str = "mongodb://user:s3cret@localhost:27017/memecoin";
 
     #[test]
+    fn the_trusted_accounts_are_read_one_per_line() {
+        let text = "\u{feff}# KOL\r\nelonmusk\r\n\n  @pumpdotfun  # the platform\n#ansem\n007";
+        assert_eq!(
+            accounts_in("kol.txt", text).unwrap(),
+            ["elonmusk", "pumpdotfun", "007"].map(|name| Handle::new(name).unwrap())
+        );
+        for misspelt in ["elon musk", "a, b", "sixteen_letters_", "é"] {
+            let error: String = accounts_in("kol.txt", &format!("ok\n{misspelt}"))
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("kol.txt, line 2"), "{error}");
+        }
+    }
+
+    /// The file the operator edits: a name misspelt there fails here before it stops the worker.
+    #[test]
+    fn the_accounts_file_of_the_repository_is_valid() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../config/known-x-accounts.txt"
+        );
+        known_accounts(Some(path)).unwrap();
+    }
+
+    #[test]
+    fn only_the_default_accounts_file_may_be_missing() {
+        assert_eq!(known_accounts(None).unwrap(), []);
+        let error: String = known_accounts(Some("no/such/file"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("KNOWN_X_ACCOUNTS_FILE") && error.contains("no/such/file"));
+    }
+
+    #[test]
     fn tweets_are_looked_up_on_oembed_unless_told_otherwise() {
         let with = |pairs: &[(&str, &str)]| {
             let mut all = vec![("MONGODB_URI", "mongodb://localhost/memecoin")];
             all.extend_from_slice(pairs);
             Settings::from_environment(env(&all)).map(|settings| settings.tweets)
         };
-        let known_accounts = |list| {
-            with(&[("KNOWN_X_ACCOUNTS", list)])
-                .unwrap()
-                .unwrap()
-                .known_accounts
-        };
         assert_eq!(with(&[]).unwrap().unwrap().known_accounts, []);
-        assert_eq!(
-            known_accounts(" elonmusk, @pumpdotfun ,"),
-            ["elonmusk", "pumpdotfun"].map(|name| Handle::new(name).unwrap())
-        );
-        // read as a number by the environment, still a name
-        // names that look like numbers stay as typed
-        for name in ["123", "007", "1e5", "TRUE"] {
-            assert_eq!(known_accounts(name), [Handle::new(name).unwrap()]);
-        }
         assert_eq!(with(&[("TWEET_LOOKUP_PROVIDER", "none")]).unwrap(), None);
         assert!(with(&[("TWEET_LOOKUP_PROVIDER", "xai")]).is_err());
-        assert!(with(&[("KNOWN_X_ACCOUNTS", "elon musk")]).is_err());
+        assert!(with(&[("KNOWN_X_ACCOUNTS_FILE", "no/such/file")]).is_err());
         for gateway in [
             "http://x.io/ipfs",
             "x.io/ipfs",

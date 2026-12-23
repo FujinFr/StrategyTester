@@ -96,6 +96,7 @@ async fn main() -> Result<()> {
         curve_snapshots = settings.snapshots.is_some(),
         paper_trading = settings.paper.is_some(),
         tweet_verification = settings.tweets.is_some(),
+        trusted_x_accounts = settings.tweets.as_ref().map_or(0, |tweets| tweets.known_accounts.len()),
         "worker starting (read-only: it never signs nor sends a transaction)"
     );
 
