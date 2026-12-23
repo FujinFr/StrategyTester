@@ -1,9 +1,30 @@
-// What the repository hands back: plain objects, not Mongoose documents.
-import type { TweetVerdict } from '../../../interfaces/memecoin.types';
+// What the repository takes and hands back: plain objects (`lean()`), not Mongoose documents.
+import type { Types } from 'mongoose';
+import type { TweetVerdict, TweetVerificationStatus } from '../../../interfaces/memecoin.types';
 
-/** A stored tweet verification report (collection `tweet_verifications`, written by the worker). */
-export interface ITweetVerificationRecord {
+/** A tweet as its link designates it. */
+export interface ITweetRef {
   tweetId: string;
-  verdict: TweetVerdict;
+  /** Account written in the link: a claim, X serves the tweet whatever is written there. */
+  account: string | null;
+}
+
+/** What identifies a verification. */
+export interface ITweetVerificationKey extends ITweetRef {
+  mint: string | null;
+}
+
+/** A request and its report (collection `tweet_verifications`: the API asks, the worker answers). */
+export interface ITweetVerificationRecord extends ITweetVerificationKey {
+  _id: Types.ObjectId;
+  status: TweetVerificationStatus;
+  requestedAt: Date;
+  nextAttemptAt: Date;
+  attempts: number;
+  verdict: TweetVerdict | null;
   reasons: string[];
+  author: string | null;
+  postedAt: Date | null;
+  checkedAt: Date | null;
+  lastFoundAt: Date | null;
 }
