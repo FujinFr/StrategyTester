@@ -33,7 +33,8 @@ const INVALID_PARAMS: i64 = -32602;
 /// Resubscriptions tried per token after a transient error, before the token is dropped.
 const MAX_SUBSCRIBE_RETRIES: u8 = 2;
 
-/// What the driver must do after a tracker call.
+/// What the driver must do after a tracker call. A call returns its actions in the order to carry
+/// them out: a `Write` always comes before the `Unsubscribe` that ends the same token.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     /// Send `accountSubscribe` for the curve `address`, with this JSON-RPC id.
@@ -76,6 +77,8 @@ pub struct TrackerStats {
     pub after_unsubscribe: u64,
     pub expired: u64,
     pub completed: u64,
+    /// Followed tokens dropped by [`Tracker::shutdown`] (the process is stopping).
+    pub shut_down: u64,
     /// Curve quoted in something else than SOL (USDC…): never priced, never written.
     pub other_quote: u64,
     /// Account no longer owned by the Pump.fun program (closed, for instance).
@@ -101,6 +104,9 @@ struct Entry {
     retries: u8,
     /// Last state written, with its slot: filters repeats and late frames.
     last: Option<(u64, CurveState)>,
+    /// `captured_at` of the last snapshot written: the next one is strictly later, to the
+    /// millisecond, because the store keys a snapshot on `{ token, capturedAt }` at that precision.
+    last_captured: Option<DateTime<Utc>>,
 }
 
 /// Why a follow-up ends.
@@ -111,6 +117,7 @@ enum End {
     OtherQuote,
     ForeignOwner,
     SubscribeRefused,
+    Shutdown,
 }
 
 pub struct Tracker {
@@ -194,6 +201,7 @@ impl Tracker {
             link: Link::Offline,
             retries: 0,
             last: None,
+            last_captured: None,
         };
         self.entries.insert(mint.to_owned(), entry);
         if !self.connected {
@@ -297,6 +305,15 @@ impl Tracker {
             }
         }
         entry.last = Some((update.slot, state));
+        // Two different states received within the same millisecond (a burst after a stall) would
+        // share a key, and the store would drop the second as a duplicate.
+        let captured_at: DateTime<Utc> = match entry.last_captured {
+            Some(previous) if captured_at.timestamp_millis() <= previous.timestamp_millis() => {
+                previous + chrono::Duration::milliseconds(1)
+            }
+            _ => captured_at,
+        };
+        entry.last_captured = Some(captured_at);
         self.stats.written += 1;
         let mut actions = vec![Action::Write(Snapshot {
             mint: mint.clone(),
@@ -360,6 +377,22 @@ impl Tracker {
         actions
     }
 
+    /// The process is stopping: every token is forgotten, and every live subscription gets its
+    /// `Unsubscribe` (sorted by mint, so the order is reproducible). A token whose subscription is
+    /// not acknowledged yet has nothing to close: the server drops it with the connection. The
+    /// tracker is left empty and disconnected.
+    pub fn shutdown(&mut self) -> Vec<Action> {
+        let mut mints: Vec<String> = self.entries.keys().cloned().collect();
+        mints.sort_unstable();
+        self.deadlines.clear();
+        self.by_request.clear();
+        self.connected = false;
+        mints
+            .iter()
+            .filter_map(|mint| self.end(mint, End::Shutdown))
+            .collect()
+    }
+
     /// Marks `mint` pending and builds its subscribe request. `None` if `mint` is not followed.
     fn subscribe(&mut self, mint: &str) -> Option<Action> {
         let request_id = self.next_request_id();
@@ -405,6 +438,7 @@ impl Tracker {
             End::OtherQuote => &mut self.stats.other_quote,
             End::ForeignOwner => &mut self.stats.foreign_owner,
             End::SubscribeRefused => &mut self.stats.subscribe_refused,
+            End::Shutdown => &mut self.stats.shut_down,
         };
         *counter += 1;
         let Link::Active(subscription) = entry.link else {
