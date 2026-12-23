@@ -4,7 +4,7 @@ import type { PositionDto } from '../types';
 
 const position = (id: string): PositionDto => ({
   id, mint: 'M', status: 'closed', openedAt: '2026-12-01T00:00:00.000Z', closedAt: null, entrySolLamports: '100000000',
-  tokensQty: '1', exitSolLamports: null, exitReason: null, decisionReasons: [],
+  tokensQty: '1', exitSolLamports: null, exitReason: null, unevaluableReason: null, decisionReasons: [],
 });
 
 describe('paper utils', () => {

@@ -19,7 +19,7 @@ const portfolio: PortfolioDto = {
 const position = (n: number, status: PositionStatus = 'closed', exit: string | null = '78000000'): PositionDto => ({
   id: `id${n}`, mint: `Mint${n}AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`, status, openedAt: '2026-12-01T10:00:00.000Z',
   closedAt: exit === null ? null : '2026-12-01T10:30:00.000Z', entrySolLamports: '100000000', tokensQty: '3000000000',
-  exitSolLamports: exit, exitReason: exit === null ? null : 'stopLoss', decisionReasons: [],
+  exitSolLamports: exit, exitReason: exit === null ? null : 'stopLoss', unevaluableReason: null, decisionReasons: [],
 });
 const page = (items: PositionDto[], nextCursor: string | null = null): PositionPageDto => ({ items, nextCursor });
 
@@ -67,7 +67,8 @@ describe('PortfolioPage', () => {
     renderPage();
     expect(await screen.findByText('−0,0220 SOL')).toBeInTheDocument();
     expect(screen.getByText('10,00 SOL')).toBeInTheDocument();
-    expect(screen.getAllByText('pas encore de prix courant')).toHaveLength(2);
+    expect(screen.getByText('pas encore de prix courant')).toBeInTheDocument();
+    expect(screen.getByText('drawdown réalisé : voir Résultats')).toBeInTheDocument();
     expect(screen.getByText('1 ouverte(s) · 2 clôturée(s) · 1 inévaluable(s)')).toBeInTheDocument();
   });
 
@@ -138,6 +139,14 @@ describe('PortfolioPage', () => {
     await userEvent.click(within(rowsOf()[0]!).getByRole('button'));
     expect(await screen.findByTestId('detail-id')).toHaveTextContent('a/b');
     expect(screen.getByTestId('detail-state')).toHaveTextContent('{"status":"closed"}');
+  });
+
+  it('leads to the results page', async () => {
+    fetchPortfolio.mockResolvedValue(portfolio);
+    fetchPositions.mockResolvedValue(page([]));
+    renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Résultats →' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/performance');
   });
 
   it('each failing query shows its own French error, the other part still renders', async () => {

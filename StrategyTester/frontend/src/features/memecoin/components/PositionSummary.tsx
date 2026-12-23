@@ -4,7 +4,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { formatInstant } from '@/common/utils/format';
 import { formatSol, formatTokens } from '../utils/amounts';
 import type { PositionDetailDto } from '../types';
-import { EXIT_REASON_LABELS, positionPnl } from '../utils/paper';
+import { exitReasonText, positionPnl } from '../utils/paper';
 import { DefinitionList, type DefinitionRow } from './DefinitionList';
 import { PnlBadge } from './PnlBadge';
 import { PositionStatusBadge } from './PositionStatusBadge';
@@ -27,7 +27,7 @@ export function PositionSummary({ position }: PositionSummaryProps) {
     { label: 'Tokens', value: formatTokens(position.tokensQty) },
     { label: 'Reçu à la sortie', value: position.exitSolLamports === null ? '—' : formatSol(position.exitSolLamports) },
     { label: 'PnL', value: <PnlBadge lamports={positionPnl(position)} /> },
-    { label: 'Raison de sortie', value: position.exitReason === null ? '—' : EXIT_REASON_LABELS[position.exitReason] },
+    { label: 'Raison de sortie', value: exitReasonText(position) },
     { label: 'Raisons de la décision', value: position.decisionReasons.join(' · ') || '—' },
   ];
   return <DefinitionList rows={rows} />;
