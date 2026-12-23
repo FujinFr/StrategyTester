@@ -121,8 +121,9 @@ pub fn parse_new_token(text: &str) -> Result<NewTokenEvent, ParseError> {
     })
 }
 
-/// The curve address of a Pump.fun token. The stream may carry other launchpads, whose curves this
-/// worker cannot read (an event naming no pool is taken for Pump.fun): following one would spend Helius credits for nothing.
+/// The curve address of a Pump.fun token. The stream also carries other launchpads, whose curves
+/// this worker cannot read: following one would spend Helius credits for nothing. An event that
+/// names no pool is taken for Pump.fun.
 fn pump_fun_curve(event: &Map<String, Value>) -> Option<String> {
     let is_pump_fun: bool = match event.get("pool") {
         None => true,
