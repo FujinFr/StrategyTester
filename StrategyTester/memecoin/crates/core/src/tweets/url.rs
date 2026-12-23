@@ -86,7 +86,8 @@ impl TweetRef {
 pub fn parse_tweet_url(url: &str) -> Result<TweetRef, TweetUrlError> {
     let segments = path_segments(url).ok_or(TweetUrlError::NotX)?;
     let (handle, id) = match segments.as_slice() {
-        ["i", "web", "status", id, ..] | ["i", "status", id, ..] => (None, id),
+        [first, "web", "status" | "statuses", id, ..] if is_nobody(first) => (None, id),
+        [first, "status" | "statuses", id, ..] if is_nobody(first) => (None, id),
         [account, "status" | "statuses", id, ..] => (Handle::new(account), id),
         _ => return Err(TweetUrlError::NotATweet),
     };
@@ -94,6 +95,11 @@ pub fn parse_tweet_url(url: &str) -> Result<TweetRef, TweetUrlError> {
         id: parse_tweet_id(id)?,
         handle,
     })
+}
+
+/// `/i/` is X's own prefix, not an account.
+fn is_nobody(segment: &str) -> bool {
+    segment.eq_ignore_ascii_case("i")
 }
 
 /// The account a profile link points to. A tweet link gives `None`: the name written there comes with the
