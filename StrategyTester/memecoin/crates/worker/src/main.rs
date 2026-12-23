@@ -1,16 +1,22 @@
-//! memecoin-worker binary: wires the settings, MongoDB and the ingestion loop together.
+//! memecoin-worker binary: wires the settings, MongoDB, the ingestion loop and the curve feed together.
 //! No business rule here: it only starts things and stops them.
 
 use anyhow::{Context, Result};
-use memecoin_worker::config::{Settings, ws_host_for_logs};
-use memecoin_worker::handlers::{IngestConfig, SINK_TIMEOUT, run_ingestion};
+use memecoin_worker::config::{Settings, without_secrets, ws_host_for_logs};
+use memecoin_worker::handlers::{
+    FeedConfig, IngestConfig, SINK_TIMEOUT, ingest_and_follow, run_ingestion,
+};
 use memecoin_worker::repositories::{
-    MongoTokenSink, Readiness, WaitSchedule, unique_mint_index_exists, wait_until_ready,
+    MongoSnapshotWriter, MongoTokenSink, Readiness, WaitSchedule, unique_mint_index_exists,
+    unique_snapshot_index_exists, wait_until_ready,
 };
 use memecoin_worker::services::BreakerConfig;
 use mongodb::Client;
+use mongodb::Database;
 use mongodb::bson::doc;
 use mongodb::options::ClientOptions;
+use std::future::Future;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 use tracing::info;
@@ -19,15 +25,15 @@ use tracing_subscriber::EnvFilter;
 #[tokio::main]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt()
-        .with_env_filter(
+        .with_env_filter(without_secrets(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
+        ))
         .init();
 
     // Refuses to start on a bad value: the error names the variable, never its content.
-    let settings = Settings::from_env().context("invalid configuration")?;
+    let settings: Settings = Settings::from_env().context("invalid configuration")?;
 
-    let mut options = ClientOptions::parse(settings.mongodb_uri.expose())
+    let mut options: ClientOptions = ClientOptions::parse(settings.mongodb_uri.expose())
         .await
         .context("cannot create the MongoDB client")?;
     // A write blocks the read loop until the driver finds a server (30 s by default): longer than
@@ -40,39 +46,35 @@ async fn main() -> Result<()> {
     let cancel = CancellationToken::new();
     tokio::spawn(cancel_on_signal(cancel.clone()));
 
-    let client = Client::with_options(options).context("cannot create the MongoDB client")?;
-    let database = client.database(&settings.mongodb_database);
+    let client: Client =
+        Client::with_options(options).context("cannot create the MongoDB client")?;
+    let database: Database = client.database(&settings.mongodb_database);
     // The driver connects lazily: ping once so a wrong address fails now, not at the first token.
     database
         .run_command(doc! { "ping": 1 })
         .await
         .context("MongoDB does not answer")?;
-    // The unique index on `tokens.mint` is created by the API (`syncIndexes`); without it two
-    // racing upserts could store the same token twice. Wait for it (the API may still be
-    // starting), then refuse to run rather than risk it.
-    let schedule = WaitSchedule::default();
-    let readiness: Readiness = wait_until_ready(
-        "the unique index on `tokens.mint`",
-        || unique_mint_index_exists(&database),
-        schedule,
-        &cancel,
-    )
-    .await
-    .context("cannot list the indexes of `tokens`")?;
-    match readiness {
-        Readiness::Ready => {}
-        Readiness::Cancelled => {
-            info!("stopped while waiting for the `tokens.mint` index");
-            return Ok(());
-        }
-        Readiness::GaveUp => anyhow::bail!(
-            "the unique index on `tokens.mint` is still missing after {:?}: start memecoin-api (its syncIndexes creates it)",
-            schedule.give_up_after
-        ),
+    // The unique indexes are created by the API (`syncIndexes`); without them two racing writes
+    // could store the same token, or the same snapshot, twice.
+    let mint_index = || unique_mint_index_exists(&database);
+    if !wait_for_index("tokens.mint", mint_index, &cancel).await? {
+        return Ok(());
+    }
+    let snapshot_index = || unique_snapshot_index_exists(&database);
+    if settings.snapshots.is_some()
+        && !wait_for_index(
+            "curvesnapshots.{token, capturedAt}",
+            snapshot_index,
+            &cancel,
+        )
+        .await?
+    {
+        return Ok(());
     }
     info!(
         database = %settings.mongodb_database,
         ws_host = %ws_host_for_logs(&settings.pumpportal_ws_url),
+        curve_snapshots = settings.snapshots.is_some(),
         "worker starting (read-only: it never signs nor sends a transaction)"
     );
 
@@ -85,9 +87,46 @@ async fn main() -> Result<()> {
         sink_breaker: BreakerConfig::default(),
         sink_timeout: SINK_TIMEOUT,
     };
-    run_ingestion(&config, &MongoTokenSink::new(&database), &cancel).await;
+    let tokens = MongoTokenSink::new(&database);
+    match &settings.snapshots {
+        None => run_ingestion(&config, &tokens, &cancel).await,
+        Some(snapshots) => {
+            let feed: FeedConfig = FeedConfig::from_settings(
+                snapshots,
+                settings.reconnect_min,
+                settings.reconnect_max,
+            );
+            let snapshots: Arc<MongoSnapshotWriter> = Arc::new(MongoSnapshotWriter::new(&database));
+            ingest_and_follow(&config, tokens, feed, snapshots, &cancel).await;
+        }
+    }
     info!("worker stopped");
     Ok(())
+}
+
+/// Waits for an index the API may still be creating. `false`: stopped meanwhile. An index still
+/// missing at the end of the wait is an error: refuse to run rather than risk duplicates.
+async fn wait_for_index<F, Fut>(name: &str, exists: F, cancel: &CancellationToken) -> Result<bool>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<bool, mongodb::error::Error>>,
+{
+    let schedule: WaitSchedule = WaitSchedule::default();
+    let what = format!("the unique index on `{name}`");
+    let readiness: Readiness = wait_until_ready(&what, exists, schedule, cancel)
+        .await
+        .with_context(|| format!("cannot check {what}"))?;
+    match readiness {
+        Readiness::Ready => Ok(true),
+        Readiness::Cancelled => {
+            info!("stopped while waiting for {what}");
+            Ok(false)
+        }
+        Readiness::GaveUp => anyhow::bail!(
+            "{what} is still missing after {:?}: start memecoin-api (its syncIndexes creates it)",
+            schedule.give_up_after
+        ),
+    }
 }
 
 /// Triggers the token on Ctrl-C (SIGINT) or SIGTERM (what `docker stop` and Kubernetes send).
