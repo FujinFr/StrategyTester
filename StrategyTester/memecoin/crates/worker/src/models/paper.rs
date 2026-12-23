@@ -101,6 +101,11 @@ pub(crate) fn date_from_secs(secs: u64) -> bson::DateTime {
     bson::DateTime::from_millis(i64::try_from(secs.saturating_mul(1_000)).unwrap_or(i64::MAX))
 }
 
+/// BSON date → Unix seconds; `None` before 1970.
+pub(crate) fn secs_from_date(date: bson::DateTime) -> Option<u64> {
+    Some(u64::try_from(date.timestamp_millis()).ok()? / 1_000)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

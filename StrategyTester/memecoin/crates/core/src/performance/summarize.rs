@@ -1,11 +1,11 @@
-//! Computes a [`Performance`] from the outcomes of `paper::simulate`.
+//! Computes a [`Performance`] from a set of positions.
 
 use std::num::NonZeroU64;
 
 use crate::curve::FULL_BPS;
 use crate::filters::Bps;
-use crate::paper::{Fill, Leg, PaperOutcome, Unevaluable};
 
+use super::position::{Execution, PositionResult};
 use super::report::{Drawdown, OutcomeCounts, Performance};
 
 /// Below this many closed positions the results are flagged as too few to conclude. A starting
@@ -18,9 +18,12 @@ pub const MIN_CLOSED_POSITIONS: u64 = 100;
 /// percentage.
 ///
 /// The sums cannot overflow: they add u64 amounts, one per position held in memory.
-pub fn summarize(outcomes: &[PaperOutcome], initial_capital_lamports: NonZeroU64) -> Performance {
-    let counts: OutcomeCounts = count(outcomes);
-    let closed: Vec<ClosedPosition> = outcomes.iter().filter_map(closed_position).collect();
+pub fn summarize(
+    positions: &[PositionResult],
+    initial_capital_lamports: NonZeroU64,
+) -> Performance {
+    let counts: OutcomeCounts = count(positions);
+    let closed: Vec<ClosedPosition> = positions.iter().filter_map(closed_position).collect();
     let pnls = || closed.iter().map(ClosedPosition::pnl);
     let wins: u64 = pnls().filter(|pnl| *pnl > 0).count() as u64;
     let losses: u64 = pnls().filter(|pnl| *pnl < 0).count() as u64;
@@ -38,16 +41,16 @@ pub fn summarize(outcomes: &[PaperOutcome], initial_capital_lamports: NonZeroU64
             .then(|| net_pnl_lamports.div_euclid(counts.closed.into())),
         profit_factor_bps: ratio_bps(won, lost),
         max_drawdown: max_drawdown(&closed, initial_capital_lamports),
-        peak_exposure_lamports: peak_exposure(outcomes),
-        unresolved_lamports: outcomes.iter().filter_map(unresolved_cost).sum(),
+        peak_exposure_lamports: peak_exposure(positions),
+        unresolved_lamports: positions.iter().filter_map(unresolved_cost).sum(),
         sample_too_small: counts.closed < MIN_CLOSED_POSITIONS,
     }
 }
 
 /// The two executions of a position that was bought and sold.
 struct ClosedPosition {
-    entry: Fill,
-    exit: Fill,
+    entry: Execution,
+    exit: Execution,
 }
 
 impl ClosedPosition {
@@ -56,41 +59,35 @@ impl ClosedPosition {
     }
 }
 
-fn count(outcomes: &[PaperOutcome]) -> OutcomeCounts {
+fn count(positions: &[PositionResult]) -> OutcomeCounts {
     let mut counts = OutcomeCounts::default();
-    for outcome in outcomes {
-        let counter: &mut u64 = match outcome {
-            PaperOutcome::Pending => &mut counts.pending,
-            PaperOutcome::Open { .. } => &mut counts.open,
-            PaperOutcome::Closed { .. } => &mut counts.closed,
-            PaperOutcome::Unevaluable {
-                reason: Unevaluable::UnsortedSnapshots,
-                ..
-            } => &mut counts.corrupted,
-            PaperOutcome::Unevaluable { entry: None, .. } => &mut counts.never_entered,
-            PaperOutcome::Unevaluable {
-                entry: Some(_),
-                reason: Unevaluable::CurveComplete { leg: Leg::Exit },
-            } => &mut counts.graduated,
-            PaperOutcome::Unevaluable { entry: Some(_), .. } => &mut counts.exit_unpriced,
+    for position in positions {
+        let counter: &mut u64 = match position {
+            PositionResult::Pending => &mut counts.pending,
+            PositionResult::Open { .. } => &mut counts.open,
+            PositionResult::Closed { .. } => &mut counts.closed,
+            PositionResult::Corrupted => &mut counts.corrupted,
+            PositionResult::NeverEntered => &mut counts.never_entered,
+            PositionResult::Graduated { .. } => &mut counts.graduated,
+            PositionResult::ExitUnpriced { .. } => &mut counts.exit_unpriced,
         };
         *counter += 1;
     }
     counts
 }
 
-fn closed_position(outcome: &PaperOutcome) -> Option<ClosedPosition> {
-    match *outcome {
-        PaperOutcome::Closed { entry, exit, .. } => Some(ClosedPosition { entry, exit }),
+fn closed_position(position: &PositionResult) -> Option<ClosedPosition> {
+    match *position {
+        PositionResult::Closed { entry, exit } => Some(ClosedPosition { entry, exit }),
         _ => None,
     }
 }
 
-fn unresolved_cost(outcome: &PaperOutcome) -> Option<u128> {
-    match outcome {
-        PaperOutcome::Unevaluable {
-            entry: Some(entry), ..
-        } => Some(entry.sol_lamports.into()),
+fn unresolved_cost(position: &PositionResult) -> Option<u128> {
+    match position {
+        PositionResult::Graduated { entry } | PositionResult::ExitUnpriced { entry } => {
+            Some(entry.sol_lamports.into())
+        }
         _ => None,
     }
 }
@@ -124,17 +121,17 @@ fn max_drawdown(closed: &[ClosedPosition], initial_capital_lamports: NonZeroU64)
 /// Highest total cost of the positions held at the same instant. A buy and a sale in the same
 /// second count as overlapping: the cautious reading. A sale dated before its buy
 /// (impossible from `simulate`) must not panic: hence the saturating subtraction.
-fn peak_exposure(outcomes: &[PaperOutcome]) -> u128 {
+fn peak_exposure(positions: &[PositionResult]) -> u128 {
     let mut buys: Vec<(u64, u128)> = Vec::new();
     let mut sales: Vec<(u64, u128)> = Vec::new();
-    for outcome in outcomes {
-        match outcome {
-            PaperOutcome::Open { entry, .. } => buys.push((entry.at, entry.sol_lamports.into())),
-            PaperOutcome::Closed { entry, exit, .. } => {
+    for position in positions {
+        match position {
+            PositionResult::Open { entry } => buys.push((entry.at, entry.sol_lamports.into())),
+            PositionResult::Closed { entry, exit } => {
                 buys.push((entry.at, entry.sol_lamports.into()));
                 sales.push((exit.at, entry.sol_lamports.into()));
             }
-            PaperOutcome::Pending | PaperOutcome::Unevaluable { .. } => {}
+            _ => {}
         }
     }
     buys.sort_unstable();

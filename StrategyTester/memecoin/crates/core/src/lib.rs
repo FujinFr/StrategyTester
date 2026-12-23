@@ -18,5 +18,8 @@ pub use paper::{
     CurvePoint, ExitReason, Fill, Leg, Mark, PaperConfig, PaperOutcome, Unevaluable,
     ValidPaperConfig, simulate,
 };
-pub use performance::{Drawdown, MIN_CLOSED_POSITIONS, OutcomeCounts, Performance, summarize};
+pub use performance::{
+    Drawdown, Execution, MIN_CLOSED_POSITIONS, OutcomeCounts, Performance, PositionResult,
+    summarize,
+};
 pub use score::{NotScored, Score, ScoreConfig, ScoreReport, ValidScoreConfig, score};

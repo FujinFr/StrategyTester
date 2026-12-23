@@ -1,10 +1,16 @@
 use std::num::NonZeroU64;
 
-use super::*;
+use super::{Drawdown, MIN_CLOSED_POSITIONS, OutcomeCounts, Performance, PositionResult};
 use crate::error::CoreError;
 use crate::paper::{ExitReason, Fill, Leg, PaperOutcome, Unevaluable};
 
 const CAPITAL: NonZeroU64 = NonZeroU64::new(1_000).unwrap();
+
+/// The same call on what the simulation returns: the conversion is tested along with the results.
+fn summarize(outcomes: &[PaperOutcome], initial_capital_lamports: NonZeroU64) -> Performance {
+    let positions: Vec<PositionResult> = outcomes.iter().map(PositionResult::from).collect();
+    super::summarize(&positions, initial_capital_lamports)
+}
 
 fn fill(at: u64, sol_lamports: u64) -> Fill {
     Fill {

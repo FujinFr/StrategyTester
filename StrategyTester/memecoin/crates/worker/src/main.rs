@@ -2,16 +2,15 @@
 //! No business rule here: it only starts things and stops them.
 
 use anyhow::{Context, Result};
-use memecoin_core::ValidPaperConfig;
-use memecoin_worker::config::{Settings, without_secrets, ws_host_for_logs};
+use memecoin_worker::config::{PaperSettings, Settings, without_secrets, ws_host_for_logs};
 use memecoin_worker::handlers::{
     FeedConfig, IngestConfig, PaperStats, SIGNAL_QUEUE, SINK_TIMEOUT, SignalSender, SignalSink,
-    ingest_and_follow, run_ingestion, run_paper, signal_channel,
+    ingest_and_follow, run_ingestion, run_paper, run_performance, signal_channel,
 };
 use memecoin_worker::repositories::{
-    MongoPaperStore, MongoSnapshotWriter, MongoTokenSink, Readiness, WaitSchedule,
-    unique_mint_index_exists, unique_paper_indexes_exist, unique_snapshot_index_exists,
-    wait_until_ready,
+    MongoPaperStore, MongoPerformanceStore, MongoSnapshotWriter, MongoTokenSink, Readiness,
+    WaitSchedule, unique_mint_index_exists, unique_paper_indexes_exist,
+    unique_snapshot_index_exists, wait_until_ready,
 };
 use memecoin_worker::services::BreakerConfig;
 use mongodb::Client;
@@ -130,21 +129,36 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-/// Starts the simulation in its own task: if it dies, the tokens and their curves are still stored.
+/// Starts the simulation and its results, each in its own task: if one dies, the other goes on, and
+/// the tokens and their curves are still stored.
 fn start_paper(
     database: &Database,
-    config: ValidPaperConfig,
+    settings: PaperSettings,
     cancel: &CancellationToken,
 ) -> (SignalSender, JoinHandle<()>) {
     let (sender, signals) = signal_channel(SIGNAL_QUEUE);
-    let (store, cancel) = (MongoPaperStore::new(database), cancel.clone());
+    let store = MongoPaperStore::new(database);
+    let results = MongoPerformanceStore::new(database);
+    let stop: CancellationToken = cancel.clone();
     let simulation: JoinHandle<PaperStats> =
-        tokio::spawn(async move { run_paper(store, config, signals, &cancel).await });
-    // Watched by a second task, so that a crash is logged when it happens and not at the stop.
+        tokio::spawn(async move { run_paper(store, settings.simulation, signals, &stop).await });
+    let stop: CancellationToken = cancel.clone();
+    let reporting: JoinHandle<()> = tokio::spawn(async move {
+        run_performance(results, settings.initial_capital_lamports, &stop).await;
+    });
+    // Watched by another task, so that a crash is logged when it happens and not at the stop.
     let task = tokio::spawn(async move {
-        if let Err(e) = simulation.await {
-            error!(error = %e, "the paper trading died: tokens and curves are still stored");
-        }
+        let simulation = async {
+            if let Err(e) = simulation.await {
+                error!(error = %e, "the paper trading died: tokens and curves are still stored");
+            }
+        };
+        let reporting = async {
+            if let Err(e) = reporting.await {
+                error!(error = %e, "the paper results died: the simulation goes on");
+            }
+        };
+        tokio::join!(simulation, reporting);
     });
     (sender, task)
 }
