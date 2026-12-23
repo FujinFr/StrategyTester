@@ -1,7 +1,8 @@
 // PositionSummary — one paper position as a label / value list: status, mint (links to its token page), dates, amounts, PnL, reasons.
 import { Link } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
-import { formatInstant, formatSol, formatTokens } from '@/common/utils/format';
+import { formatInstant } from '@/common/utils/format';
+import { formatSol, formatTokens } from '../utils/amounts';
 import type { PositionDetailDto } from '../types';
 import { EXIT_REASON_LABELS, positionPnl } from '../utils/paper';
 import { DefinitionList, type DefinitionRow } from './DefinitionList';

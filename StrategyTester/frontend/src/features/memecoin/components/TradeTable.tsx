@@ -1,6 +1,7 @@
 // TradeTable — the decision log of one paper position: each simulated execution with its reasons, on the shared DataTable.
 import { DataTable, type DataTableColumn } from '@/common/components';
-import { formatInstantSeconds, formatSol, formatTokens } from '@/common/utils/format';
+import { formatInstantSeconds } from '@/common/utils/format';
+import { formatSol, formatTokens } from '../utils/amounts';
 import type { TradeDto } from '../types';
 
 const SIDE_LABELS: Record<TradeDto['side'], string> = { buy: 'Achat', sell: 'Vente' };

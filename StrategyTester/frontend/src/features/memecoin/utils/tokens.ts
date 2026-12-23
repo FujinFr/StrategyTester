@@ -1,7 +1,7 @@
 // Pure helpers of the tokens pages: status filter ⇄ URL, page merging, chart series, address display.
 import type { UTCTimestamp } from 'lightweight-charts';
 import type { TimeSeriesPoint } from '@/common/components';
-import { SOL_DECIMALS } from '@/common/utils/format';
+import { SOL_DECIMALS } from './amounts';
 import { isNotFound, mergePages } from './pages';
 import { TOKEN_STATUSES, type CurveSnapshotDto, type TokenDto, type TokenStatus } from '../types';
 

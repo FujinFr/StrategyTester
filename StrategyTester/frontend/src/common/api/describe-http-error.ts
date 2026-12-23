@@ -1,6 +1,6 @@
 // An API error → { title, detail } shown to the user, by HTTP status. Pure, and the same for every feature:
-// texts that only make sense for one API (engine codes, the AI's 422) live in that feature and fall back on this one
-// (features/backtest/utils/describe-backtest-error.ts). The backend's own `detail` stays the precision line.
+// texts that only make sense for one API (engine codes, the AI's 422) live in that feature and fall back on this one.
+// The backend's own `detail` stays the precision line.
 import { HttpError } from '@/common/api/http';
 
 export interface ErrorDescription {
