@@ -66,7 +66,8 @@ pub const PONG_TIMEOUT: Duration = Duration::from_secs(10);
 pub const SUMMARY_EVERY: Duration = Duration::from_secs(60);
 /// A session at least this long was healthy: the reconnection waits start small again.
 const HEALTHY_AFTER: Duration = Duration::from_secs(30);
-/// One log line per this many snapshots lost to a full queue: an outage loses dozens a second.
+/// One log line per this many snapshots or follow-up requests lost to a full queue: an outage
+/// loses dozens a second.
 const LOG_EVERY_DROPS: u64 = 100;
 /// Longest a batch of requests may take to be written to the socket.
 const SEND_TIMEOUT: Duration = Duration::from_secs(10);
@@ -167,7 +168,10 @@ impl TrackerHandle {
             Err(TrySendError::Closed(request)) => ("feed stopped", request),
         };
         let dropped_so_far: u64 = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
-        warn!(mint = %request.mint, reason, dropped_so_far, "curve follow-up request dropped");
+        // The first one, then one line per hundred: a feed that is gone loses every new token.
+        if dropped_so_far % LOG_EVERY_DROPS == 1 {
+            warn!(mint = %request.mint, reason, dropped_so_far, "curve follow-up request dropped");
+        }
         false
     }
 
