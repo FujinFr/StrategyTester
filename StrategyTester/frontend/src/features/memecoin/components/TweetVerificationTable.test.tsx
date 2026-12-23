@@ -20,7 +20,7 @@ describe('TweetVerificationTable', () => {
 
   it('links to the tweet by its id alone, never through the claimed account', () => {
     render(<TweetVerificationTable verifications={[verification({})]} />);
-    const link = screen.getByRole('link');
+    const link = screen.getByRole('link', { name: 'Ouvrir le tweet 1541815603606036480 sur X (nouvel onglet)' });
     expect(link).toHaveAttribute('href', 'https://x.com/i/status/1541815603606036480');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });

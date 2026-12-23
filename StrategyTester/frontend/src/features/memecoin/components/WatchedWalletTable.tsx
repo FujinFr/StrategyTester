@@ -1,11 +1,11 @@
 // WatchedWalletTable — the wallets whose purchases are followed, removed ones included, on the shared DataTable.
+// The address is written in full: no other page shows it.
 import { Badge, DataTable, type DataTableColumn } from '@/common/components';
 import { formatInstant } from '@/common/utils/format';
 import type { WatchedWalletDto } from '../types';
-import { shortAddress } from '../utils/tokens';
 
 const COLUMNS: DataTableColumn<WatchedWalletDto>[] = [
-  { id: 'address', header: 'Adresse', mono: true, cell: (w) => <span title={w.address}>{shortAddress(w.address)}</span> },
+  { id: 'address', header: 'Adresse', mono: true, cell: (w) => w.address },
   { id: 'active', header: 'Suivi', cell: (w) => <Badge tone={w.active ? 'up' : 'neutral'}>{w.active ? 'Suivi' : 'Retiré'}</Badge> },
   { id: 'createdAt', header: 'Ajouté le (heure locale)', align: 'right', mono: true, cell: (w) => formatInstant(w.createdAt) },
   { id: 'deactivatedAt', header: 'Retiré le (heure locale)', align: 'right', mono: true, cell: (w) => (w.deactivatedAt === null ? '—' : formatInstant(w.deactivatedAt)) },

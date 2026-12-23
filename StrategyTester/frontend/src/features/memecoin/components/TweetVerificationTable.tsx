@@ -10,7 +10,12 @@ const COLUMNS: DataTableColumn<TweetVerificationDto>[] = [
   { id: 'verdict', header: 'Verdict', cell: (v) => <Verdict verification={v} /> },
   {
     id: 'tweet', header: 'Tweet', mono: true,
-    cell: (v) => <Link href={tweetUrl(v.tweetId)} target="_blank" rel="noopener noreferrer" underline="hover">{v.tweetId}</Link>,
+    cell: (v) => (
+      <Link href={tweetUrl(v.tweetId)} target="_blank" rel="noopener noreferrer" underline="hover"
+        aria-label={`Ouvrir le tweet ${v.tweetId} sur X (nouvel onglet)`}>
+        {v.tweetId}
+      </Link>
+    ),
   },
   { id: 'account', header: 'Compte annoncé', cell: (v) => atName(v.account) },
   { id: 'author', header: 'Auteur réel', cell: (v) => atName(v.author) },
