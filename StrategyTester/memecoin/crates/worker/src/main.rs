@@ -2,7 +2,7 @@
 //! No business rule here: it only starts things and stops them.
 
 use anyhow::{Context, Result};
-use memecoin_worker::config::{Settings, ws_host_for_logs};
+use memecoin_worker::config::{Settings, without_secrets, ws_host_for_logs};
 use memecoin_worker::handlers::{IngestConfig, SINK_TIMEOUT, run_ingestion};
 use memecoin_worker::repositories::{
     MongoTokenSink, Readiness, WaitSchedule, unique_mint_index_exists, wait_until_ready,
@@ -19,9 +19,9 @@ use tracing_subscriber::EnvFilter;
 #[tokio::main]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt()
-        .with_env_filter(
+        .with_env_filter(without_secrets(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
+        ))
         .init();
 
     // Refuses to start on a bad value: the error names the variable, never its content.
