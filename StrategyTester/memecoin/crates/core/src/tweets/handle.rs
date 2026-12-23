@@ -38,16 +38,14 @@ impl Handle {
         if known.contains(self) {
             return None;
         }
-        known.iter().find(|other| self.looks_like(other))
-    }
-
-    fn looks_like(&self, other: &Handle) -> bool {
-        if self.drawn() == other.drawn() {
-            return true;
-        }
-        let (name, other) = (self.0.to_ascii_lowercase(), other.0.to_ascii_lowercase());
-        other.len() >= MIN_CHARS_FOR_DISTANCE
-            && strsim::damerau_levenshtein(&name, &other) <= MAX_DISTANCE
+        let (name, drawn) = (self.0.to_ascii_lowercase(), self.drawn());
+        known.iter().find(|other| {
+            let (known_name, known_drawn) = (other.0.to_ascii_lowercase(), other.drawn());
+            drawn == known_drawn
+                || known_name.len() >= MIN_CHARS_FOR_DISTANCE
+                    && (is_one_slip_away(&name, &known_name)
+                        || is_one_slip_away(&drawn, &known_drawn))
+        })
     }
 
     /// What the eye reads: `I`, `l` and `1` are one shape, so are `0` and `O`, `rn` and `m`
@@ -69,4 +67,8 @@ impl fmt::Display for Handle {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "@{}", self.0)
     }
+}
+
+fn is_one_slip_away(name: &str, known: &str) -> bool {
+    strsim::damerau_levenshtein(name, known) <= MAX_DISTANCE
 }

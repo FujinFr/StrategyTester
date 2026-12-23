@@ -8,7 +8,7 @@ use super::handle::Handle;
 /// of its findings, so one bad finding can never be compensated by good ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Verdict {
-    /// Exists, written by the announced account, no sign of imitation.
+    /// Exists, written by the announced account, about the token (when there is one), no sign of imitation.
     Authentic,
     /// A check could not be done. Not a suspicion, never a green light either.
     Unverifiable,
@@ -41,7 +41,7 @@ pub enum Finding {
     PostedAfterToken { secs: u64 },
     /// The text gives the address or the ticker of the token.
     MentionsToken,
-    /// The text says nothing of the token.
+    /// The text says nothing of the token: a real, famous tweet can be attached to any token. → `Unverifiable`
     DoesNotMentionToken,
     /// The text gives an address made to be mistaken for the token's. → `Doubtful`
     LookAlikeAddress { address: String },
@@ -55,12 +55,13 @@ impl Finding {
             Finding::AuthorDiffers { .. }
             | Finding::Imitates { .. }
             | Finding::LookAlikeAddress { .. } => Verdict::Doubtful,
-            Finding::LookupFailed | Finding::AuthorNotAnnounced { .. } => Verdict::Unverifiable,
+            Finding::LookupFailed
+            | Finding::AuthorNotAnnounced { .. }
+            | Finding::DoesNotMentionToken => Verdict::Unverifiable,
             Finding::AuthorMatches { .. }
             | Finding::PostedBeforeToken { .. }
             | Finding::PostedAfterToken { .. }
-            | Finding::MentionsToken
-            | Finding::DoesNotMentionToken => Verdict::Authentic,
+            | Finding::MentionsToken => Verdict::Authentic,
         }
     }
 }
@@ -86,7 +87,7 @@ impl fmt::Display for Finding {
                 write!(f, "publié {} après le token", Elapsed(*secs))
             }
             Finding::MentionsToken => write!(f, "cite le token"),
-            Finding::DoesNotMentionToken => write!(f, "ne cite pas le token"),
+            Finding::DoesNotMentionToken => write!(f, "ne cite pas le token : rien ne les relie"),
             Finding::LookAlikeAddress { address } => {
                 write!(
                     f,

@@ -21,5 +21,5 @@ pub use paper::{
 pub use score::{NotScored, Score, ScoreConfig, ScoreReport, ValidScoreConfig, score};
 pub use tweets::{
     Finding, Handle, Lookup, TokenClaim, TweetClaim, TweetRef, TweetReport, TweetUrlError, Verdict,
-    parse_profile_url, parse_tweet_url, verify,
+    parse_profile_url, parse_tweet_id, parse_tweet_url, verify,
 };
