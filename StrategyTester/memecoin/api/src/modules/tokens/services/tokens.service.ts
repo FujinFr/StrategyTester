@@ -23,7 +23,7 @@ export class TokensService {
   async list(query: ListTokensQueryDto): Promise<TokenPageDto> {
     const after: ICursor | undefined = query.cursor === undefined ? undefined : decodeCursor(query.cursor);
     const rows: ITokenRecord[] = await this.tokensRepository.list(query.status, after, query.limit + 1);
-    const { page, hasMore } = splitPage(rows, query.limit);
+    const { page, hasMore }: { page: ITokenRecord[]; hasMore: boolean } = splitPage(rows, query.limit);
     const last: ITokenRecord | undefined = page.at(-1);
     return { items: page.map(toTokenDto), nextCursor: hasMore && last ? encodeCursor(last.createdAt, last._id) : null };
   }
