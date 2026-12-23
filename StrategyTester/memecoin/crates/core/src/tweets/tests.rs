@@ -55,6 +55,8 @@ fn reads_every_form_of_tweet_link() {
         ("  https://x.com//jack/status/20/  ", Some("jack")),
         ("https://x.com/i/status/20", None),
         ("https://x.com/i/web/status/20", None),
+        ("https://x.com/I/web/statuses/20", None),
+        ("https://x.com/i/statuses/20", None),
         ("https://x.com/a-name-that-cannot-exist/status/20", None),
     ] {
         let tweet = parse_tweet_url(url).unwrap_or_else(|error| panic!("{url}: {error}"));
