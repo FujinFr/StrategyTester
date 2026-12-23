@@ -12,7 +12,7 @@ import {
  *
  * One per (tweet, account written in the link, token): the same tweet under another name is another claim.
  */
-@Schema({ collection: 'tweet_verifications' })
+@Schema()
 export class TweetVerification extends Document<any> {
   @Prop({ type: String, required: true, description: 'Numeric id of the tweet as decimal text (does not fit a JS number)' })
   tweetId: string;

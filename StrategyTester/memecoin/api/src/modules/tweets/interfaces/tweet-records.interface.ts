@@ -14,7 +14,7 @@ export interface ITweetVerificationKey extends ITweetRef {
   mint: string | null;
 }
 
-/** A request and its report (collection `tweet_verifications`: the API asks, the worker answers). */
+/** A request and its report (collection `tweetverifications`: the API asks, the worker answers). */
 export interface ITweetVerificationRecord extends ITweetVerificationKey {
   _id: Types.ObjectId;
   status: TweetVerificationStatus;
