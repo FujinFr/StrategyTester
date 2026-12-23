@@ -7,10 +7,12 @@
 //!  PaperStorage (trait) ◄── MongoPaperStore      `paperpositions`, `papertrades`  one position per signal
 //!  MongoPerformanceStore                         `paperpositions` → `paperperformances`, one report
 //!  MongoCurveReader                              `curvesnapshots`  reads the points a simulation needs
+//!  AssessmentStorage (trait) ◄── MongoAssessmentStore  `tokenassessments`, `tokens.status`  one verdict per token
 //!  TweetStorage (trait) ◄── MongoTweetStore      `tweetverifications`  takes the requests, writes the reports
 //!  unique_*_index_exists                         start-up guards (refuse to run without the index)
 //!  wait_until_ready                              bounded wait for a start-up condition
 //! ```
+mod assessment_store;
 mod curve_reader;
 mod curve_snapshots;
 mod indexes;
@@ -23,14 +25,17 @@ mod tokens;
 mod tweet_store;
 mod wait;
 
+pub use assessment_store::{AssessmentStorage, MongoAssessmentStore};
 pub use curve_reader::MongoCurveReader;
 pub use curve_snapshots::{MongoSnapshotWriter, WriteError, WriteOutcome};
 pub(crate) use indexes::{
-    PAPER_PERFORMANCES_COLLECTION, PAPER_POSITIONS_COLLECTION, PAPER_TRADES_COLLECTION,
-    SNAPSHOTS_COLLECTION, TOKENS_COLLECTION, TWEET_VERIFICATIONS_COLLECTION,
+    ASSESSMENTS_COLLECTION, PAPER_PERFORMANCES_COLLECTION, PAPER_POSITIONS_COLLECTION,
+    PAPER_TRADES_COLLECTION, SNAPSHOTS_COLLECTION, TOKENS_COLLECTION,
+    TWEET_VERIFICATIONS_COLLECTION,
 };
 pub use indexes::{
-    unique_mint_index_exists, unique_paper_indexes_exist, unique_snapshot_index_exists,
+    unique_assessment_index_exists, unique_mint_index_exists, unique_paper_indexes_exist,
+    unique_snapshot_index_exists,
 };
 pub use paper_storage::PaperStorage;
 pub use paper_store::{MongoPaperStore, PaperSignal, PaperStoreError, SaveOutcome};

@@ -70,6 +70,7 @@ fn token_doc_from_event(event: &NewTokenEvent, received_at: DateTime<Utc>) -> To
         created_at: bson::DateTime::from_millis(received_at.timestamp_millis()),
         status: TokenStatus::Watched,
         metadata_cid: event.metadata_cid.clone(),
+        is_mayhem: event.is_mayhem,
     }
 }
 
@@ -87,6 +88,7 @@ mod tests {
             creator: "C".into(),
             bonding_curve: Some("B".into()),
             metadata_cid: None,
+            is_mayhem: None,
         }
     }
 
@@ -101,6 +103,7 @@ mod tests {
             [
                 "createdAt",
                 "creator",
+                "isMayhem",
                 "metadataCid",
                 "mint",
                 "name",

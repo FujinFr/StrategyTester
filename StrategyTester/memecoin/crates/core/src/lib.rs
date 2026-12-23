@@ -9,6 +9,7 @@ pub mod paper;
 pub mod performance;
 pub mod score;
 pub mod tweets;
+mod wording;
 
 pub use activity::{DEFAULT_EARLY_SLOTS, Launch, Side, Trade, Wallet, observe_trades};
 pub use curve::{BuyQuote, CurveState, FeeBps, SellQuote};
@@ -25,7 +26,9 @@ pub use performance::{
     Drawdown, Execution, MIN_CLOSED_POSITIONS, OutcomeCounts, Performance, PositionResult,
     summarize,
 };
-pub use score::{NotScored, Score, ScoreConfig, ScoreReport, ValidScoreConfig, score};
+pub use score::{
+    ConfidenceLevel, NotScored, Score, ScoreConfig, ScoreReport, SubScore, ValidScoreConfig, score,
+};
 pub use tweets::{
     Announced, Finding, Handle, Lookup, TokenClaim, TweetClaim, TweetRef, TweetReport,
     TweetUrlError, Verdict, parse_profile_url, parse_tweet_id, parse_tweet_url, verify,
