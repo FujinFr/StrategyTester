@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model, QueryFilter } from 'mongoose';
 import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
+import { descendingAfter } from '../../../common/pagination/utils/cursor.utils';
 import { isDuplicateKeyError } from '../../../utils/mongo-errors';
 import { WatchedWallet } from '../entities/watched-wallet.entity';
 import type { IWalletRecord } from '../interfaces/wallet-records.interface';
@@ -16,7 +17,7 @@ export class WalletsRepository {
   async listActive(after: ICursor | undefined, take: number): Promise<IWalletRecord[]> {
     const filter: QueryFilter<IWalletRecord> = { active: true };
     if (after !== undefined) {
-      filter.$or = [{ createdAt: { $lt: after.at } }, { createdAt: after.at, _id: { $lt: after.id } }];
+      Object.assign(filter, descendingAfter('createdAt', after));
     }
     return this.walletModel.find(filter).sort({ createdAt: -1, _id: -1 }).limit(take).lean<IWalletRecord[]>().exec();
   }

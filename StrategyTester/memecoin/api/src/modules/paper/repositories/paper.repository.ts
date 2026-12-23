@@ -6,6 +6,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { Model, QueryFilter, Types } from 'mongoose';
 import { POSITION_STATUSES, type PositionStatus } from '../../../interfaces/memecoin.types';
 import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
+import { descendingAfter } from '../../../common/pagination/utils/cursor.utils';
 import { PaperPosition } from '../entities/paper-position.entity';
 import { PaperTrade } from '../entities/paper-trade.entity';
 import type { IClosedAmounts, IPositionRecord, IStatusCounts, ITradeRecord } from '../interfaces/paper-records.interface';
@@ -23,7 +24,7 @@ export class PaperRepository {
       filter.status = status;
     }
     if (after !== undefined) {
-      filter.$or = [{ openedAt: { $lt: after.at } }, { openedAt: after.at, _id: { $lt: after.id } }];
+      Object.assign(filter, descendingAfter('openedAt', after));
     }
     return this.positionModel.find(filter).sort({ openedAt: -1, _id: -1 }).limit(take).lean<IPositionRecord[]>().exec();
   }

@@ -1,5 +1,4 @@
 // GET /tokens, /tokens/:mint, /tokens/:mint/history (spec §14): one line each, delegated to TokensService.
-// /opportunities has no route yet.
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { HistoryQueryDto, ListTokensQueryDto, MintParamsDto } from '../dto/tokens.dto';
@@ -19,7 +18,7 @@ export class TokensController {
     return this.tokensService.list(query);
   }
 
-  @ApiOperation({ summary: 'One token and its latest curve snapshot' })
+  @ApiOperation({ summary: 'One token, its latest curve snapshot and the latest verdict on it' })
   @ApiOkResponse({ type: TokenDetailDto })
   @ApiBadRequestResponse({ description: 'The mint is not a Solana address' })
   @ApiNotFoundResponse({ description: 'Unknown mint' })

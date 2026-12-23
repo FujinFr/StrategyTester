@@ -24,6 +24,9 @@ export class Token extends Document<any> {
 
   @Prop({ type: String, default: null, description: 'IPFS identifier (CID) of the metadata JSON written by the creator, null when unknown' })
   metadataCid: string | null;
+
+  @Prop({ type: Boolean, default: null, description: 'True when launched in Pump.fun\'s mayhem mode (as many tokens again are minted outside of the curve), null when unknown' })
+  isMayhem: boolean | null;
 }
 
 export const TokenSchema = SchemaFactory.createForClass(Token);

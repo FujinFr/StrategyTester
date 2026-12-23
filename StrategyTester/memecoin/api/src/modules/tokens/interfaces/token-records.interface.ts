@@ -10,6 +10,8 @@ export interface ITokenRecord {
   creator: string;
   createdAt: Date;
   status: TokenStatus;
+  /** Absent from the tokens stored before the field existed. */
+  isMayhem?: boolean | null;
 }
 
 export interface ISnapshotRecord {
