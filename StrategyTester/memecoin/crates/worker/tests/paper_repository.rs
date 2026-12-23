@@ -7,15 +7,18 @@
 
 mod common;
 
+use std::num::NonZeroU64;
+
 use chrono::{DateTime, TimeZone, Utc};
 use common::empty_database;
 use memecoin_core::{
     CurveState, ExitReason, Fill, Leg, PaperOutcome, Unevaluable, ValidPaperConfig,
 };
 use memecoin_worker::handlers::PaperDesk;
+use memecoin_worker::models::PaperPerformanceDoc;
 use memecoin_worker::repositories::{
-    MongoCurveReader, MongoPaperStore, MongoSnapshotWriter, PaperSignal, PaperStorage,
-    PaperStoreError, SaveOutcome, unique_paper_indexes_exist,
+    MongoCurveReader, MongoPaperStore, MongoPerformanceStore, MongoSnapshotWriter, PaperSignal,
+    PaperStorage, PaperStoreError, SaveOutcome, unique_paper_indexes_exist,
 };
 use mongodb::bson::{Document, doc};
 use mongodb::options::IndexOptions;
@@ -372,5 +375,50 @@ async fn the_reader_returns_the_points_of_the_token_in_the_window_in_order() {
     assert_eq!(seconds, [11, 12, 13, 13]);
     assert!(points.iter().all(|point| point.state == state));
     assert!(reader.points("unknown", 0, 100).await.unwrap().is_empty());
+    db.drop().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs MONGODB_TEST_URI"]
+async fn the_report_covers_every_stored_position_and_is_replaced() {
+    let db = scratch_database("paperreport").await;
+    let store = MongoPaperStore::new(&db);
+    let results = MongoPerformanceStore::new(&db);
+    let capital = NonZeroU64::new(1_000_000_000).unwrap();
+    let now: DateTime<Utc> = Utc.timestamp_opt(1_800_001_000, 0).unwrap();
+
+    let empty = results.refresh(capital, now).await.unwrap();
+    assert_eq!((empty.closed_positions, empty.win_rate_bps), (0, None));
+
+    for (mint, outcome) in [("A", open()), ("B", closed()), ("C", unevaluable())] {
+        let signal = PaperSignal {
+            mint: mint.into(),
+            ..signal()
+        };
+        store.save(&signal, &outcome).await.unwrap();
+    }
+    db.collection::<Document>("paperpositions")
+        .insert_one(doc! { "mint": "bad", "status": "closed" })
+        .await
+        .unwrap();
+    let report = results.refresh(capital, now).await.unwrap();
+    assert_eq!(
+        (
+            report.open_positions,
+            report.closed_positions,
+            report.graduated_positions,
+            report.unpriced_positions,
+            report.unreadable_positions,
+        ),
+        (1, 1, 1, 0, 1)
+    );
+    assert_eq!(report.net_pnl_lamports.to_string(), "50000000");
+    assert_eq!(report.peak_exposure_lamports.to_string(), "200000000");
+    assert_eq!(report.unresolved_lamports.to_string(), "100000000");
+
+    assert_eq!(count(&db, "paperperformances").await, 1);
+    let reports = db.collection::<PaperPerformanceDoc>("paperperformances");
+    let stored = reports.find_one(doc! { "_id": "all" }).await.unwrap();
+    assert_eq!(stored, Some(report));
     db.drop().await.unwrap();
 }

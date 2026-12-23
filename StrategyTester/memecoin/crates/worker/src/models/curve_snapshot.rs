@@ -67,7 +67,7 @@ pub(crate) fn u64_to_decimal128(value: u64) -> Decimal128 {
 }
 
 /// The exact `u64` written by [`u64_to_decimal128`]; `None` for anything else.
-fn decimal128_to_u64(value: Decimal128) -> Option<u64> {
+pub(crate) fn decimal128_to_u64(value: Decimal128) -> Option<u64> {
     value.to_string().parse().ok()
 }
 

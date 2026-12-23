@@ -18,6 +18,10 @@ pub(crate) const SNAPSHOTS_COLLECTION: &str = "curvesnapshots";
 pub(crate) const PAPER_POSITIONS_COLLECTION: &str = "paperpositions";
 /// Name of the collection Mongoose gives the `PaperTrade` model.
 pub(crate) const PAPER_TRADES_COLLECTION: &str = "papertrades";
+/// Name of the collection Mongoose gives the `PaperPerformance` model.
+pub(crate) const PAPER_PERFORMANCES_COLLECTION: &str = "paperperformances";
+/// Name of the collection Mongoose gives the `TweetVerification` model.
+pub(crate) const TWEET_VERIFICATIONS_COLLECTION: &str = "tweetverifications";
 /// MongoDB's "namespace not found" code: `listIndexes` on a collection that does not exist yet.
 const NAMESPACE_NOT_FOUND: i32 = 26;
 
