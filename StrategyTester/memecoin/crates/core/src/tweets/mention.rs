@@ -10,8 +10,10 @@ const CHECKED_CHARS: usize = 4;
 /// What the text of a tweet says about a token.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TokenMention {
-    /// The exact address, or the ticker.
-    Mentioned,
+    /// The exact address: this token and no other.
+    Address,
+    /// The ticker without the address. Anyone can create another token with the same ticker.
+    TickerOnly,
     /// Neither.
     Absent,
     /// An address made to be mistaken for the token's. Wins over an exact mention: showing both is part of the trick.
@@ -21,7 +23,7 @@ pub enum TokenMention {
     },
 }
 
-/// Looks for the address then the ticker of a token in a text.
+/// Looks for the address, then the ticker, of a token in a text.
 pub fn find_mention(text: &str, mint: &str, ticker: &str) -> TokenMention {
     let addresses = || addresses(text);
     if let Some(address) = addresses().find(|found| is_look_alike(found, mint)) {
@@ -29,8 +31,11 @@ pub fn find_mention(text: &str, mint: &str, ticker: &str) -> TokenMention {
             address: address.to_owned(),
         };
     }
-    if addresses().any(|found| found == mint) || mentions_ticker(text, ticker) {
-        return TokenMention::Mentioned;
+    if addresses().any(|found| found == mint) {
+        return TokenMention::Address;
+    }
+    if mentions_ticker(text, ticker) {
+        return TokenMention::TickerOnly;
     }
     TokenMention::Absent
 }

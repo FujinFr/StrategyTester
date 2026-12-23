@@ -26,9 +26,9 @@ pub enum Lookup {
 pub struct TweetClaim<'a> {
     /// The tweet, with the account written in its link.
     pub tweet: &'a TweetRef,
-    /// Account announced by the token (its profile link, never the link of the tweet); wins over the one written in the tweet link.
+    /// Account announced by the token (its profile link, never the link of a tweet).
     pub announced: Option<&'a Handle>,
-    /// Accounts worth imitating.
+    /// Accounts trusted by the operator, hence worth imitating.
     pub known_accounts: &'a [Handle],
     /// The token the tweet is supposed to be about; `None` for a tweet checked alone.
     pub token: Option<TokenClaim<'a>>,
@@ -80,15 +80,19 @@ fn check_found(author: &Handle, text: &str, claim: &TweetClaim<'_>) -> Vec<Findi
     findings
 }
 
+/// Someone else than the author must answer for them: the token or the operator. The account written
+/// in the tweet link can only accuse: a bot's link names the bot, which proves nothing.
 fn check_author(author: &Handle, claim: &TweetClaim<'_>) -> Finding {
     let author = author.clone();
-    match claim.announced.or(claim.tweet.handle.as_ref()) {
-        None => Finding::AuthorNotAnnounced { author },
-        Some(announced) if *announced == author => Finding::AuthorMatches { author },
-        Some(announced) => Finding::AuthorDiffers {
+    let wrong_name_in_link = claim.tweet.handle.as_ref().filter(|name| **name != author);
+    match (claim.announced, wrong_name_in_link) {
+        (Some(announced), _) if *announced == author => Finding::AuthorMatches { author },
+        (_, None) if claim.known_accounts.contains(&author) => Finding::AuthorKnown { author },
+        (Some(announced), _) | (None, Some(announced)) => Finding::AuthorDiffers {
             announced: announced.clone(),
             author,
         },
+        (None, None) => Finding::AuthorUnknown { author },
     }
 }
 
@@ -106,7 +110,8 @@ fn check_date(tweet: &TweetRef, token: &TokenClaim<'_>) -> Option<Finding> {
 
 fn check_mention(text: &str, token: &TokenClaim<'_>) -> Finding {
     match find_mention(text, token.mint, token.ticker) {
-        TokenMention::Mentioned => Finding::MentionsToken,
+        TokenMention::Address => Finding::MentionsToken,
+        TokenMention::TickerOnly => Finding::MentionsTickerOnly,
         TokenMention::Absent => Finding::DoesNotMentionToken,
         TokenMention::LookAlike { address } => Finding::LookAlikeAddress { address },
     }
