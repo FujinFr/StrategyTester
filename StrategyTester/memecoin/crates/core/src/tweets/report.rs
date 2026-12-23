@@ -8,7 +8,8 @@ use super::handle::Handle;
 /// of its findings, so one bad finding can never be compensated by good ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Verdict {
-    /// Exists, written by the announced account, about the token (when there is one), no sign of imitation.
+    /// Exists, written by an account that the token or the operator answers for, gives the exact
+    /// address of the token (when there is one), no sign of imitation.
     Authentic,
     /// A check could not be done. Not a suspicion, never a green light either.
     Unverifiable,
@@ -27,20 +28,24 @@ pub enum Finding {
     DeletedSince,
     /// X could not be asked (network, limit, unreadable answer). → `Unverifiable`
     LookupFailed,
-    /// Written by the announced account.
+    /// Written by the account the token announces.
     AuthorMatches { author: Handle },
+    /// Written by an account of the operator's list.
+    AuthorKnown { author: Handle },
     /// Written by someone else. → `Doubtful`
     AuthorDiffers { announced: Handle, author: Handle },
-    /// No account was announced: nothing to compare the author with. → `Unverifiable`
-    AuthorNotAnnounced { author: Handle },
+    /// Nobody answers for the author. X is full of bots that push a token by quoting it. → `Unverifiable`
+    AuthorUnknown { author: Handle },
     /// The author's name imitates a known account. → `Doubtful`
     Imitates { author: Handle, known: Handle },
     /// Posted before the token was created: the token may simply reuse a famous tweet.
     PostedBeforeToken { secs: u64 },
     /// Posted after the token was created.
     PostedAfterToken { secs: u64 },
-    /// The text gives the address or the ticker of the token.
+    /// The text gives the exact address of the token.
     MentionsToken,
+    /// The text gives the ticker only, which any other token can share. → `Unverifiable`
+    MentionsTickerOnly,
     /// The text says nothing of the token: a real, famous tweet can be attached to any token. → `Unverifiable`
     DoesNotMentionToken,
     /// The text gives an address made to be mistaken for the token's. → `Doubtful`
@@ -56,9 +61,11 @@ impl Finding {
             | Finding::Imitates { .. }
             | Finding::LookAlikeAddress { .. } => Verdict::Doubtful,
             Finding::LookupFailed
-            | Finding::AuthorNotAnnounced { .. }
+            | Finding::AuthorUnknown { .. }
+            | Finding::MentionsTickerOnly
             | Finding::DoesNotMentionToken => Verdict::Unverifiable,
             Finding::AuthorMatches { .. }
+            | Finding::AuthorKnown { .. }
             | Finding::PostedBeforeToken { .. }
             | Finding::PostedAfterToken { .. }
             | Finding::MentionsToken => Verdict::Authentic,
@@ -73,11 +80,14 @@ impl fmt::Display for Finding {
             Finding::DeletedSince => write!(f, "tweet supprimé depuis la dernière vérification"),
             Finding::LookupFailed => write!(f, "X n'a pas pu être interrogé"),
             Finding::AuthorMatches { author } => write!(f, "écrit par le compte annoncé, {author}"),
+            Finding::AuthorKnown { author } => {
+                write!(f, "écrit par {author}, un compte de confiance")
+            }
             Finding::AuthorDiffers { announced, author } => {
                 write!(f, "annoncé de {announced}, écrit par {author}")
             }
-            Finding::AuthorNotAnnounced { author } => {
-                write!(f, "écrit par {author}, aucun compte annoncé à comparer")
+            Finding::AuthorUnknown { author } => {
+                write!(f, "{author} est un compte inconnu, peut-être un bot")
             }
             Finding::Imitates { author, known } => write!(f, "{author} imite {known}"),
             Finding::PostedBeforeToken { secs } => {
@@ -86,7 +96,13 @@ impl fmt::Display for Finding {
             Finding::PostedAfterToken { secs } => {
                 write!(f, "publié {} après le token", Elapsed(*secs))
             }
-            Finding::MentionsToken => write!(f, "cite le token"),
+            Finding::MentionsToken => write!(f, "donne l'adresse exacte du token"),
+            Finding::MentionsTickerOnly => {
+                write!(
+                    f,
+                    "cite le symbole sans l'adresse : un autre token peut porter le même"
+                )
+            }
             Finding::DoesNotMentionToken => write!(f, "ne cite pas le token : rien ne les relie"),
             Finding::LookAlikeAddress { address } => {
                 write!(
