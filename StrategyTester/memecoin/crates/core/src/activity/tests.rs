@@ -234,22 +234,51 @@ fn any_trade() -> impl Strategy<Value = Trade> {
     })
 }
 
+fn any_history() -> impl Strategy<Value = Vec<Trade>> {
+    let step = (0u8..4, any::<bool>(), 1..PERCENT);
+    proptest::collection::vec(step, 0..40).prop_map(|steps| {
+        let steps: Vec<Step> = steps
+            .into_iter()
+            .map(|(who, buys, tokens)| {
+                let side = if buys { Side::Buy } else { Side::Sell };
+                (9, wallet(who), side, tokens, tokens)
+            })
+            .collect();
+        chain(&steps)
+    })
+}
+
+fn shares(seen: &TokenObservation) -> Vec<u32> {
+    let all = [
+        seen.creator_share_bps,
+        seen.creator_sold_bps,
+        seen.early_buy_share_bps,
+        seen.top10_share_bps,
+        seen.round_trip_share_bps,
+    ];
+    all.into_iter().filter_map(value).collect()
+}
+
 proptest! {
-    /// Whatever the chain says: no panic, no share above 100 %.
+    /// Trades that do not follow each other, full of absurd numbers.
     #[test]
-    fn shares_stay_shares(
+    fn absurd_trades_never_panic(
         trades in proptest::collection::vec(any_trade(), 0..20),
         supply in any::<u64>(),
         now in any::<u64>(),
     ) {
         let launch = Launch { total_supply: supply, ..launch() };
         let seen = observe_trades(&launch, &trades, u64::MAX, now);
-        for share in [
-            seen.creator_share_bps, seen.creator_sold_bps, seen.early_buy_share_bps,
-            seen.top10_share_bps, seen.round_trip_share_bps,
-        ].into_iter().flatten() {
-            prop_assert!(share.value <= 10_000);
-        }
+        prop_assert!(shares(&seen).iter().all(|&share| share <= 10_000));
+    }
+
+    /// Also when wallets sell more than they bought, or buy more than the supply.
+    #[test]
+    fn a_share_is_never_above_the_whole(trades in any_history(), supply in 0..TOKEN_TOTAL_SUPPLY) {
+        let launch = Launch { total_supply: supply, ..launch() };
+        let seen = observe_trades(&launch, &trades, DEFAULT_EARLY_SLOTS, CREATED_AT + 60);
+        prop_assert_eq!(shares(&seen).len(), 5);
+        prop_assert!(shares(&seen).iter().all(|&share| share <= 10_000));
     }
 
     /// Without a missing trade, what the wallets hold is what the curve sold.
