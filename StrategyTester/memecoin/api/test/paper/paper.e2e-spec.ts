@@ -1,12 +1,13 @@
-// GET /api/memecoin/positions, /positions/:id and /portfolio against a real MongoDB (testcontainers).
+// GET /api/memecoin/positions, /positions/:id, /portfolio and /performance against a real MongoDB (testcontainers).
 // Without Docker the whole suite is reported as skipped (see utils/docker.ts).
 import { getAddressDecoder } from '@solana/addresses';
 import type { INestApplication } from '@nestjs/common';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
-import { Types, type Connection, type Model } from 'mongoose';
+import { mongo, Types, type Connection, type Model } from 'mongoose';
 import request from 'supertest';
 import { POSITION_STATUSES, type PositionStatus } from '../../src/interfaces/memecoin.types';
+import { PaperPerformance } from '../../src/modules/paper/entities/paper-performance.entity';
 import { PaperPosition } from '../../src/modules/paper/entities/paper-position.entity';
 import { PaperTrade } from '../../src/modules/paper/entities/paper-trade.entity';
 import { isDockerAvailable } from '../utils/docker';
@@ -14,6 +15,7 @@ import { createTestApp, type TestApp } from '../utils/test-app';
 
 const POSITIONS_URL = '/api/memecoin/positions';
 const PORTFOLIO_URL = '/api/memecoin/portfolio';
+const PERFORMANCE_URL = '/api/memecoin/performance';
 const U64_MAX = '18446744073709551615';
 const ABOVE_2_POW_53 = '9007199254740993'; // the first integer a JS number cannot hold
 const HOUR_MS = 3_600_000;
@@ -27,6 +29,8 @@ const mintOf = (n: number): string => getAddressDecoder().decode(new Uint8Array(
 
 interface PageBody { items: Array<Record<string, unknown>>; nextCursor: string | null }
 interface Fixture { _id: Types.ObjectId; mint: string; status: PositionStatus; openedAt: Date }
+
+const { Long } = mongo.BSON;
 
 const docker: boolean = isDockerAvailable();
 if (!docker) {
@@ -87,7 +91,7 @@ if (!docker) {
       if (i === 25) return { ...base, entrySolLamports: '1', exitSolLamports: U64_MAX, closedAt: new Date(T0 + 7 * HOUR_MS), exitReason: 'takeProfit' };
       if (i === 26) return { ...base, entrySolLamports: ABOVE_2_POW_53, exitSolLamports: '9007199254740992', closedAt: new Date(T0 + 7 * HOUR_MS), exitReason: 'stopLoss' };
       if (status === 'closed') return { ...base, exitSolLamports: '110', closedAt: new Date(T0 + 8 * HOUR_MS), exitReason: 'maxDuration' };
-      if (status === 'unevaluable') return { ...base, exitSolLamports: U64_MAX, exitReason: 'unevaluable' };
+      if (status === 'unevaluable') return { ...base, exitSolLamports: U64_MAX, exitReason: 'unevaluable', unevaluableReason: 'staleCurve' };
       return base;
     });
     const bulk = Array.from({ length: BULK }, (_, m) => ({
@@ -181,10 +185,13 @@ if (!docker) {
         tokensQty: '1000000',
         exitSolLamports: U64_MAX,
         exitReason: 'takeProfit',
+        unevaluableReason: null,
         decisionReasons: ['score above threshold', 'fixture 25'],
       });
       const open = ((await get(`${POSITIONS_URL}?status=open&limit=1`)).body as PageBody).items[0]!;
       expect(open).toMatchObject({ status: 'open', closedAt: null, exitSolLamports: null, exitReason: null });
+      const unevaluable = ((await get(`${POSITIONS_URL}?status=unevaluable&limit=1`)).body as PageBody).items[0]!;
+      expect(unevaluable).toMatchObject({ status: 'unevaluable', unevaluableReason: 'staleCurve' });
       expect(Object.keys(open).sort()).toEqual(Object.keys(closedHuge).sort());
     });
 
@@ -277,6 +284,44 @@ if (!docker) {
       expect(unknown.headers['content-type']).toMatch(/application\/problem\+json/);
       for (const id of ['xyz', '5f8f8c44b54764421b7156c', 'null']) {
         expect([id, (await get(`${POSITIONS_URL}/${id}`)).status]).toEqual([id, 400]);
+      }
+    });
+  });
+
+  describe('GET /performance', () => {
+    const dec = (text: string): Types.Decimal128 => Types.Decimal128.fromString(text);
+    const computedAt = new Date(T0);
+    // What the Rust worker writes: 64-bit integers and an explicit null for a ratio that does not exist.
+    const report = {
+      _id: 'all', computedAt, initialCapitalLamports: dec('10000000000'),
+      openPositions: Long.fromNumber(2), closedPositions: Long.fromNumber(3), graduatedPositions: Long.fromNumber(1),
+      unpricedPositions: Long.fromNumber(4), unreadablePositions: Long.fromNumber(0), wins: Long.fromNumber(1), losses: Long.fromNumber(2),
+      netPnlLamports: dec('-9007199254740993'), winRateBps: Long.fromNumber(3333), expectancyLamports: dec('-3002399751580331'),
+      profitFactorBps: null, maxDrawdownLamports: dec('0'), maxDrawdownBps: Long.fromNumber(0), peakExposureLamports: dec(U64_MAX),
+      unresolvedLamports: dec('500000000'), isSampleTooSmall: true, minClosedPositions: Long.fromNumber(100),
+    };
+
+    it('answers 404 problem+json before the first report', async () => {
+      const res = await get(PERFORMANCE_URL);
+      expect(res.status).toBe(404);
+      expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+    });
+
+    it('serves the report of the worker: exact signed strings, numbers, null for a missing ratio, no internal field', async () => {
+      const reports = app.get<Model<PaperPerformance>>(getModelToken(PaperPerformance.name)).collection;
+      await reports.insertOne(report as never);
+      try {
+        const res = await get(PERFORMANCE_URL);
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({
+          computedAt: computedAt.toISOString(), initialCapitalLamports: '10000000000',
+          openPositions: 2, closedPositions: 3, graduatedPositions: 1, unpricedPositions: 4, unreadablePositions: 0, wins: 1, losses: 2,
+          netPnlLamports: '-9007199254740993', winRateBps: 3333, expectancyLamports: '-3002399751580331', profitFactorBps: null,
+          maxDrawdownLamports: '0', maxDrawdownBps: 0, peakExposureLamports: U64_MAX, unresolvedLamports: '500000000',
+          isSampleTooSmall: true, minClosedPositions: 100,
+        });
+      } finally {
+        await reports.deleteMany({});
       }
     });
   });

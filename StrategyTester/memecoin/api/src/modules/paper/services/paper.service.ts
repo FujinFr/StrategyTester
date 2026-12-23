@@ -5,12 +5,12 @@ import type { Env } from '../../../config/env';
 import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
 import { decodeCursor, encodeCursor, splitPage } from '../../../common/pagination/utils/cursor.utils';
 import type { ListPositionsQueryDto } from '../dto/paper.dto';
-import type { PortfolioDto, PositionDetailDto, PositionPageDto } from '../dto/paper-response.dto';
-import type { IPositionRecord, IRealizedPnl, IStatusCounts, ITradeRecord } from '../interfaces/paper-records.interface';
-import { PositionNotFoundError } from '../errors/paper.errors';
+import type { PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto } from '../dto/paper-response.dto';
+import type { IPerformanceRecord, IPositionRecord, IRealizedPnl, IStatusCounts, ITradeRecord } from '../interfaces/paper-records.interface';
+import { PerformanceNotFoundError, PositionNotFoundError } from '../errors/paper.errors';
 import { PaperRepository } from '../repositories/paper.repository';
 import { decimalToU64 } from '../../../utils/decimal128';
-import { toPositionDetailDto, toPositionDto } from '../utils/paper-mapper.utils';
+import { toPerformanceDto, toPositionDetailDto, toPositionDto } from '../utils/paper-mapper.utils';
 
 @Injectable()
 export class PaperService {
@@ -59,6 +59,15 @@ export class PaperService {
       unrealizedPnlLamports: null,
       maxDrawdownPct: null,
     };
+  }
+
+  /** Results of the closed positions, as the worker last computed them. 404 before its first report. */
+  async performance(): Promise<PerformanceDto> {
+    const report: IPerformanceRecord | null = await this.paperRepository.performance();
+    if (report === null) {
+      throw new PerformanceNotFoundError();
+    }
+    return toPerformanceDto(report);
   }
 
   /**
