@@ -96,7 +96,8 @@ pub struct Settings {
 pub struct SnapshotSettings {
     /// Carries the API key in its query string: a [`Secret`], only the host is ever logged.
     pub helius_ws_url: Secret,
-    /// How long a new token's curve is followed. Default 2 min (scalping the first minutes);
+    /// How long a new token's curve is followed. Default 190 s: a 3 min paper position and its
+    /// two latencies (scalping the first minutes);
     /// up to 1 day for a paid tier, so it is a setting and not a constant.
     pub window: Duration,
     /// Shorter window used for new tokens while the credit meter is degraded.
@@ -127,7 +128,8 @@ impl Settings {
             .set_default("reconnect_min_ms", 1_000_i64)?
             .set_default("reconnect_max_ms", 60_000_i64)?
             .set_default("idle_timeout_secs", 120_i64)?
-            .set_default("snapshot_window_secs", 120_i64)?
+            // 3 min, the longest a paper position is held, plus one latency (5 s) to buy and one to sell
+            .set_default("snapshot_window_secs", 190_i64)?
             .set_default("snapshot_degraded_window_secs", 60_i64)?
             .set_default("snapshot_max_live", 900_i64)?
             .set_default("helius_monthly_credits", 1_000_000_i64)?
@@ -382,7 +384,7 @@ mod tests {
 
     #[test]
     fn a_paper_position_is_sold_before_its_curve_stops_being_followed() {
-        for (window, expected) in [("120", 110), ("11", 1), ("86400", 1_800)] {
+        for (window, expected) in [("120", 110), ("11", 1), ("86400", 180)] {
             let config = paper(&[
                 ("HELIUS_WS_URL", HELIUS),
                 ("PAPER_ENABLED", "true"),
@@ -391,6 +393,13 @@ mod tests {
             ]);
             assert_eq!(config.unwrap().unwrap().max_duration_secs, expected);
         }
+    }
+
+    #[test]
+    fn the_default_window_covers_the_longest_paper_position() {
+        let config = paper(&[("HELIUS_WS_URL", HELIUS), ("PAPER_ENABLED", "true")]);
+        let longest = PaperConfig::default().max_duration_secs;
+        assert_eq!(config.unwrap().unwrap().max_duration_secs, longest);
     }
 
     #[test]
@@ -418,14 +427,14 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_defaults_are_two_minutes_then_one_under_budget_pressure() {
+    fn snapshot_defaults_cover_a_position_then_one_minute_under_budget_pressure() {
         let s = Settings::from_environment(env(&[
             ("MONGODB_URI", GOOD_URI),
             ("HELIUS_WS_URL", HELIUS),
         ]))
         .unwrap();
         let snap = s.snapshots.unwrap();
-        assert_eq!(snap.window, Duration::from_secs(120));
+        assert_eq!(snap.window, Duration::from_secs(190));
         assert_eq!(snap.degraded_window, Duration::from_secs(60));
         assert_eq!(snap.max_live, 900);
         assert_eq!(snap.monthly_credits, 1_000_000);
@@ -461,7 +470,7 @@ mod tests {
             ),
             (
                 "SNAPSHOT_DEGRADED_WINDOW_SECS",
-                "121",
+                "191",
                 "SNAPSHOT_DEGRADED_WINDOW_SECS",
             ),
             ("SNAPSHOT_MAX_LIVE", "0", "SNAPSHOT_MAX_LIVE"),
