@@ -2,8 +2,8 @@
 import { getJson, postJson } from '@/common/api/http';
 import { queryString } from '@/common/api/query-string';
 import type {
-  HistoryOrder, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto, TokenDetailDto,
-  TokenPageDto, TokenStatus,
+  HistoryOrder, PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto,
+  TokenDetailDto, TokenPageDto, TokenStatus,
 } from '../types';
 
 const BASE = '/api/memecoin';
@@ -49,6 +49,7 @@ export function fetchPortfolio(): Promise<PortfolioDto> {
   return getJson<PortfolioDto>(`${BASE}/portfolio`);
 }
 
-export function fetchPerformance(): Promise<unknown> {
-  throw new Error('TODO fetchPerformance');
+/** Results of the closed paper positions; 404 until the worker computed them once. */
+export function fetchPerformance(): Promise<PerformanceDto> {
+  return getJson<PerformanceDto>(`${BASE}/performance`);
 }

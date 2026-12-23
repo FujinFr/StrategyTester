@@ -28,7 +28,7 @@ export function PortfolioSummary({ portfolio }: { portfolio: PortfolioDto }) {
       <StatTile
         label="Drawdown max"
         value={portfolio.maxDrawdownPct === null ? '—' : formatPercent(portfolio.maxDrawdownPct)}
-        hint={portfolio.maxDrawdownPct === null ? NO_PRICE_YET : undefined}
+        hint={portfolio.maxDrawdownPct === null ? 'drawdown réalisé : voir Résultats' : undefined}
       />
       <StatTile
         label="Positions"

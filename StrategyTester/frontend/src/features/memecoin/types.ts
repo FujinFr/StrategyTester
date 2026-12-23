@@ -73,6 +73,8 @@ export const POSITION_STATUSES = ['open', 'closed', 'unevaluable'] as const;
 export type PositionStatus = (typeof POSITION_STATUSES)[number];
 /** Mirror of memecoin/api EXIT_REASONS. */
 export type ExitReason = 'takeProfit' | 'stopLoss' | 'maxDuration' | 'manual' | 'unevaluable';
+/** Mirror of memecoin/api UNEVALUABLE_REASONS: why a sale has no price. */
+export type UnevaluableReason = 'noCurve' | 'staleCurve' | 'curveComplete' | 'unpriceable' | 'unsortedSnapshots';
 /** Mirror of memecoin/api TRADE_SIDES. */
 export type TradeSide = 'buy' | 'sell';
 
@@ -91,6 +93,8 @@ export interface PositionDto {
   /** Lamports received on the exit, after fees (u64 string); null while open or unevaluable. */
   exitSolLamports: string | null;
   exitReason: ExitReason | null;
+  /** Null unless the position is unevaluable. */
+  unevaluableReason: UnevaluableReason | null;
   decisionReasons: string[];
 }
 
@@ -129,4 +133,38 @@ export interface PortfolioDto {
   /** Null until current prices are known. */
   unrealizedPnlLamports: string | null;
   maxDrawdownPct: number | null;
+}
+
+/** GET /api/memecoin/performance: results of the closed positions, computed every few minutes by the worker. Bps = 1/100 of a percent. */
+export interface PerformanceDto {
+  /** ISO 8601 instant of the computation: the age of the figures. */
+  computedAt: string;
+  initialCapitalLamports: string;
+  openPositions: number;
+  closedPositions: number;
+  /** The curve graduated before the sale: no price. */
+  graduatedPositions: number;
+  /** The sale had no price for any other reason. */
+  unpricedPositions: number;
+  /** Stored positions nothing can be concluded from; expect 0. */
+  unreadablePositions: number;
+  wins: number;
+  losses: number;
+  /** Signed lamports (decimal string). */
+  netPnlLamports: string;
+  /** Null without a closed position. */
+  winRateBps: number | null;
+  /** Average signed lamports per closed position; null without one. */
+  expectancyLamports: string | null;
+  /** Total won over total lost (15000 = 1.5); null without a loss. */
+  profitFactorBps: number | null;
+  maxDrawdownLamports: string;
+  /** Can exceed 10000: losses above the capital. */
+  maxDrawdownBps: number;
+  peakExposureLamports: string;
+  /** Lamports spent on positions whose sale has no price: the results say nothing about them. */
+  unresolvedLamports: string;
+  /** Fewer closed positions than minClosedPositions: conclude nothing. */
+  isSampleTooSmall: boolean;
+  minClosedPositions: number;
 }

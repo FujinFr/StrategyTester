@@ -1,7 +1,7 @@
 // Pure helpers of the paper-trading pages: labels, status filter ⇄ URL, exact signed SOL amounts.
 import { formatSol } from './amounts';
 import { mergePages } from './pages';
-import { POSITION_STATUSES, type ExitReason, type PositionDto, type PositionStatus } from '../types';
+import { POSITION_STATUSES, type ExitReason, type PositionDto, type PositionStatus, type UnevaluableReason } from '../types';
 
 export const POSITION_STATUS_LABELS: Record<PositionStatus, string> = {
   open: 'Ouverte',
@@ -16,6 +16,21 @@ export const EXIT_REASON_LABELS: Record<ExitReason, string> = {
   manual: 'Manuelle',
   unevaluable: 'Inévaluable',
 };
+
+export const UNEVALUABLE_REASON_LABELS: Record<UnevaluableReason, string> = {
+  noCurve: 'aucun état de courbe connu',
+  staleCurve: 'courbe trop ancienne',
+  curveComplete: 'courbe terminée (token gradué)',
+  unpriceable: 'prix incalculable sur la courbe',
+  unsortedSnapshots: 'états de courbe mal ordonnés',
+};
+
+/** Why the position ended: "Take profit", "Inévaluable : courbe trop ancienne"; "—" while it is open. */
+export function exitReasonText(position: Pick<PositionDto, 'exitReason' | 'unevaluableReason'>): string {
+  if (position.exitReason === null) return '—';
+  const label: string = EXIT_REASON_LABELS[position.exitReason];
+  return position.unevaluableReason === null ? label : `${label} : ${UNEVALUABLE_REASON_LABELS[position.unevaluableReason]}`;
+}
 
 /** The `status` search param as a PositionStatus; anything unknown means "no filter". */
 export function parsePositionStatus(value: string | null): PositionStatus | undefined {
@@ -56,6 +71,7 @@ export interface PositionLocationState {
 }
 
 export const PORTFOLIO_PATH = '/memecoin/portfolio';
+export const PERFORMANCE_PATH = '/memecoin/performance';
 
 /** The portfolio URL "back" goes to: with the status filter the user came from, or the bare page for a direct visit or a foreign state. */
 export function portfolioPath(state: unknown): string {
