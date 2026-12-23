@@ -2,7 +2,7 @@
 import { getJson, postJson } from '@/common/api/http';
 import { queryString } from '@/common/api/query-string';
 import type {
-  HistoryOrder, PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto,
+  HistoryOrder, OpportunityPageDto, PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto,
   TokenDetailDto, TokenPageDto, TokenStatus, TweetVerificationDto, TweetVerificationListDto, WatchedWalletPageDto,
 } from '../types';
 
@@ -20,6 +20,11 @@ export function fetchTokens(request: PageRequest & { status?: TokenStatus } = {}
 
 export function fetchToken(mint: string): Promise<TokenDetailDto> {
   return getJson<TokenDetailDto>(`${BASE}/tokens/${encodeURIComponent(mint)}`);
+}
+
+/** The tokens that passed the filters, latest verdict first. */
+export function fetchOpportunities(request: PageRequest & { minScore?: number } = {}): Promise<OpportunityPageDto> {
+  return getJson<OpportunityPageDto>(`${BASE}/opportunities${queryString({ minScore: request.minScore, cursor: request.cursor })}`);
 }
 
 /** Curve snapshots of a token, a page of 200, oldest first unless `order: 'desc'` (the API default is asc). */

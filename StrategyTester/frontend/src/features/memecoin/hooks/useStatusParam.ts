@@ -1,4 +1,4 @@
-// The "status" filter of a list page, kept in the URL (`?status=`) so a reload, a shared link and "back" keep it.
+// The filter of a list page, kept in the URL (`?status=` unless told otherwise) so a reload, a shared link and "back" keep it.
 import { useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { SetURLSearchParams } from 'react-router-dom';
@@ -9,12 +9,13 @@ import type { SetURLSearchParams } from 'react-router-dom';
  */
 export function useStatusParam<S extends string>(
   parse: (value: string | null) => S | undefined,
+  param = 'status',
 ): [S | undefined, (next: S | undefined) => void] {
   const [searchParams, setSearchParams]: [URLSearchParams, SetURLSearchParams] = useSearchParams();
-  const status: S | undefined = parse(searchParams.get('status'));
+  const status: S | undefined = parse(searchParams.get(param));
   const setStatus = useCallback(
-    (next: S | undefined) => setSearchParams(next === undefined ? {} : { status: next }, { replace: true }),
-    [setSearchParams],
+    (next: S | undefined) => setSearchParams(next === undefined ? {} : { [param]: next }, { replace: true }),
+    [setSearchParams, param],
   );
   return [status, setStatus];
 }

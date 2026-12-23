@@ -3,6 +3,7 @@ import type { UTCTimestamp } from 'lightweight-charts';
 import { HttpError } from '@/common/api/http';
 import type { TimeSeriesPoint } from '@/common/components';
 import { priceInLamports, SOL_DECIMALS } from './amounts';
+import { OPPORTUNITIES_PATH, parseMinScore, type MinScore } from './assessment';
 import { isNotFound, mergePages } from './pages';
 import { TOKEN_STATUSES, type CurveSnapshotDto, type TokenDetailDto, type TokenDto, type TokenStatus } from '../types';
 
@@ -95,17 +96,28 @@ export function isTokenNotFound(error: unknown): boolean {
   return isNotFound(error);
 }
 
+export const TOKENS_PATH = '/memecoin';
 /** The page of the watched wallets, opened from the token list. */
 export const MY_BUYS_PATH = '/memecoin/my-buys';
 
-/** What the list page tells the detail page through the router state: the filter of the list the user came from. */
+/** What a list tells the detail page through the router state: which list the user came from, and its filter. */
 export interface DetailLocationState {
+  from?: 'opportunities';
   status?: TokenStatus;
+  minScore?: MinScore;
 }
 
-/** The list URL "back" goes to: with the status filter the user came from, or the bare list for a direct visit or a state that is not ours. */
-export function listPath(state: unknown): string {
-  const raw: unknown = typeof state === 'object' && state !== null ? (state as Partial<DetailLocationState>).status : undefined;
-  const status: TokenStatus | undefined = parseStatus(typeof raw === 'string' ? raw : null);
-  return status === undefined ? '/memecoin' : `/memecoin?status=${status}`;
+/** Where "back" goes: the list the user came from with its filter, or the bare token list for a direct visit or a state that is not ours. */
+export function backLink(state: unknown): { path: string; label: string } {
+  const { from, status, minScore }: Record<string, unknown> = typeof state === 'object' && state !== null ? { ...state } : {};
+  if (from === 'opportunities') {
+    const known: MinScore | undefined = parseMinScore(textOrNull(minScore));
+    return { path: known === undefined ? OPPORTUNITIES_PATH : `${OPPORTUNITIES_PATH}?minScore=${known}`, label: '← Opportunités' };
+  }
+  const known: TokenStatus | undefined = parseStatus(textOrNull(status));
+  return { path: known === undefined ? TOKENS_PATH : `${TOKENS_PATH}?status=${known}`, label: '← Tous les tokens' };
+}
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
 }

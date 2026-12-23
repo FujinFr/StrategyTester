@@ -3,8 +3,9 @@
 import { Badge, StatTile } from '@/common/components';
 import { formatInstantSeconds } from '@/common/utils/format';
 import type { CurveSnapshotDto } from '../types';
-import { formatPrice, formatSol, formatTokens } from '../utils/amounts';
+import { curveProgress, formatPrice, formatSol, formatTokens } from '../utils/amounts';
 import { isStale } from '../utils/tokens';
+import { CurveProgress } from './CurveProgress';
 import { DataFreshnessBadge } from './DataFreshnessBadge';
 import './CurveSnapshotPanel.css';
 
@@ -17,6 +18,7 @@ export interface CurveSnapshotPanelProps {
 
 export function CurveSnapshotPanel({ snapshot, checkedAt }: CurveSnapshotPanelProps) {
   if (snapshot === null) return <p className="st-overline">Aucun snapshot de la courbe pour l'instant.</p>;
+  const progress: number | null = snapshot.isCurveComplete ? 1 : curveProgress(snapshot);
   return (
     <div className="st-curve-panel">
       <p className="st-curve-panel__meta">
@@ -26,6 +28,7 @@ export function CurveSnapshotPanel({ snapshot, checkedAt }: CurveSnapshotPanelPr
         </Badge>{' '}
         <DataFreshnessBadge stale={isStale(snapshot.capturedAt, checkedAt)} />
       </p>
+      {progress !== null && <CurveProgress progress={progress} />}
       <div className="st-curve-panel__tiles">
         <StatTile label="Prix d'un token" value={formatPrice(snapshot)} hint="avant frais et slippage" />
         <StatTile label="SOL virtuels" value={formatSol(snapshot.virtualSolReserves)} />
