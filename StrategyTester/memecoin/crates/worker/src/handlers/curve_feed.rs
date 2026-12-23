@@ -1,49 +1,55 @@
-//! The curve feed (ADR-018, wave W5): one Helius websocket session that carries out the
-//! [`Tracker`]'s actions — subscribe to each new token's bonding curve, route the notifications
-//! back to the tracker, hand its snapshots to a separate writer, unsubscribe, stop cleanly.
+//! The curve feed (ADR-018): one Helius websocket that carries out the [`Tracker`]'s actions —
+//! subscribe to each new token's bonding curve, route the notifications back to the tracker, hand
+//! its snapshots to a separate writer, unsubscribe — and that survives whatever cuts it.
 //!
 //! ```text
 //!  ingestion ──TrackerHandle::start (try_send, never waits)──► requests (mpsc 256)
 //!                                                                  │
-//!   cancel ──►┐                       ┌────────────────────────────┘
+//!    cancel ─►┐                       ┌────────────────────────────┘
 //!   request ─►│  select! (biased)     ▼                    Action::Write
-//!   deadline ►├──► Tracker ──────────────────────────────────────────► writes (mpsc 1024)
-//!   frame ───►┘    (services)  Subscribe / Unsubscribe                      │ try_send: full = lost
-//!        ▲              │                                                   ▼
-//!        │              ▼                                      writer task: 3 tries, 5 s each
-//!   Helius ws ◄── accountSubscribe / accountUnsubscribe        SnapshotSink ──► `curvesnapshots`
+//!  deadline ─►├──► Tracker ──────────────────────────────────────────► SnapshotWriter
+//!     frame ─►│    (services)  Subscribe / Unsubscribe                 (own task, mpsc 1024)
+//!      ping ─►│       │                                                       │
+//!   summary ─►┘       ▼                                                       ▼
+//!   Helius ws ◄── accountSubscribe / accountUnsubscribe / Ping         `curvesnapshots`
+//!        │
+//!        └─ bytes received ──► CreditMeter ──► Degraded: shorter window for the next tokens
+//!
+//!  session ends (closed, error, ping unanswered)
+//!        └─► wait (backoff + jitter; requests still taken) ─► connect ─► live tokens subscribed again
 //! ```
 //!
-//! The feed only LISTENS: `accountSubscribe` and `accountUnsubscribe` are the only requests it can
-//! build. A slow database never stalls the socket: the writer is its own task, and a full queue
-//! loses the newest snapshot (counted, logged) rather than wait.
+//! The feed only LISTENS: `accountSubscribe`, `accountUnsubscribe` and pings are all it can send.
+//! A slow database never stalls the socket: the writer is its own task, and a full queue loses the
+//! newest snapshot (counted, logged) rather than wait.
 //!
-//! One session only for now. Reconnection with backoff, the 45 s ping, the credit meter and the
-//! 60 s summary are wave W6: they wrap [`run_session`] in [`run_curve_feed`], which already keeps
-//! the tracker across sessions (`on_disconnected` / `on_connected`).
+//! Its state (tracker, meter, counters) outlives the sessions: a reconnection forgets no token, and
+//! a token's window keeps running while the connection is down.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use backon::ExponentialBackoff;
 use chrono::Utc;
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
-use tokio::time::{sleep, sleep_until, timeout};
-use tokio_tungstenite::tungstenite::{Error as SocketError, Message};
+use tokio::sync::mpsc::error::TrySendError;
+use tokio::time::{sleep_until, timeout};
+use tokio_tungstenite::tungstenite::{Bytes, Error as SocketError, Message};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 
-use super::socket::{SessionEnd, Socket, close_politely, connect};
+use super::snapshot_writer::{DRAIN_TIMEOUT, SnapshotWriter, WRITE_TIMEOUT, WriterStats};
+use super::socket::{Received, SessionEnd, Socket, close_politely, connect, read};
 use crate::config::{Secret, SnapshotSettings, ws_host_for_logs};
 use crate::integrations::solana_pubsub::{
     Incoming, MAX_FRAME_BYTES, parse_incoming, subscribe_request, unsubscribe_request,
 };
-use crate::repositories::{SnapshotSink, WriteOutcome};
-use crate::services::{Action, Snapshot, Tracker, TrackerStats};
-use crate::utils::retry::write_retry_waits;
+use crate::repositories::SnapshotSink;
+use crate::services::{
+    Action, Beat, BudgetMode, CreditMeter, Heartbeat, Snapshot, Tracker, TrackerStats,
+};
+use crate::utils::retry::ReconnectWaits;
 use crate::utils::text::snippet;
 
 /// Requests waiting for the feed (ingestion → feed). Small: the ingestion rate is a few tokens a
@@ -51,11 +57,17 @@ use crate::utils::text::snippet;
 pub const START_QUEUE: usize = 256;
 /// Snapshots waiting for the writer (feed → database).
 pub const WRITE_QUEUE: usize = 1024;
-/// How many times a snapshot write is tried in all, and how long one try may last.
-pub const WRITE_ATTEMPTS: usize = 3;
-pub const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
-/// How long the writer may take, after the stop, to empty its queue.
-pub const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
+/// A ping this often: a cut that sends no Close frame must be noticed within a token's first
+/// minutes, and Helius closes a connection left quiet for 10 minutes.
+pub const PING_EVERY: Duration = Duration::from_secs(45);
+/// A ping unanswered for this long means the connection is dead.
+pub const PONG_TIMEOUT: Duration = Duration::from_secs(10);
+/// How often the summary line is logged.
+pub const SUMMARY_EVERY: Duration = Duration::from_secs(60);
+/// A session at least this long was healthy: the reconnection waits start small again.
+const HEALTHY_AFTER: Duration = Duration::from_secs(30);
+/// One log line per this many snapshots lost to a full queue: an outage loses dozens a second.
+const LOG_EVERY_DROPS: u64 = 100;
 /// Longest a batch of requests may take to be written to the socket.
 const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 /// Longest wait, at the stop, to send the last unsubscriptions.
@@ -71,20 +83,48 @@ pub struct FeedConfig {
     pub url: Secret,
     /// How long a new token's curve is followed (`SNAPSHOT_WINDOW_SECS`).
     pub window: Duration,
+    /// Shorter window given to new tokens while the credits are spent too fast.
+    pub degraded_window: Duration,
+    /// Helius credits of the plan per month, and the share of them (in %, spread evenly over the
+    /// month) above which the feed is degraded.
+    pub monthly_credits: u64,
+    pub budget_percent: u8,
     /// Most curves followed at once.
     pub max_live: usize,
+    /// First reconnection wait, and the ceiling of the growing wait (jitter is added on top).
+    pub reconnect_min: Duration,
+    pub reconnect_max: Duration,
+    /// See [`HEALTHY_AFTER`].
+    pub healthy_after: Duration,
+    pub ping_every: Duration,
+    pub pong_timeout: Duration,
+    pub summary_every: Duration,
     pub write_queue: usize,
     pub write_timeout: Duration,
     pub drain_timeout: Duration,
 }
 
 impl FeedConfig {
-    /// The production values around the operator's settings.
-    pub fn from_settings(settings: &SnapshotSettings) -> Self {
+    /// The production values around the operator's settings. The reconnection waits are the ones
+    /// of the whole worker (`RECONNECT_MIN_MS`, `RECONNECT_MAX_MS`).
+    pub fn from_settings(
+        settings: &SnapshotSettings,
+        reconnect_min: Duration,
+        reconnect_max: Duration,
+    ) -> Self {
         Self {
             url: settings.helius_ws_url.clone(),
             window: settings.window,
+            degraded_window: settings.degraded_window,
+            monthly_credits: settings.monthly_credits,
+            budget_percent: settings.budget_percent,
             max_live: settings.max_live,
+            reconnect_min,
+            reconnect_max,
+            healthy_after: HEALTHY_AFTER,
+            ping_every: PING_EVERY,
+            pong_timeout: PONG_TIMEOUT,
+            summary_every: SUMMARY_EVERY,
             write_queue: WRITE_QUEUE,
             write_timeout: WRITE_TIMEOUT,
             drain_timeout: DRAIN_TIMEOUT,
@@ -123,8 +163,8 @@ impl TrackerHandle {
     pub fn start(&self, request: StartRequest) -> bool {
         let (reason, request) = match self.sender.try_send(request) {
             Ok(()) => return true,
-            Err(mpsc::error::TrySendError::Full(request)) => ("queue full", request),
-            Err(mpsc::error::TrySendError::Closed(request)) => ("feed stopped", request),
+            Err(TrySendError::Full(request)) => ("queue full", request),
+            Err(TrySendError::Closed(request)) => ("feed stopped", request),
         };
         let dropped_so_far: u64 = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
         warn!(mint = %request.mint, reason, dropped_so_far, "curve follow-up request dropped");
@@ -140,104 +180,127 @@ impl TrackerHandle {
 /// What the feed itself counted (the tracker and the writer count their own).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct FeedStats {
+    /// Connections made: every one after the first is a reconnection.
+    pub connections: u64,
+    /// Messages received and their size, whatever they hold. Their ratio is the real size of a
+    /// notification, which is what Helius bills.
+    pub frames: u64,
+    pub bytes: u64,
     /// Frames that were not understood (the session goes on).
     pub unreadable_frames: u64,
     /// Snapshots lost because the writer's queue was full or the writer was gone.
     pub writes_dropped: u64,
 }
 
-/// What the writer task did with the snapshots it received.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct WriterStats {
-    pub inserted: u64,
-    pub duplicate: u64,
-    pub unknown_token: u64,
-    /// Still failing after every try.
-    pub failed: u64,
-}
-
-/// How the feed ended, and what it counted.
+/// What the feed counted from its start to its stop.
 #[derive(Debug)]
 pub struct FeedReport {
-    pub end: SessionEnd,
     pub feed: FeedStats,
     pub tracker: TrackerStats,
     pub writer: WriterStats,
+    /// Whole Helius credits used this month, as estimated since the process started.
+    pub credits_used: u64,
 }
 
-/// Runs until `cancel` is triggered or the session ends, then empties the writer's queue (within
-/// `drain_timeout`). `requests` is the receiving end of [`start_channel`].
-///
-/// `sink` is shared (`Arc`): the writer is a separate task and must own its handle on it.
+/// Runs until `cancel` is triggered, reconnecting as long as it takes, then empties the writer's
+/// queue (within `drain_timeout`). `requests` is the receiving end of [`start_channel`].
 pub async fn run_curve_feed<S>(
     config: &FeedConfig,
     sink: Arc<S>,
-    mut requests: mpsc::Receiver<StartRequest>,
+    requests: mpsc::Receiver<StartRequest>,
     cancel: &CancellationToken,
 ) -> FeedReport
 where
     S: SnapshotSink + Send + Sync + 'static,
 {
-    let (writes, queue) = mpsc::channel::<Snapshot>(config.write_queue.max(1));
-    let stop_writer = CancellationToken::new();
-    let writer: JoinHandle<WriterStats> = tokio::spawn(run_writer(
-        sink,
-        queue,
-        config.write_timeout,
-        stop_writer.clone(),
-    ));
-
-    // Outlives the sessions (W6): reconnecting does not forget the tokens being followed.
-    let mut tracker: Tracker = Tracker::new(config.max_live);
-    let mut stats = FeedStats::default();
-    let end = Session {
+    let mut feed = Feed {
         config,
-        tracker: &mut tracker,
-        requests: &mut requests,
-        writes: &writes,
-        stats: &mut stats,
-    }
-    .run(cancel)
-    .await;
-    info!(reason = end.reason(), "curve feed stopped");
-
-    // The queue closes when the last sender is gone: the writer then finishes what is left.
-    drop(writes);
-    let writer: WriterStats = drain(writer, &stop_writer, config.drain_timeout).await;
-    FeedReport {
-        end,
-        feed: stats,
-        tracker: tracker.stats(),
-        writer,
-    }
+        tracker: Tracker::new(config.max_live),
+        meter: CreditMeter::new(config.monthly_credits, config.budget_percent),
+        requests,
+        requests_open: true,
+        writer: SnapshotWriter::spawn(sink, config.write_queue, config.write_timeout),
+        stats: FeedStats::default(),
+        next_summary: Instant::now() + config.summary_every,
+    };
+    feed.run(cancel).await;
+    // Stopped between two sessions: the tokens still followed are counted as shut down too.
+    feed.tracker.shutdown();
+    let report = FeedReport {
+        feed: feed.stats,
+        tracker: feed.tracker.stats(),
+        writer: feed.writer.finish(config.drain_timeout).await,
+        credits_used: feed.meter.used_credits(),
+    };
+    info!(?report, "curve feed stopped");
+    report
 }
 
-/// One websocket connection, with the state it works on.
-struct Session<'a> {
+/// The state of the feed. It outlives the websocket sessions.
+struct Feed<'a> {
     config: &'a FeedConfig,
-    tracker: &'a mut Tracker,
-    requests: &'a mut mpsc::Receiver<StartRequest>,
-    writes: &'a mpsc::Sender<Snapshot>,
-    stats: &'a mut FeedStats,
+    tracker: Tracker,
+    meter: CreditMeter,
+    requests: mpsc::Receiver<StartRequest>,
+    /// `false` once every handle is gone: no token will ever be requested again.
+    requests_open: bool,
+    writer: SnapshotWriter,
+    stats: FeedStats,
+    next_summary: Instant,
 }
 
-/// What a turn of the loop woke up for.
+/// What a turn of the read loop woke up for.
 enum Event {
     Cancelled,
-    /// `None`: every handle is gone, no token will ever be requested again.
+    /// `None`: every handle is gone.
     Request(Option<StartRequest>),
     Deadline,
     Frame(Option<Result<Message, SocketError>>),
+    Heartbeat,
+    Summary,
 }
 
-impl Session<'_> {
-    /// Connect, serve, and say goodbye (cancelled) or mark every token offline (any other end).
-    async fn run(&mut self, cancel: &CancellationToken) -> SessionEnd {
+impl Feed<'_> {
+    /// One session after the other, with a growing wait in between, until `cancel`.
+    async fn run(&mut self, cancel: &CancellationToken) {
+        let mut waits = ReconnectWaits::new(
+            self.config.reconnect_min,
+            self.config.reconnect_max,
+            self.config.healthy_after,
+        );
+        loop {
+            let started = Instant::now();
+            let end: SessionEnd = self.run_session(cancel).await;
+            if matches!(end, SessionEnd::Cancelled) {
+                return;
+            }
+            let wait: Duration = waits.after(started.elapsed());
+            warn!(
+                reason = end.reason(),
+                wait_ms = wait.as_millis() as u64,
+                live = self.tracker.live(),
+                "curve feed disconnected, will reconnect"
+            );
+            self.wait_offline(wait, cancel).await;
+            if cancel.is_cancelled() {
+                return;
+            }
+        }
+    }
+
+    /// One connection: connect, serve, then say goodbye (cancelled) or mark every token offline
+    /// (any other end).
+    async fn run_session(&mut self, cancel: &CancellationToken) -> SessionEnd {
         let mut ws: Socket = match connect(&self.config.url, MAX_MESSAGE_BYTES, cancel).await {
             Ok(ws) => ws,
             Err(end) => return end,
         };
-        info!(ws_host = %ws_host_for_logs(&self.config.url), "connected to the curve feed");
+        self.stats.connections += 1;
+        info!(
+            ws_host = %ws_host_for_logs(&self.config.url),
+            connections = self.stats.connections,
+            "connected to the curve feed"
+        );
         let end = self.serve(&mut ws, cancel).await;
         match end {
             SessionEnd::Cancelled => self.say_goodbye(&mut ws).await,
@@ -247,77 +310,112 @@ impl Session<'_> {
     }
 
     /// The read loop. `biased;`: the branches are polled in this order, so a stop wins over a flood
-    /// of frames, a new token over a deadline, a deadline over the next frame.
+    /// of frames, a new token over a deadline, a deadline over the next frame. The summary (rare,
+    /// instant) comes before the frames, so that a flood cannot silence it. The heartbeat comes
+    /// AFTER the frames: an answer already received but not read yet must not count as missing.
     async fn serve(&mut self, ws: &mut Socket, cancel: &CancellationToken) -> SessionEnd {
-        // First connection: nothing to resume. After a reconnection (W6): the live tokens again.
+        let mut heartbeat = Heartbeat::new(
+            self.config.ping_every,
+            self.config.pong_timeout,
+            Instant::now(),
+        );
+        // First connection: usually nothing. After a reconnection: the live tokens again.
         let resumed: Vec<Action> = self.tracker.on_connected(Instant::now());
         if let Err(end) = self.send_actions(ws, resumed, cancel).await {
             return end;
         }
-        let mut requests_open = true;
         loop {
             let deadline: Option<Instant> = self.tracker.next_deadline();
             let event = tokio::select! {
                 biased;
                 () = cancel.cancelled() => Event::Cancelled,
-                request = self.requests.recv(), if requests_open => Event::Request(request),
+                request = self.requests.recv(), if self.requests_open => Event::Request(request),
                 () = until(deadline) => Event::Deadline,
+                () = until(Some(self.next_summary)) => Event::Summary,
                 frame = ws.next() => Event::Frame(frame),
+                () = until(Some(heartbeat.deadline())) => Event::Heartbeat,
             };
-            let step: Result<Vec<Action>, SessionEnd> = match event {
-                Event::Cancelled => return SessionEnd::Cancelled,
-                Event::Request(Some(request)) => Ok(self.start(&request)),
-                Event::Request(None) => {
-                    // Still serves the tokens being followed until they expire.
-                    requests_open = false;
-                    info!("no more follow-up requests will come");
-                    Ok(Vec::new())
+            let done: Result<(), SessionEnd> = match event {
+                Event::Cancelled => Err(SessionEnd::Cancelled),
+                Event::Request(request) => {
+                    let subscribe: Vec<Action> = self.on_request(request).into_iter().collect();
+                    self.send_actions(ws, subscribe, cancel).await
                 }
-                Event::Deadline => Ok(self.tracker.on_tick(Instant::now())),
-                Event::Frame(frame) => self.on_frame(frame),
+                Event::Deadline => {
+                    let expired: Vec<Action> = self.tracker.on_tick(Instant::now());
+                    self.send_actions(ws, expired, cancel).await
+                }
+                Event::Frame(frame) => {
+                    heartbeat.on_frame();
+                    match self.on_frame(frame) {
+                        Ok(actions) => self.send_actions(ws, actions, cancel).await,
+                        Err(end) => Err(end),
+                    }
+                }
+                Event::Heartbeat => match heartbeat.on_deadline(Instant::now()) {
+                    Beat::Ping => bounded(ws.send(Message::Ping(Bytes::new())), cancel).await,
+                    Beat::Dead => Err(SessionEnd::Failed("ping: no answer".to_owned())),
+                },
+                Event::Summary => {
+                    self.log_summary();
+                    Ok(())
+                }
             };
-            let sent: Result<(), SessionEnd> = match step {
-                Ok(actions) => self.send_actions(ws, actions, cancel).await,
-                Err(end) => Err(end),
-            };
-            if let Err(end) = sent {
+            if let Err(end) = done {
                 return end;
             }
         }
     }
 
-    /// Carries out `actions`, but never for longer than [`SEND_TIMEOUT`] and never past a stop: a
-    /// peer that stopped reading would otherwise block the send for ever, out of reach of the
-    /// `select!` that watches the cancellation.
+    /// Waits before reconnecting, without going deaf: new tokens are still taken (their window
+    /// starts now, they are subscribed at the next connection) and the expired ones make room.
+    async fn wait_offline(&mut self, wait: Duration, cancel: &CancellationToken) {
+        let retry_at = Instant::now() + wait;
+        loop {
+            let deadline: Option<Instant> = self.tracker.next_deadline();
+            // Offline, the tracker has no request to send: the actions are empty in both branches.
+            tokio::select! {
+                biased;
+                () = cancel.cancelled() => return,
+                () = until(Some(retry_at)) => return,
+                request = self.requests.recv(), if self.requests_open => {
+                    self.on_request(request);
+                }
+                () = until(deadline) => {
+                    self.tracker.on_tick(Instant::now());
+                }
+                () = until(Some(self.next_summary)) => self.log_summary(),
+            }
+        }
+    }
+
+    /// Carries out `actions` on the socket, bounded in time and cancellable.
     async fn send_actions(
         &mut self,
         ws: &mut Socket,
         actions: Vec<Action>,
         cancel: &CancellationToken,
     ) -> Result<(), SessionEnd> {
-        let sent = tokio::select! {
-            biased;
-            () = cancel.cancelled() => return Err(SessionEnd::Cancelled),
-            sent = timeout(SEND_TIMEOUT, self.execute(ws, actions)) => sent,
-        };
-        match sent {
-            Ok(Ok(())) => Ok(()),
-            Ok(Err(e)) => Err(SessionEnd::Failed(format!("send: {e}"))),
-            Err(_) => Err(SessionEnd::Failed("send: timeout".to_owned())),
-        }
+        bounded(self.execute(ws, actions), cancel).await
     }
 
-    /// A new token to follow.
-    fn start(&mut self, request: &StartRequest) -> Vec<Action> {
+    /// A new token to follow, for a window that depends on the credits left.
+    fn on_request(&mut self, request: Option<StartRequest>) -> Option<Action> {
+        let Some(request) = request else {
+            // Still serves the tokens being followed until they expire.
+            self.requests_open = false;
+            info!("no more follow-up requests will come");
+            return None;
+        };
+        // Time passing raises the allowance: the mode is read again even if nothing was received.
+        let change: Option<BudgetMode> = self.meter.evaluate(Utc::now());
+        self.log_mode_change(change);
+        let window: Duration = match self.meter.mode() {
+            BudgetMode::Normal => self.config.window,
+            BudgetMode::Degraded => self.config.degraded_window,
+        };
         self.tracker
-            .start(
-                &request.mint,
-                &request.address,
-                Instant::now(),
-                self.config.window,
-            )
-            .into_iter()
-            .collect()
+            .start(&request.mint, &request.address, Instant::now(), window)
     }
 
     /// One read from the socket: the actions a text frame asks for, or the end of the session.
@@ -325,16 +423,38 @@ impl Session<'_> {
         &mut self,
         frame: Option<Result<Message, SocketError>>,
     ) -> Result<Vec<Action>, SessionEnd> {
-        match frame {
-            None | Some(Ok(Message::Close(_))) => Err(SessionEnd::Closed),
-            Some(Err(e)) => Err(SessionEnd::Failed(format!("read: {e}"))),
-            Some(Ok(Message::Text(text))) => Ok(self.on_text(text.as_str())),
-            Some(Ok(Message::Binary(bytes))) => {
-                warn!(len = bytes.len(), "ignoring an unexpected binary message");
-                Ok(Vec::new())
-            }
-            // Ping/Pong are answered by the library.
-            Some(Ok(_)) => Ok(Vec::new()),
+        if let Some(Ok(message)) = &frame {
+            self.count_received(message.len());
+        }
+        match read(frame)? {
+            Received::Text(text) => Ok(self.on_text(text.as_str())),
+            Received::Other => Ok(Vec::new()),
+        }
+    }
+
+    /// Every byte received is billed, whether the frame is useful or not.
+    fn count_received(&mut self, len: usize) {
+        let bytes = len as u64;
+        self.stats.frames += 1;
+        self.stats.bytes += bytes;
+        let change: Option<BudgetMode> = self.meter.record_bytes(bytes, Utc::now());
+        self.log_mode_change(change);
+    }
+
+    fn log_mode_change(&self, change: Option<BudgetMode>) {
+        let credits_used: u64 = self.meter.used_credits();
+        match change {
+            None => {}
+            Some(BudgetMode::Degraded) => warn!(
+                credits_used,
+                window_secs = self.config.degraded_window.as_secs(),
+                "Helius credits spent too fast: shorter window for new tokens"
+            ),
+            Some(BudgetMode::Normal) => info!(
+                credits_used,
+                window_secs = self.config.window.as_secs(),
+                "Helius credits back under the budget: full window for new tokens"
+            ),
         }
     }
 
@@ -404,25 +524,48 @@ impl Session<'_> {
 
     /// Hands a snapshot to the writer without waiting: a slow database must not freeze the reading.
     fn queue_write(&mut self, snapshot: Snapshot) {
-        if let Err(e) = self.writes.try_send(snapshot) {
-            self.stats.writes_dropped += 1;
-            let dropped_so_far: u64 = self.stats.writes_dropped;
-            match e {
-                mpsc::error::TrySendError::Full(snapshot) => warn!(
-                    mint = %snapshot.mint,
-                    slot = snapshot.slot,
-                    dropped_so_far,
-                    "curve snapshot lost: write queue full"
-                ),
-                // The writer task is gone (it panicked): nothing will be stored any more.
-                mpsc::error::TrySendError::Closed(snapshot) => error!(
-                    mint = %snapshot.mint,
-                    slot = snapshot.slot,
-                    dropped_so_far,
-                    "curve snapshot lost: the writer task is not running"
-                ),
-            }
+        let Err(e): Result<(), TrySendError<Snapshot>> = self.writer.try_queue(snapshot) else {
+            return;
+        };
+        self.stats.writes_dropped += 1;
+        let dropped_so_far: u64 = self.stats.writes_dropped;
+        if dropped_so_far % LOG_EVERY_DROPS != 1 {
+            return;
         }
+        match e {
+            TrySendError::Full(_) => {
+                warn!(dropped_so_far, "curve snapshots lost: write queue full");
+            }
+            // The writer task is gone (it panicked): nothing will be stored any more.
+            TrySendError::Closed(_) => error!(
+                dropped_so_far,
+                "curve snapshots lost: the writer task is not running"
+            ),
+        }
+    }
+
+    /// The periodic line: is the feed alive, what does it cost, what does it lose. Counters since
+    /// the start of the process.
+    fn log_summary(&mut self) {
+        self.next_summary = Instant::now() + self.config.summary_every;
+        let tracker: TrackerStats = self.tracker.stats();
+        let writer: WriterStats = self.writer.stats();
+        info!(
+            live = self.tracker.live(),
+            started = tracker.started,
+            over_capacity = tracker.over_capacity,
+            connections = self.stats.connections,
+            frames = self.stats.frames,
+            bytes = self.stats.bytes,
+            unreadable_frames = self.stats.unreadable_frames,
+            credits_used = self.meter.used_credits(),
+            budget = ?self.meter.mode(),
+            stored = writer.inserted,
+            unknown_token = writer.unknown_token,
+            not_stored = writer.failed + writer.refused,
+            writes_dropped = self.stats.writes_dropped,
+            "curve feed summary"
+        );
     }
 
     /// Asked to stop: unsubscribe what is live if the socket still answers, then close. Best
@@ -438,113 +581,31 @@ impl Session<'_> {
     }
 }
 
+/// Runs a send, but never for longer than [`SEND_TIMEOUT`] and never past a stop: a peer that
+/// stopped reading would otherwise block it for ever, out of reach of the `select!` that watches
+/// the cancellation.
+async fn bounded(
+    send: impl Future<Output = Result<(), SocketError>>,
+    cancel: &CancellationToken,
+) -> Result<(), SessionEnd> {
+    let sent = tokio::select! {
+        biased;
+        () = cancel.cancelled() => return Err(SessionEnd::Cancelled),
+        sent = timeout(SEND_TIMEOUT, send) => sent,
+    };
+    match sent {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(e)) => Err(SessionEnd::Failed(format!("send: {e}"))),
+        Err(_) => Err(SessionEnd::Failed("send: timeout".to_owned())),
+    }
+}
+
 /// Waits for `deadline`, or forever when there is none.
 async fn until(deadline: Option<Instant>) {
     match deadline {
         Some(deadline) => sleep_until(tokio::time::Instant::from_std(deadline)).await,
         None => std::future::pending().await,
     }
-}
-
-/// The writer task: stores each snapshot, one at a time, until every sender is gone or `stop` is
-/// triggered (the drain ran out of time). In both cases it returns what it counted.
-async fn run_writer<S: SnapshotSink>(
-    sink: Arc<S>,
-    mut queue: mpsc::Receiver<Snapshot>,
-    write_timeout: Duration,
-    stop: CancellationToken,
-) -> WriterStats {
-    let mut stats = WriterStats::default();
-    loop {
-        let snapshot: Snapshot = tokio::select! {
-            biased;
-            () = stop.cancelled() => break,
-            next = queue.recv() => match next {
-                Some(snapshot) => snapshot,
-                None => break,
-            },
-        };
-        // A write that hangs is cut at once by the stop: its snapshot is the one that is lost.
-        let written = tokio::select! {
-            biased;
-            () = stop.cancelled() => break,
-            written = write_with_retry(sink.as_ref(), &snapshot, write_timeout) => written,
-        };
-        match written {
-            Ok(WriteOutcome::Inserted) => {
-                stats.inserted += 1;
-                debug!(mint = %snapshot.mint, slot = snapshot.slot, "curve snapshot stored");
-            }
-            Ok(WriteOutcome::Duplicate) => {
-                stats.duplicate += 1;
-                debug!(mint = %snapshot.mint, "curve snapshot already stored");
-            }
-            Ok(WriteOutcome::UnknownToken) => {
-                stats.unknown_token += 1;
-                warn!(mint = %snapshot.mint, "no token document for this mint: snapshot dropped");
-            }
-            Err(why) => {
-                stats.failed += 1;
-                error!(mint = %snapshot.mint, error = %why, "curve snapshot not stored");
-            }
-        }
-    }
-    stats
-}
-
-/// One snapshot, tried [`WRITE_ATTEMPTS`] times (each at most `write_timeout`, short waits between
-/// two). Safe to repeat: the sink is idempotent per `{ mint, captured_at }`, so a write that went
-/// through but whose answer was lost comes back as `Duplicate`. An unknown token is an answer, not
-/// a failure: it is not retried. After the last failure the snapshot is dropped, by decision.
-async fn write_with_retry<S: SnapshotSink>(
-    sink: &S,
-    snapshot: &Snapshot,
-    write_timeout: Duration,
-) -> Result<WriteOutcome, String> {
-    let mut waits: ExponentialBackoff = write_retry_waits(WRITE_ATTEMPTS);
-    loop {
-        let attempt = timeout(
-            write_timeout,
-            sink.write(&snapshot.mint, snapshot.captured_at, &snapshot.state),
-        )
-        .await;
-        let failure: String = match attempt {
-            Ok(Ok(outcome)) => return Ok(outcome),
-            Ok(Err(e)) => e.to_string(),
-            Err(_) => "timeout".to_owned(),
-        };
-        match waits.next() {
-            Some(wait) => {
-                warn!(mint = %snapshot.mint, error = %failure, "snapshot write failed, retrying");
-                sleep(wait).await;
-            }
-            None => return Err(failure),
-        }
-    }
-}
-
-/// Waits for the writer to empty its queue, but not for ever: a database that hangs must not
-/// hold the process once it was asked to stop. When the time is up the writer is told to stop and
-/// still hands back what it counted (the snapshots left in its queue are lost).
-async fn drain(
-    mut writer: JoinHandle<WriterStats>,
-    stop: &CancellationToken,
-    drain_timeout: Duration,
-) -> WriterStats {
-    let joined = match timeout(drain_timeout, &mut writer).await {
-        Ok(joined) => joined,
-        Err(_) => {
-            warn!(
-                "the snapshot writer did not finish in time: the snapshots still queued are lost"
-            );
-            stop.cancel();
-            writer.await
-        }
-    };
-    joined.unwrap_or_else(|e| {
-        error!(error = %e, "the snapshot writer task failed");
-        WriterStats::default()
-    })
 }
 
 #[cfg(test)]

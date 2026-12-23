@@ -4,6 +4,7 @@
 //! ```text
 //!  connect(url, max message size, cancel) ─► Ok(Socket)
 //!        │                                   Err(Cancelled | Failed("connect: …"))
+//!  read(one item of the stream) ───────────► Ok(Text | Other)  Err(Closed | Failed("read: …"))
 //!  close_politely(socket)                    a Close frame, never waited on for long
 //! ```
 
@@ -12,8 +13,10 @@ use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::tungstenite::{Error as SocketError, Message, Utf8Bytes};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async_with_config};
 use tokio_util::sync::CancellationToken;
+use tracing::warn;
 
 use crate::config::Secret;
 
@@ -25,7 +28,7 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// How a session ended (the reason is a plain string: it is only logged).
 #[derive(Debug)]
-pub enum SessionEnd {
+pub(super) enum SessionEnd {
     Cancelled,
     Closed,
     Failed(String),
@@ -33,7 +36,7 @@ pub enum SessionEnd {
 
 impl SessionEnd {
     /// Short reason for the log line.
-    pub fn reason(&self) -> &str {
+    pub(super) fn reason(&self) -> &str {
         match self {
             SessionEnd::Cancelled => "cancelled",
             SessionEnd::Closed => "closed by the server",
@@ -64,6 +67,29 @@ pub(super) async fn connect(
     }
 }
 
+/// What one read brought, when the connection is still up.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Received {
+    Text(Utf8Bytes),
+    /// Nothing to parse: a ping or a pong (the library answers pings), or a binary message, which
+    /// neither feed sends (logged).
+    Other,
+}
+
+/// Sorts one item of the websocket stream; `Err` is the end of the session.
+pub(super) fn read(item: Option<Result<Message, SocketError>>) -> Result<Received, SessionEnd> {
+    match item {
+        None | Some(Ok(Message::Close(_))) => Err(SessionEnd::Closed),
+        Some(Err(e)) => Err(SessionEnd::Failed(format!("read: {e}"))),
+        Some(Ok(Message::Text(text))) => Ok(Received::Text(text)),
+        Some(Ok(Message::Binary(bytes))) => {
+            warn!(len = bytes.len(), "ignoring an unexpected binary message");
+            Ok(Received::Other)
+        }
+        Some(Ok(_)) => Ok(Received::Other),
+    }
+}
+
 /// Says goodbye (a Close frame) but never waits long for the answer.
 pub(super) async fn close_politely(ws: &mut Socket) {
     let _ = timeout(CLOSE_TIMEOUT, ws.close(None)).await;
@@ -75,4 +101,35 @@ fn socket_limits(max_message_bytes: usize) -> WebSocketConfig {
     WebSocketConfig::default()
         .max_message_size(Some(max_message_bytes))
         .max_frame_size(Some(max_message_bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_text_message_is_handed_over() {
+        let text = read(Some(Ok(Message::text("hello")))).unwrap();
+        assert_eq!(text, Received::Text("hello".into()));
+        for other in [
+            Message::Ping("p".into()),
+            Message::Pong("p".into()),
+            Message::binary(vec![1, 2]),
+        ] {
+            assert_eq!(read(Some(Ok(other))).unwrap(), Received::Other);
+        }
+    }
+
+    #[test]
+    fn a_close_an_end_of_stream_and_an_error_end_the_session() {
+        assert!(matches!(
+            read(Some(Ok(Message::Close(None)))),
+            Err(SessionEnd::Closed)
+        ));
+        assert!(matches!(read(None), Err(SessionEnd::Closed)));
+        assert!(matches!(
+            read(Some(Err(SocketError::ConnectionClosed))),
+            Err(SessionEnd::Failed(why)) if why.starts_with("read:")
+        ));
+    }
 }

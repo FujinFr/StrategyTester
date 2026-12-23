@@ -20,7 +20,7 @@ use mongodb::{Collection, Database};
 
 use super::{SNAPSHOTS_COLLECTION, SnapshotSink, TOKENS_COLLECTION};
 use crate::models::CurveSnapshotDoc;
-use crate::utils::mongo::is_duplicate_key;
+use crate::utils::mongo::{is_duplicate_key, is_rejection_of_this_document};
 
 /// Mints kept in the `mint → _id` cache (a few dozen tokens are watched at once).
 const CACHE_CAPACITY: usize = 2_048;
@@ -41,6 +41,27 @@ pub enum WriteOutcome {
 #[error("curve snapshot write failed: {message}")]
 pub struct WriteError {
     pub message: String,
+    /// `true` when the database itself is failing: worth a retry. `false` when THIS snapshot was
+    /// refused (bad document, validator): the same write would be refused again.
+    pub transient: bool,
+}
+
+impl WriteError {
+    /// The database is failing.
+    pub fn transient(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            transient: true,
+        }
+    }
+
+    /// This snapshot was refused.
+    pub fn rejected(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            transient: false,
+        }
+    }
 }
 
 /// Writes snapshots into `curvesnapshots`.
@@ -153,8 +174,10 @@ impl TokenIdCache {
 }
 
 fn write_error(error: &mongodb::error::Error) -> WriteError {
-    WriteError {
-        message: error.to_string(),
+    if is_rejection_of_this_document(error) {
+        WriteError::rejected(error.to_string())
+    } else {
+        WriteError::transient(error.to_string())
     }
 }
 

@@ -11,7 +11,7 @@
 
 use std::time::Duration;
 
-use backon::{BackoffBuilder, ExponentialBackoff, ExponentialBuilder};
+use backon::ExponentialBackoff;
 use chrono::DateTime;
 use chrono::Utc;
 use futures_util::{SinkExt, StreamExt};
@@ -20,13 +20,13 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 
-use super::socket::{SessionEnd, Socket, close_politely, connect};
+use super::socket::{Received, SessionEnd, Socket, close_politely, connect, read};
 use crate::config::Secret;
 use crate::integrations::pumpportal::NewTokenEvent;
 use crate::integrations::pumpportal::{ParseError, parse_new_token};
 use crate::repositories::{RecordOutcome, SinkError, TokenSink};
 use crate::services::{BreakerConfig, Gate, SinkBreaker};
-use crate::utils::retry::write_retry_waits;
+use crate::utils::retry::{ReconnectWaits, write_retry_waits};
 
 /// The ONLY subscription the worker sends: new tokens, which is free.
 /// `subscribeTokenTrade` is metered (0.01 SOL per 10 000 events) and must never be sent here.
@@ -71,7 +71,11 @@ pub async fn run_ingestion<S: TokenSink>(
     sink: &S,
     cancel: &CancellationToken,
 ) {
-    let mut backoff = new_backoff(config);
+    let mut waits = ReconnectWaits::new(
+        config.reconnect_min,
+        config.reconnect_max,
+        config.healthy_after,
+    );
     // Outlives the sessions: reconnecting to the websocket does not repair the database.
     let mut breaker = SinkBreaker::new(config.sink_breaker);
     loop {
@@ -81,11 +85,7 @@ pub async fn run_ingestion<S: TokenSink>(
             info!("ingestion stopped");
             return;
         }
-        if started.elapsed() >= config.healthy_after {
-            backoff = new_backoff(config);
-        }
-        // The iterator never ends (`without_max_times`); the fallback only satisfies the type.
-        let delay = backoff.next().unwrap_or(config.reconnect_max);
+        let delay: Duration = waits.after(started.elapsed());
         warn!(
             reason = end.reason(),
             wait_ms = delay.as_millis() as u64,
@@ -96,16 +96,6 @@ pub async fn run_ingestion<S: TokenSink>(
             () = sleep(delay) => {}
         }
     }
-}
-
-/// An endless sequence of waits: min, ×2, ×2 … capped at max, each with random jitter.
-fn new_backoff(config: &IngestConfig) -> impl Iterator<Item = Duration> + use<> {
-    ExponentialBuilder::default()
-        .with_min_delay(config.reconnect_min)
-        .with_max_delay(config.reconnect_max)
-        .with_jitter()
-        .without_max_times()
-        .build()
 }
 
 /// One connection, from connect to the end. `select!` waits for several futures at once and
@@ -142,11 +132,13 @@ async fn run_session<S: TokenSink>(
             }
             next = timeout_at(last_text + config.idle_timeout, ws.next()) => next,
         };
-        match next {
-            Err(_) => return SessionEnd::Failed("idle timeout".to_owned()),
-            Ok(None) => return SessionEnd::Closed,
-            Ok(Some(Err(e))) => return SessionEnd::Failed(format!("read: {e}")),
-            Ok(Some(Ok(Message::Text(text)))) => {
+        let Ok(next) = next else {
+            return SessionEnd::Failed("idle timeout".to_owned());
+        };
+        match read(next) {
+            Err(end) => return end,
+            Ok(Received::Other) => {}
+            Ok(Received::Text(text)) => {
                 last_text = Instant::now();
                 // Taken here, at reception, not after any waiting on the database.
                 let received_at = Utc::now();
@@ -167,12 +159,6 @@ async fn run_session<S: TokenSink>(
                     }
                 }
             }
-            Ok(Some(Ok(Message::Close(_)))) => return SessionEnd::Closed,
-            // Ping/Pong are answered by the library; binary frames are not part of this feed.
-            Ok(Some(Ok(Message::Binary(bytes)))) => {
-                warn!(len = bytes.len(), "ignoring an unexpected binary message");
-            }
-            Ok(Some(Ok(_))) => {}
         }
     }
 }
