@@ -12,7 +12,8 @@ const WINDOW_SECS: u64 = 5 * 60;
 const TOP_HOLDERS: usize = 10;
 
 /// Slots after the creation in which a buy still counts as early: about 2 s, the time of a bundle or
-/// a sniper, not of somebody reading the page. A starting value.
+/// a sniper, not of somebody reading the page. The creator's own first buy counts: it is the first of
+/// them. A starting value.
 pub const DEFAULT_EARLY_SLOTS: u64 = 5;
 
 /// Measures `trades`, given in chain order and holding everything received up to `now` (Unix seconds).

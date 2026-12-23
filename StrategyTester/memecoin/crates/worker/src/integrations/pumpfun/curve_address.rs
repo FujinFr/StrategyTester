@@ -1,20 +1,21 @@
 //! The address of a token's bonding curve, computed from its mint.
 //!
 //! The curve is a program-derived address (seeds `"bonding-curve"` and the mint, official IDL), so nobody
-//! has to be asked. PumpPortal's `bondingCurveKey` is not reliable: on 2026-12-23, 3 of 6 live events
-//! (all in "mayhem" mode) carried one and the same address, which holds no account.
+//! has to be asked. PumpPortal's `bondingCurveKey` is not reliable: over 10 minutes of the live feed
+//! (2026-12-23), 70 of 205 creations carried an address that is not the one of their curve.
 
 use solana_address::Address;
 
 use super::PUMP_PROGRAM_ID;
 
+const PUMP_PROGRAM: Address = Address::from_str_const(PUMP_PROGRAM_ID);
 const CURVE_SEED: &[u8] = b"bonding-curve";
 
 /// `None` when `mint` is not an address.
 pub fn curve_address(mint: &str) -> Option<String> {
     let mint: Address = mint.parse().ok()?;
-    let program: Address = PUMP_PROGRAM_ID.parse().ok()?;
-    let (curve, _bump) = Address::try_find_program_address(&[CURVE_SEED, mint.as_ref()], &program)?;
+    let (curve, _bump) =
+        Address::try_find_program_address(&[CURVE_SEED, mint.as_ref()], &PUMP_PROGRAM)?;
     Some(curve.to_string())
 }
 
