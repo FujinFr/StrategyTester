@@ -4,13 +4,16 @@
 //! ```text
 //!  breaker        SinkBreaker      stops waiting on a database that is down (Gate: Write | Skip)
 //!  curve_tracker  Tracker          which tokens to follow; subscribe / write / unsubscribe actions
+//!  heartbeat      Heartbeat        when to ping a websocket, when to call it dead
 //!  credit_meter   CreditMeter      Helius credits used this month -> BudgetMode (Normal | Degraded)
 //! ```
 mod breaker;
 mod credit_meter;
 mod curve_tracker;
+mod heartbeat;
 
 pub use breaker::BreakerConfig;
 pub(crate) use breaker::{Gate, SinkBreaker};
 pub use credit_meter::{BudgetMode, CreditMeter};
 pub use curve_tracker::{Action, Snapshot, Tracker, TrackerStats};
+pub(crate) use heartbeat::{Beat, Heartbeat};

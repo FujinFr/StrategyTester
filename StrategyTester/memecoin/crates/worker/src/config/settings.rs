@@ -7,6 +7,7 @@ use std::fmt;
 use std::time::Duration;
 
 use config::{Config, Environment};
+use memecoin_core::{PaperConfig, ValidPaperConfig};
 use mongodb::options::ConnectionString;
 use serde::Deserialize;
 use thiserror::Error;
@@ -69,6 +70,7 @@ struct RawSettings {
     snapshot_max_live: u64,
     helius_monthly_credits: u64,
     helius_budget_percent: u64,
+    paper_enabled: bool,
 }
 
 /// Validated settings.
@@ -85,6 +87,8 @@ pub struct Settings {
     pub idle_timeout: Duration,
     /// Curve snapshots (ADR-018); `None` when `HELIUS_WS_URL` is not set.
     pub snapshots: Option<SnapshotSettings>,
+    /// Paper trading (simulated positions only); `None` unless `PAPER_ENABLED` is `true`.
+    pub paper: Option<ValidPaperConfig>,
 }
 
 /// Settings of the curve-snapshot feed (Helius websocket, `accountSubscribe` per new token).
@@ -128,6 +132,7 @@ impl Settings {
             .set_default("snapshot_max_live", 900_i64)?
             .set_default("helius_monthly_credits", 1_000_000_i64)?
             .set_default("helius_budget_percent", 80_i64)?
+            .set_default("paper_enabled", false)?
             .add_source(env.try_parsing(true))
             .build()?
             .try_deserialize()?;
@@ -150,8 +155,10 @@ impl Settings {
             return Err(invalid("IDLE_TIMEOUT_SECS", "must be greater than zero"));
         }
         let snapshots = snapshot_settings(&raw)?;
+        let paper = paper_settings(raw.paper_enabled, snapshots.as_ref())?;
         Ok(Self {
             snapshots,
+            paper,
             mongodb_uri: raw.mongodb_uri,
             mongodb_database,
             pumpportal_ws_url: raw.pumpportal_ws_url,
@@ -222,6 +229,41 @@ fn snapshot_settings(raw: &RawSettings) -> Result<Option<SnapshotSettings>, Sett
         monthly_credits: raw.helius_monthly_credits,
         budget_percent,
     }))
+}
+
+/// The core's defaults, with the longest holding time cut to what the snapshots cover: a curve is
+/// followed for `SNAPSHOT_WINDOW_SECS` after its token appears, and a sale after that has no price.
+/// The buy and the sale each come one latency after their decision. The shorter window used while the
+/// credits run low is not taken into account: those positions may end without a price.
+fn paper_settings(
+    is_enabled: bool,
+    snapshots: Option<&SnapshotSettings>,
+) -> Result<Option<ValidPaperConfig>, SettingsError> {
+    if !is_enabled {
+        return Ok(None);
+    }
+    let snapshots: &SnapshotSettings = snapshots.ok_or_else(|| {
+        invalid(
+            "PAPER_ENABLED",
+            "needs the curve snapshots: set HELIUS_WS_URL",
+        )
+    })?;
+    let defaults = PaperConfig::default();
+    let covered: u64 = snapshots
+        .window
+        .as_secs()
+        .saturating_sub(2 * defaults.latency_secs);
+    let config = PaperConfig {
+        max_duration_secs: defaults.max_duration_secs.min(covered),
+        ..defaults
+    };
+    let config: ValidPaperConfig = config.validate().map_err(|_| {
+        invalid(
+            "SNAPSHOT_WINDOW_SECS",
+            "too short for paper trading: a position could not be bought and sold within it",
+        )
+    })?;
+    Ok(Some(config))
 }
 
 /// A websocket URL: `ws://` or `wss://` with a host. `variable` names it in the error.
@@ -325,6 +367,45 @@ mod tests {
     }
 
     const HELIUS: &str = "wss://mainnet.helius-rpc.com/?api-key=HELIUSKEY";
+
+    fn paper(pairs: &[(&str, &str)]) -> Result<Option<ValidPaperConfig>, SettingsError> {
+        let pairs = [&[("MONGODB_URI", GOOD_URI)], pairs].concat();
+        Settings::from_environment(env(&pairs)).map(|settings| settings.paper)
+    }
+
+    #[test]
+    fn paper_trading_is_off_unless_asked_for() {
+        assert_eq!(paper(&[("HELIUS_WS_URL", HELIUS)]).unwrap(), None);
+        let off = [("HELIUS_WS_URL", HELIUS), ("PAPER_ENABLED", "false")];
+        assert_eq!(paper(&off).unwrap(), None);
+    }
+
+    #[test]
+    fn a_paper_position_is_sold_before_its_curve_stops_being_followed() {
+        for (window, expected) in [("120", 110), ("11", 1), ("86400", 1_800)] {
+            let config = paper(&[
+                ("HELIUS_WS_URL", HELIUS),
+                ("PAPER_ENABLED", "true"),
+                ("SNAPSHOT_WINDOW_SECS", window),
+                ("SNAPSHOT_DEGRADED_WINDOW_SECS", "10"),
+            ]);
+            assert_eq!(config.unwrap().unwrap().max_duration_secs, expected);
+        }
+    }
+
+    #[test]
+    fn paper_trading_needs_the_snapshots_and_a_long_enough_window() {
+        let without_helius = paper(&[("PAPER_ENABLED", "true")]).unwrap_err();
+        assert!(without_helius.to_string().contains("PAPER_ENABLED"));
+        let too_short = paper(&[
+            ("HELIUS_WS_URL", HELIUS),
+            ("PAPER_ENABLED", "true"),
+            ("SNAPSHOT_WINDOW_SECS", "10"),
+            ("SNAPSHOT_DEGRADED_WINDOW_SECS", "10"),
+        ]);
+        let message = too_short.unwrap_err().to_string();
+        assert!(message.contains("SNAPSHOT_WINDOW_SECS"), "{message}");
+    }
 
     #[test]
     fn snapshots_are_off_without_a_helius_url() {
