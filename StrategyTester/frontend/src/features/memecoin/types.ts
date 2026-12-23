@@ -7,7 +7,6 @@ export type HistoryOrder = 'asc' | 'desc';
 /** Mirror of memecoin/api TOKEN_STATUSES. */
 export const TOKEN_STATUSES = ['rejected', 'quarantined', 'watched', 'paper_eligible'] as const;
 export type TokenStatus = (typeof TOKEN_STATUSES)[number];
-export type TweetVerdict = 'authentic' | 'doubtful' | 'fake_or_deleted' | 'unverifiable';
 
 /** Spec §8: the explainable score. */
 export interface Score {
@@ -167,4 +166,52 @@ export interface PerformanceDto {
   /** Fewer closed positions than minClosedPositions: conclude nothing. */
   isSampleTooSmall: boolean;
   minClosedPositions: number;
+}
+
+// Mirrors of the tweet verification DTOs of memecoin/api (src/modules/tweets/dto/tweets-response.dto.ts).
+
+/** Mirror of memecoin/api TWEET_VERDICTS. */
+export type TweetVerdict = 'authentic' | 'doubtful' | 'fake_or_deleted' | 'unverifiable';
+/** Mirror of memecoin/api TWEET_VERIFICATION_STATUSES: `pending` while a check is still to come. */
+export type TweetVerificationStatus = 'pending' | 'done';
+
+/** One verification of a tweet: the request, then its report. */
+export interface TweetVerificationDto {
+  id: string;
+  /** Decimal text: a tweet id does not fit a JS number. */
+  tweetId: string;
+  /** Account written in the link, without @: a claim, not the author. */
+  account: string | null;
+  mint: string | null;
+  status: TweetVerificationStatus;
+  /** Null before the first check; a pending verification can hold the verdict of a former one. */
+  verdict: TweetVerdict | null;
+  /** French sentences written by the core. */
+  reasons: string[];
+  /** Real author given by X, without @. */
+  author: string | null;
+  postedAt: string | null;
+  requestedAt: string;
+  checkedAt: string | null;
+}
+
+/** GET /api/memecoin/tokens/:mint/tweet-verifications: the 50 last requested, newest first. */
+export interface TweetVerificationListDto {
+  items: TweetVerificationDto[];
+}
+
+// Mirrors of the watched-wallet DTOs of memecoin/api (src/modules/wallets/dto/wallet-response.dto.ts).
+
+/** One row of GET /api/memecoin/watched-wallets. */
+export interface WatchedWalletDto {
+  address: string;
+  /** False once the wallet was removed from the watch list. */
+  active: boolean;
+  createdAt: string;
+  deactivatedAt: string | null;
+}
+
+export interface WatchedWalletPageDto {
+  items: WatchedWalletDto[];
+  nextCursor: string | null;
 }

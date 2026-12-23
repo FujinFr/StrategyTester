@@ -75,8 +75,8 @@ export function isStale(capturedAt: string, nowMs: number): boolean {
   return !(nowMs - Date.parse(capturedAt) <= MAX_SNAPSHOT_AGE_MS);
 }
 
-const LIVE_REFRESH_MS = 5_000;
-const IDLE_REFRESH_MS = 30_000;
+export const LIVE_REFRESH_MS = 5_000;
+export const IDLE_REFRESH_MS = 30_000;
 
 /** How often a token page asks again: often while its curve moves (or it was just created), slowly afterwards, never stopping. */
 export function refreshInterval(token: TokenDetailDto | undefined, nowMs: number): number {
@@ -94,6 +94,9 @@ export function waitAtLeast(error: unknown, intervalMs: number): number {
 export function isTokenNotFound(error: unknown): boolean {
   return isNotFound(error);
 }
+
+/** The page of the watched wallets, opened from the token list. */
+export const MY_BUYS_PATH = '/memecoin/my-buys';
 
 /** What the list page tells the detail page through the router state: the filter of the list the user came from. */
 export interface DetailLocationState {
