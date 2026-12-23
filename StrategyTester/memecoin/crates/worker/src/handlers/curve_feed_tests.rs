@@ -1,0 +1,77 @@
+use super::*;
+use crate::config::Secret;
+
+fn request(n: u32) -> StartRequest {
+    StartRequest {
+        mint: format!("Mint{n}"),
+        address: format!("Curve{n}"),
+    }
+}
+
+// ── TrackerHandle ──────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn a_request_is_queued_while_there_is_room() {
+    let (handle, mut receiver) = start_channel(2);
+    assert!(handle.start(request(1)));
+    assert!(handle.start(request(2)));
+    assert_eq!(handle.dropped(), 0);
+    assert_eq!(receiver.try_recv().unwrap(), request(1));
+}
+
+#[test]
+fn a_full_queue_loses_the_request_counts_it_and_never_waits() {
+    let (handle, mut receiver) = start_channel(1);
+    assert!(handle.start(request(1)));
+    assert!(!handle.start(request(2)), "the second does not fit");
+    assert!(
+        !handle.clone().start(request(3)),
+        "a clone shares the count"
+    );
+    assert_eq!(handle.dropped(), 2);
+    assert_eq!(receiver.try_recv().unwrap(), request(1));
+    assert!(receiver.try_recv().is_err(), "the lost ones never arrive");
+}
+
+#[test]
+fn a_stopped_feed_loses_the_request_too() {
+    let (handle, receiver) = start_channel(4);
+    drop(receiver);
+    assert!(!handle.start(request(1)));
+    assert_eq!(handle.dropped(), 1);
+}
+
+#[test]
+fn a_zero_capacity_is_raised_to_one_instead_of_panicking() {
+    let (handle, _receiver) = start_channel(0);
+    assert!(handle.start(request(1)));
+}
+
+#[test]
+fn from_settings_keeps_the_operators_values_and_the_production_limits() {
+    let settings = SnapshotSettings {
+        helius_ws_url: Secret::new("wss://helius.example/?api-key=KEY".to_owned()),
+        window: Duration::from_secs(300),
+        degraded_window: Duration::from_secs(60),
+        max_live: 42,
+        monthly_credits: 1_000_000,
+        budget_percent: 80,
+    };
+    let config = FeedConfig::from_settings(
+        &settings,
+        Duration::from_millis(500),
+        Duration::from_secs(20),
+    );
+    assert_eq!(config.url.expose(), settings.helius_ws_url.expose());
+    assert_eq!(config.window, Duration::from_secs(300));
+    assert_eq!(config.degraded_window, Duration::from_secs(60));
+    assert_eq!(config.monthly_credits, 1_000_000);
+    assert_eq!(config.budget_percent, 80);
+    assert_eq!(config.max_live, 42);
+    assert_eq!(config.reconnect_min, Duration::from_millis(500));
+    assert_eq!(config.reconnect_max, Duration::from_secs(20));
+    assert_eq!(config.ping_every, Duration::from_secs(45));
+    assert_eq!(config.write_queue, WRITE_QUEUE);
+    assert_eq!(config.write_timeout, WRITE_TIMEOUT);
+    assert_eq!(config.drain_timeout, DRAIN_TIMEOUT);
+}
