@@ -15,7 +15,7 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module';
 /**
  * Root module. Domains (all routes live under /api/memecoin, see app.setup.ts):
  *   database/  the Mongoose connection (never blocks the start) and the index sync
- *   health · tokens · paper   routes: /health, /tokens…, /positions, /portfolio (read side)
+ *   health · tokens · paper   routes: /health, /tokens…, /opportunities, /positions, /portfolio (read side)
  *   wallets      routes: /watched-wallets (POST and DELETE need the admin token)
  *   webhooks     route: POST /webhooks/helius (secret header) → the `jobs` queue
  *   tweets       skeleton: DTOs and interfaces only, services throw 'TODO', no route yet
