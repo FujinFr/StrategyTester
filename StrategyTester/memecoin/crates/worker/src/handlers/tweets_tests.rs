@@ -89,7 +89,11 @@ async fn a_found_tweet_is_compared_with_the_stored_token_and_done() {
         }),
         ..FakeStore::default()
     };
-    let checked = answers(store, vec![request(1)], found("jack", "$pepe")).await;
+    let asked = TweetRequestDoc {
+        account: Some("ElonMusk".into()),
+        ..request(1)
+    };
+    let checked = answers(store, vec![asked], found("elonmusk", MINT)).await;
     assert_eq!(checked.len(), 1);
     assert_eq!(checked[0].report.verdict, Verdict::Authentic);
     assert_eq!(checked[0].report.findings.len(), 3);
@@ -99,9 +103,15 @@ async fn a_found_tweet_is_compared_with_the_stored_token_and_done() {
             .findings
             .contains(&Finding::PostedBeforeToken { secs: 60 })
     );
-    assert_eq!(checked[0].author, Handle::new("jack"));
+    assert_eq!(checked[0].author, Handle::new("elonmusk"));
     assert_eq!(checked[0].posted_at.unwrap().timestamp_millis(), TWEET_MS);
     assert_eq!(checked[0].retry_at, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unknown_account_that_quotes_the_token_is_not_authentic() {
+    let checked = answers(FakeStore::default(), vec![request(1)], found("jack", MINT)).await;
+    assert_eq!(checked[0].report.verdict, Verdict::Unverifiable);
 }
 
 #[tokio::test(start_paused = true)]

@@ -100,7 +100,7 @@ pub struct Settings {
 /// Settings of the tweet verification. No key: X's oEmbed endpoint is public.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TweetSettings {
-    /// Accounts whose imitations are reported.
+    /// Accounts the operator trusts; their imitations are reported.
     pub known_accounts: Vec<Handle>,
 }
 
