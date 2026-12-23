@@ -14,6 +14,7 @@
 //! computed from the mint ([`curve_address`]).
 
 use serde_json::{Map, Value};
+use solana_address::Address;
 use thiserror::Error;
 
 use crate::integrations::ipfs::ipfs_cid;
@@ -23,10 +24,6 @@ use crate::utils::text::snippet;
 /// Longest `name` / `symbol` accepted. On-chain they are far shorter; this only stops absurd input
 /// (the text is written by token creators: untrusted).
 const MAX_TEXT_CHARS: usize = 256;
-/// A Solana address in base58 is 32 to 44 characters.
-const ADDRESS_LEN: std::ops::RangeInclusive<usize> = 32..=44;
-/// The base58 alphabet of Bitcoin/Solana: no `0`, `O`, `I`, `l`.
-const BASE58: &str = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
 /// `pool` of the tokens launched on Pump.fun (live capture of 2026-12-17).
 const PUMP_FUN_POOL: &str = "pump";
@@ -103,10 +100,10 @@ pub fn parse_new_token(text: &str) -> Result<NewTokenEvent, ParseError> {
     let name = sanitize_text(text_field("name")?);
     let symbol = sanitize_text(text_field("symbol")?);
 
-    if !is_base58_address(mint) {
+    if !is_address(mint) {
         return Err(ParseError::InvalidField("mint"));
     }
-    if !is_base58_address(creator) {
+    if !is_address(creator) {
         return Err(ParseError::InvalidField("traderPublicKey"));
     }
     // The entity requires a non-empty text: nothing left after cleaning counts as invalid.
@@ -141,8 +138,8 @@ fn pump_fun_curve(event: &Map<String, Value>, mint: &str) -> Option<String> {
     is_pump_fun.then(|| curve_address(mint)).flatten()
 }
 
-fn is_base58_address(text: &str) -> bool {
-    ADDRESS_LEN.contains(&text.len()) && text.chars().all(|c| BASE58.contains(c))
+fn is_address(text: &str) -> bool {
+    text.parse::<Address>().is_ok()
 }
 
 /// Makes creator-written text safe to store and to log: control characters and every invisible
