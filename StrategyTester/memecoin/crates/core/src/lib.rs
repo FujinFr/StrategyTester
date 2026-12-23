@@ -1,6 +1,7 @@
 //! memecoin-core — the pure heart of the module (the Rust twin of engine/).
 //! No network, no database, no async: modules are added here as they are written.
 
+pub mod activity;
 pub mod curve;
 pub mod error;
 pub mod filters;
@@ -9,6 +10,7 @@ pub mod performance;
 pub mod score;
 pub mod tweets;
 
+pub use activity::{DEFAULT_EARLY_SLOTS, Launch, Side, Trade, Wallet, observe_trades};
 pub use curve::{BuyQuote, CurveState, FeeBps, SellQuote};
 pub use error::{CoreError, Result};
 pub use filters::{
