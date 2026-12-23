@@ -14,8 +14,29 @@ const HOSTS: [&str; 6] = [
 ];
 
 /// First path segments that are pages of X, not accounts (`/i/communities/…` is common in token metadata).
-const PAGES: [&str; 8] = [
-    "i", "home", "search", "hashtag", "intent", "share", "explore", "settings",
+const PAGES: [&str; 22] = [
+    "about",
+    "bookmarks",
+    "communities",
+    "compose",
+    "explore",
+    "hashtag",
+    "home",
+    "i",
+    "intent",
+    "jobs",
+    "lists",
+    "login",
+    "messages",
+    "notifications",
+    "premium",
+    "privacy",
+    "search",
+    "settings",
+    "share",
+    "signup",
+    "topics",
+    "tos",
 ];
 
 /// Milliseconds between the Unix epoch and the origin of the snowflake ids.
@@ -34,7 +55,7 @@ pub enum TweetUrlError {
     /// A link to X, but to a profile, a community, a search…
     #[error("a link to X, but not to a tweet")]
     NotATweet,
-    /// The id is not a positive number of 64 bits.
+    /// The id is not a positive number of 63 bits.
     #[error("the tweet id is not valid")]
     InvalidId,
 }
@@ -70,14 +91,18 @@ pub fn parse_tweet_url(url: &str) -> Result<TweetRef, TweetUrlError> {
         _ => return Err(TweetUrlError::NotATweet),
     };
     Ok(TweetRef {
-        id: parse_id(id)?,
+        id: parse_tweet_id(id)?,
         handle,
     })
 }
 
-/// The account a link points to: a profile, or the author written in a tweet link.
+/// The account a profile link points to. A tweet link gives `None`: the name written there comes with the
+/// tweet, so comparing the tweet with it would prove nothing.
 pub fn parse_profile_url(url: &str) -> Option<Handle> {
-    let account = *path_segments(url)?.first()?;
+    let segments = path_segments(url)?;
+    let [account] = segments.as_slice() else {
+        return None;
+    };
     if PAGES.iter().any(|page| page.eq_ignore_ascii_case(account)) {
         return None;
     }
@@ -100,13 +125,14 @@ fn path_segments(url: &str) -> Option<Vec<&str>> {
         .then(|| segments.filter(|segment| !segment.is_empty()).collect())
 }
 
-/// Digits only: `u64::from_str` alone would also accept `+20`.
-fn parse_id(text: &str) -> Result<u64, TweetUrlError> {
+/// A tweet id written in decimal. Digits only: `parse` alone would also accept `+20`.
+pub fn parse_tweet_id(text: &str) -> Result<u64, TweetUrlError> {
     if !text.bytes().all(|b| b.is_ascii_digit()) {
         return Err(TweetUrlError::InvalidId);
     }
-    match text.parse() {
-        Ok(0) | Err(_) => Err(TweetUrlError::InvalidId),
-        Ok(id) => Ok(id),
+    // 63 bits: the sign bit of a snowflake is never used
+    match text.parse::<i64>() {
+        Ok(id) if id > 0 => Ok(id.unsigned_abs()),
+        _ => Err(TweetUrlError::InvalidId),
     }
 }

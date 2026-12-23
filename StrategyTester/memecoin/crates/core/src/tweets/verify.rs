@@ -26,7 +26,7 @@ pub enum Lookup {
 pub struct TweetClaim<'a> {
     /// The tweet, with the account written in its link.
     pub tweet: &'a TweetRef,
-    /// Account announced by the token (its profile link); wins over the one written in the tweet link.
+    /// Account announced by the token (its profile link, never the link of the tweet); wins over the one written in the tweet link.
     pub announced: Option<&'a Handle>,
     /// Accounts worth imitating.
     pub known_accounts: &'a [Handle],

@@ -93,7 +93,7 @@ fn refuses_a_link_to_x_that_is_not_a_tweet_or_has_no_valid_id() {
     ] {
         assert_eq!(parse_tweet_url(url), Err(TweetUrlError::NotATweet), "{url}");
     }
-    for id in ["0", "-1", "+20", "20a", "18446744073709551616", "%32%30"] {
+    for id in ["0", "-1", "+20", "20a", "9223372036854775808", "%32%30"] {
         let url = format!("https://x.com/jack/status/{id}");
         assert_eq!(
             parse_tweet_url(&url),
@@ -109,14 +109,12 @@ fn reads_the_account_of_a_profile_but_not_a_page_of_x() {
         parse_profile_url("https://x.com/Jack?lang=fr"),
         Some(handle("jack"))
     );
-    assert_eq!(
-        parse_profile_url("https://x.com/jack/status/20"),
-        Some(handle("jack"))
-    );
     for url in [
         "https://x.com/i/communities/1",
         "https://x.com/search?q=pepe",
         "https://x.com/Home",
+        "https://x.com/login",
+        "https://x.com/jack/status/20",
         "https://x.com/",
     ] {
         assert_eq!(parse_profile_url(url), None, "{url}");
@@ -172,6 +170,8 @@ fn spots_an_imitation() {
         "elonmuskk",
         "pmarc4",
         "PMARCAA",
+        "3lonrnusk",
+        "e1onmusk_",
     ] {
         assert!(handle(fake).imitates(&known).is_some(), "{fake}");
     }
@@ -257,6 +257,18 @@ fn another_pump_fun_address_is_not_a_look_alike_because_of_its_common_ending() {
 }
 
 // --- verdict ---
+
+#[test]
+fn a_real_tweet_that_ignores_the_token_is_not_a_green_light() {
+    let three_years: u64 = 3 * 365 * 86_400_000;
+    let tweet = tweet_posted_at(TOKEN_CREATED_MS - three_years, Some("elonmusk"));
+    let report = verify(
+        &found("elonmusk", "gm"),
+        &claim(&tweet, &[handle("elonmusk")]),
+    );
+    assert_eq!(report.verdict, Verdict::Unverifiable);
+    assert!(report.findings.contains(&Finding::DoesNotMentionToken));
+}
 
 #[test]
 fn authentic_needs_the_announced_author_and_no_alert() {
@@ -446,5 +458,14 @@ fn a_finding_reads_as_a_short_sentence() {
         ),
     ] {
         assert_eq!(finding.to_string(), sentence);
+    }
+}
+
+proptest::proptest! {
+    #[test]
+    fn hostile_text_never_panics(text in ".{0,200}", mint in ".{0,50}", ticker in ".{0,10}") {
+        let _ = (parse_tweet_url(&text), parse_profile_url(&text), Handle::new(&text));
+        let _ = find_mention(&text, &mint, &ticker);
+        let _ = find_mention(&format!("{text}{mint}{ticker}{text}"), &mint, &ticker);
     }
 }

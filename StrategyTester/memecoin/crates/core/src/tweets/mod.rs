@@ -22,5 +22,5 @@ mod tests;
 pub use handle::Handle;
 pub use mention::{TokenMention, find_mention};
 pub use report::{Finding, TweetReport, Verdict};
-pub use url::{TweetRef, TweetUrlError, parse_profile_url, parse_tweet_url};
+pub use url::{TweetRef, TweetUrlError, parse_profile_url, parse_tweet_id, parse_tweet_url};
 pub use verify::{Lookup, TokenClaim, TweetClaim, verify};
