@@ -149,7 +149,7 @@ async fn a_tweet_that_disappeared_is_reported_as_deleted_at_once() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_unreadable_request_does_not_stop_the_next_ones() {
+async fn an_unreadable_request_is_closed_and_does_not_stop_the_next_ones() {
     let broken = TweetRequestDoc {
         tweet_id: "nope".into(),
         ..request(1)
@@ -160,5 +160,7 @@ async fn an_unreadable_request_does_not_stop_the_next_ones() {
         found("jack", ""),
     )
     .await;
-    assert_eq!(checked.len(), 1);
+    assert_eq!(checked.len(), 2);
+    assert_eq!(checked[0].report.verdict, Verdict::Unverifiable);
+    assert_eq!((checked[0].posted_at, checked[0].retry_at), (None, None));
 }

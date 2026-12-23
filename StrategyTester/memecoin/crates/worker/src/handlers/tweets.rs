@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use memecoin_core::{
-    Handle, Lookup, TokenClaim, TweetClaim, TweetRef, TweetReport, parse_tweet_id, verify,
+    Finding, Handle, Lookup, TokenClaim, TweetClaim, TweetRef, TweetReport, Verdict,
+    parse_tweet_id, verify,
 };
 use mongodb::error::Error;
 use tokio::time::MissedTickBehavior;
@@ -76,15 +77,16 @@ impl<S: TweetStorage, L: TweetLookup> TweetChecker<S, L> {
 
     async fn answer(&self, request: &TweetRequestDoc) -> Result<(), Error> {
         let Some(tweet) = tweet_of(request) else {
-            // The API checks the id: a document written by something else. Left pending, it is never answered.
-            warn!(id = %request.id, "unreadable tweet id, request ignored");
-            return Ok(());
+            // The API checks the id: a document written by something else. Closed, or it would come back at every lease.
+            warn!(id = %request.id, "unreadable tweet id, closed as unverifiable");
+            return self.store.save(request, &unreadable(Utc::now())).await;
         };
-        let answer: Lookup = self.lookup.lookup(&tweet).await;
+        // before the lookup: X is not asked for nothing when the database fails
         let token: Option<TokenIdentity> = match &request.mint {
             Some(mint) => self.store.token(mint).await?,
             None => None,
         };
+        let answer: Lookup = self.lookup.lookup(&tweet).await;
         let report: TweetReport = verify(
             &answer,
             &TweetClaim {
@@ -108,6 +110,19 @@ impl<S: TweetStorage, L: TweetLookup> TweetChecker<S, L> {
             author: author_of(answer),
         };
         self.store.save(request, &checked).await
+    }
+}
+
+fn unreadable(now: DateTime<Utc>) -> CheckedTweet {
+    CheckedTweet {
+        report: TweetReport {
+            verdict: Verdict::Unverifiable,
+            findings: vec![Finding::LookupFailed],
+        },
+        author: None,
+        posted_at: None,
+        checked_at: now,
+        retry_at: None,
     }
 }
 

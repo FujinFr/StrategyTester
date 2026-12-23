@@ -10,6 +10,7 @@ use mongodb::error::Error;
 use mongodb::options::ReturnDocument;
 use mongodb::{Collection, Database};
 use serde::Deserialize;
+use tracing::info;
 
 use super::{TOKENS_COLLECTION, TWEET_VERIFICATIONS_COLLECTION};
 use crate::models::{TweetRequestDoc, verdict_name};
@@ -117,9 +118,13 @@ impl TweetStorage for MongoTweetStore {
             Some(at) => report.insert("nextAttemptAt", date(at)),
             None => report.insert("status", "done"),
         };
-        self.verifications
+        let written = self
+            .verifications
             .update_one(same_try, doc! { "$set": report })
             .await?;
+        if written.matched_count == 0 {
+            info!(id = %request.id, attempt = request.attempts, "late report dropped: a newer try owns the request");
+        }
         Ok(())
     }
 }
