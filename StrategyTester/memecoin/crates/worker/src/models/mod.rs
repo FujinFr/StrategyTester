@@ -4,9 +4,21 @@
 //! ```text
 //!  token.rs           TokenDoc          ◄─ mirror of token.entity.ts           (`tokens`)
 //!  curve_snapshot.rs  CurveSnapshotDoc  ◄─ mirror of curve-snapshot.entity.ts  (`curvesnapshots`)
+//!  paper.rs           PaperPositionDoc, PaperTradeDoc  ◄─ paper-position / paper-trade.entity.ts
+//!  performance.rs     PaperPerformanceDoc  ◄─ mirror of paper-performance.entity.ts  (`paperperformances`)
+//!  tweet_verification.rs  TweetRequestDoc  ◄─ read side of tweet-verification.entity.ts  (`tweetverifications`)
 //! ```
 mod curve_snapshot;
+mod paper;
+mod performance;
 mod token;
+mod tweet_verification;
 
 pub use curve_snapshot::CurveSnapshotDoc;
+pub(crate) use curve_snapshot::u64_to_decimal128;
+pub use paper::{PaperPositionDoc, PaperTradeDoc, TradeSide};
+pub(crate) use paper::{date_from_secs, exit_reason_name, secs_from_date, unevaluable_name};
+pub use performance::{ALL_POSITIONS, PaperPerformanceDoc, PositionResultDoc};
 pub use token::{TokenDoc, TokenStatus};
+pub use tweet_verification::TweetRequestDoc;
+pub(crate) use tweet_verification::verdict_name;
