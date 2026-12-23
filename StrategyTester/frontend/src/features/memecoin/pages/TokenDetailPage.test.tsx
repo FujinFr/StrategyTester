@@ -68,6 +68,8 @@ describe('TokenDetailPage', () => {
     expect(screen.getByText('0,0213 SOL')).toBeInTheDocument(); // real SOL of the latest snapshot
     expect(screen.getByText('30,0000 SOL')).toBeInTheDocument(); // virtual SOL
     const chart = await screen.findByTestId('chart');
+    expect(chart.dataset.values).toBe('27.958993,27.958993'); // the price comes first, in lamports per token
+    await userEvent.setup().click(screen.getByRole('button', { name: 'SOL réels' }));
     expect(chart.dataset.values).toBe('1,0.0213'); // chronological: the last point is the latestSnapshot (0,0213 SOL)
     const times = (chart.dataset.times ?? '').split(',').map(Number);
     expect(times).toEqual([...times].sort((a, b) => a - b));
@@ -131,6 +133,7 @@ describe('TokenDetailPage', () => {
       .mockResolvedValueOnce(history([snapshot('2026-12-01T10:00:00.000Z', '1000000000')], null));
     const user = userEvent.setup();
     renderPage();
+    await user.click(await screen.findByRole('button', { name: 'SOL réels' }));
     expect((await screen.findByTestId('chart')).dataset.values).toBe('2');
     expect(screen.queryByText(/début de l'historique/i)).not.toBeInTheDocument();
 
@@ -170,5 +173,25 @@ describe('TokenDetailPage', () => {
     await user.click(await screen.findByRole('button', { name: /tous les tokens/i }));
     expect(await screen.findByText('list page')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent('/memecoin?status=watched');
+  });
+
+  it('a refresh that fails keeps the token and its history on screen, and the reading becomes old', async () => {
+    const minuteAgo = new Date(Date.now() - 59_500).toISOString();
+    fetchToken.mockResolvedValueOnce(detail(snapshot(minuteAgo, '1000000000'))).mockRejectedValue(new HttpError(500, 'boom'));
+    fetchTokenHistory.mockResolvedValue(history([snapshot(minuteAgo, '1000000000')]));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderPage();
+      expect(await screen.findByTestId('chart')).toBeInTheDocument();
+      expect(screen.queryByText('Données anciennes')).not.toBeInTheDocument();
+      const asked = fetchTokenHistory.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(65_000);
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      expect(screen.getByText('Données anciennes')).toBeInTheDocument();
+      expect(screen.getByTestId('chart')).toBeInTheDocument();
+      expect(fetchTokenHistory.mock.calls.length).toBeGreaterThan(asked);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

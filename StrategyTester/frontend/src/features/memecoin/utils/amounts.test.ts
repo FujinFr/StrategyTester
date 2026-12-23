@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatSol, formatTokens, SOL_DECIMALS } from './amounts';
+import { formatPrice, formatSol, formatTokens, priceInLamports, SOL_DECIMALS } from './amounts';
 
 // fr-FR uses narrow no-break spaces: normalise them for readable assertions
 const plain = (s: string) => s.replace(/[\u202f\u00a0]/g, ' ');
@@ -61,6 +61,22 @@ describe('formatSol / formatTokens (exact, through BigInt)', () => {
     for (const bad of ['', '-1', '1.5', '1e9', ' 5', 'abc', '0x10', '18446744073709551616', '99999999999999999999', '100000000000000000000', '000000000000000000001']) {
       expect([bad, formatSol(bad)]).toEqual([bad, '—']);
       expect([bad, formatTokens(bad)]).toEqual([bad, '—']);
+    }
+  });
+});
+
+describe('formatPrice / priceInLamports (virtual reserves)', () => {
+  const reserves = (virtualSolReserves: string, virtualTokenReserves: string) => ({ virtualSolReserves, virtualTokenReserves });
+
+  it('a new Pump.fun token: 30 SOL for 1 073 000 000 tokens', () => {
+    expect(formatPrice(reserves('30000000000', '1073000000000000'))).toBe('0,0000000280 SOL');
+    expect(priceInLamports(reserves('30000000000', '1073000000000000'))).toBeCloseTo(27.958993, 6);
+  });
+
+  it('an empty or unreadable reserve gives no price, never 0', () => {
+    for (const bad of [reserves('0', '1'), reserves('1', '0'), reserves('-1', '1'), reserves('1', ''), reserves('1.5', '1')]) {
+      expect(formatPrice(bad)).toBe('—');
+      expect(priceInLamports(bad)).toBeNaN();
     }
   });
 });

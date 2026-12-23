@@ -5,8 +5,8 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type { TimeSeriesPoint } from '@/common/components';
 import { fetchToken, fetchTokenHistory, fetchTokens } from '../api/memecoin.api';
-import type { TokenStatus } from '../types';
-import { toSolReservesSeries } from '../utils/tokens';
+import type { CurveSnapshotDto, TokenStatus } from '../types';
+import { isTokenNotFound, refreshInterval, toPriceSeries, toSolReservesSeries, waitAtLeast } from '../utils/tokens';
 import { CURSOR_PAGING } from './cursor-paging';
 
 export function useTokens(status?: TokenStatus) {
@@ -20,17 +20,21 @@ export function useTokens(status?: TokenStatus) {
   });
 }
 
+/** Asks again by itself, more often while the curve moves (see `refreshInterval`); an unknown mint is asked once. */
 export function useToken(mint: string) {
   return useQuery({
     queryKey: ['memecoin', 'token', mint],
     queryFn: () => fetchToken(mint),
     enabled: mint !== '',
+    refetchInterval: ({ state }) => (isTokenNotFound(state.error) ? false : waitAtLeast(state.error, refreshInterval(state.data, Date.now()))),
   });
 }
 
-/** Newest snapshots first: the first page is always "now", "Charger plus" goes back in time. */
-/** `enabled` lets a page hold the request back (e.g. until the token is known to exist). */
-export function useTokenHistory(mint: string, enabled = true) {
+/** Newest snapshots first: the first page is always "now", "Charger plus" goes back in time.
+ * `enabled` lets a page hold the request back (e.g. until the token is known to exist).
+ * `refreshMs` asks again by itself while only the first page is loaded: past that, every page would be asked again each time.
+ */
+export function useTokenHistory(mint: string, enabled = true, refreshMs?: number) {
   return useInfiniteQuery({
     // the order is part of the key: a reader of the ascending history must never be served these descending pages
     queryKey: ['memecoin', 'token-history', mint, 'desc'],
@@ -39,14 +43,17 @@ export function useTokenHistory(mint: string, enabled = true) {
     staleTime: 60_000,
     refetchOnWindowFocus: false,
     enabled: enabled && mint !== '',
+    refetchInterval: ({ state }) => (refreshMs !== undefined && (state.data?.pages.length ?? 0) <= 1 ? waitAtLeast(state.error, refreshMs) : false),
     ...CURSOR_PAGING,
   });
 }
 
-/** What the reserves chart panel shows: the history query flattened to the few fields the view needs. */
-export interface ReservesHistoryState {
-  /** Chronological points of the pages loaded so far. */
-  points: TimeSeriesPoint[];
+/** What the chart panel shows: the history query flattened to the few fields the view needs. */
+export interface CurveHistoryState {
+  /** Price of one token in lamports, chronological, over the pages loaded so far. */
+  prices: TimeSeriesPoint[];
+  /** Real SOL held by the curve, same instants. */
+  reserves: TimeSeriesPoint[];
   isPending: boolean;
   error: unknown;
   /** True once a first page has arrived (the chart or its empty message can be drawn). */
@@ -56,15 +63,15 @@ export interface ReservesHistoryState {
   loadMore: () => void;
 }
 
-/** `useTokenHistory` + the chart series built from every loaded page (re-sorted: the pages come newest first). */
-export function useReservesHistory(mint: string, enabled = true): ReservesHistoryState {
-  const history = useTokenHistory(mint, enabled);
-  const points: TimeSeriesPoint[] = useMemo(
-    () => toSolReservesSeries(history.data?.pages.flatMap((page) => page.items) ?? []),
-    [history.data],
-  );
+/** `useTokenHistory` + the two chart series built from every loaded page (re-sorted: the pages come newest first). */
+export function useCurveHistory(mint: string, enabled = true, refreshMs?: number): CurveHistoryState {
+  const history = useTokenHistory(mint, enabled, refreshMs);
+  const snapshots: CurveSnapshotDto[] = useMemo(() => history.data?.pages.flatMap((page) => page.items) ?? [], [history.data]);
+  const prices: TimeSeriesPoint[] = useMemo(() => toPriceSeries(snapshots), [snapshots]);
+  const reserves: TimeSeriesPoint[] = useMemo(() => toSolReservesSeries(snapshots), [snapshots]);
   return {
-    points,
+    prices,
+    reserves,
     isPending: history.isPending,
     error: history.error,
     isReady: history.data !== undefined,
