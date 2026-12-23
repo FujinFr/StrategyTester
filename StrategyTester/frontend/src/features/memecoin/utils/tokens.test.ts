@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { HttpError } from '@/common/api/http';
 import type { CurveSnapshotDto, TokenDetailDto, TokenDto } from '../types';
 import {
-  changePercent, isStale, isTokenNotFound, lamportsToSolNumber, listPath, mergeTokenPages, parseStatus, refreshInterval, shortAddress,
+  changePercent, isStale, isTokenNotFound, lamportsToSolNumber, backLink, mergeTokenPages, parseStatus, refreshInterval, shortAddress,
   toPriceSeries, toSolReservesSeries, waitAtLeast,
 } from './tokens';
 
@@ -91,23 +91,31 @@ describe('isTokenNotFound', () => {
   });
 });
 
-describe('listPath', () => {
+describe('backLink', () => {
   it('goes back to the list with the status filter it came from', () => {
-    expect(listPath({ status: 'rejected' })).toBe('/memecoin?status=rejected');
-    expect(listPath({ status: 'paper_eligible' })).toBe('/memecoin?status=paper_eligible');
-    expect(listPath({})).toBe('/memecoin');
+    expect(backLink({ status: 'rejected' }).path).toBe('/memecoin?status=rejected');
+    expect(backLink({ status: 'paper_eligible' }).path).toBe('/memecoin?status=paper_eligible');
+    expect(backLink({}).path).toBe('/memecoin');
   });
 
   it('a detail opened directly (no state), or a state that is not ours, goes back to the bare list', () => {
     for (const state of [null, undefined, 'x', 42, {}, { status: 5 }, { listSearch: '?status=rejected' }]) {
-      expect(listPath(state)).toBe('/memecoin');
+      expect(backLink(state).path).toBe('/memecoin');
     }
   });
 
   it('an unknown status in the state is dropped, never copied into the URL', () => {
     for (const status of ['', 'nope', 'rejected&x=1', '<script>', '//evil.example']) {
-      expect([status, listPath({ status })]).toEqual([status, '/memecoin']);
+      expect([status, backLink({ status }).path]).toEqual([status, '/memecoin']);
     }
+  });
+});
+
+describe('backLink from the opportunities', () => {
+  it('goes back there with the minimum score, an unknown one dropped', () => {
+    expect(backLink({ from: 'opportunities', minScore: '65' })).toEqual({ path: '/memecoin/opportunities?minScore=65', label: '← Opportunités' });
+    expect(backLink({ from: 'opportunities', minScore: '65&x=1' }).path).toBe('/memecoin/opportunities');
+    expect(backLink({ from: 'opportunities' }).path).toBe('/memecoin/opportunities');
   });
 });
 

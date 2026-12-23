@@ -10,7 +10,7 @@ import { WatchedWalletTable } from '../components/WatchedWalletTable';
 import { useWatchedWallets } from '../hooks/useWallets';
 import type { WatchedWalletDto } from '../types';
 import { mergePages } from '../utils/pages';
-import { listPath } from '../utils/tokens';
+import { TOKENS_PATH } from '../utils/tokens';
 
 export default function MyBuysPage() {
   const navigate: NavigateFunction = useNavigate();
@@ -20,7 +20,7 @@ export default function MyBuysPage() {
     <Stack spacing={3}>
       <PageHeader overline="Memecoins" title="Mes achats"
         subtitle="Les portefeuilles suivis, en lecture seule. Leurs achats ne sont pas encore détectés."
-        actions={<Button variant="ghost" onClick={() => void navigate(listPath(undefined))}>← Tous les tokens</Button>} />
+        actions={<Button variant="ghost" onClick={() => void navigate(TOKENS_PATH)}>← Tous les tokens</Button>} />
       <Card title="Portefeuilles suivis">
         <Stack spacing={2}>
           <Loader active={query.isPending} label="Chargement des portefeuilles suivis" />

@@ -8,18 +8,6 @@ export type HistoryOrder = 'asc' | 'desc';
 export const TOKEN_STATUSES = ['rejected', 'quarantined', 'watched', 'paper_eligible'] as const;
 export type TokenStatus = (typeof TOKEN_STATUSES)[number];
 
-/** Spec §8: the explainable score. */
-export interface Score {
-  total: number;
-  safety: number;
-  exit: number;
-  activity: number;
-  distribution: number;
-  reasons: string[];
-  risks: string[];
-  missing_data: string[];
-}
-
 // Mirrors of the response DTOs of memecoin/api (src/modules/tokens/dto/tokens-response.dto.ts).
 // Every u64 amount is a decimal STRING: never convert it to a number to compute (see formatSol / formatTokens).
 
@@ -32,6 +20,8 @@ export interface TokenDto {
   /** ISO 8601 instant the token was created on-chain. */
   createdAt: string;
   status: TokenStatus;
+  /** Launched in Pump.fun's mayhem mode; null or absent when unknown. */
+  isMayhem?: boolean | null;
 }
 
 export interface CurveSnapshotDto {
@@ -51,6 +41,8 @@ export interface CurveSnapshotDto {
 /** GET /api/memecoin/tokens/:mint */
 export interface TokenDetailDto extends TokenDto {
   latestSnapshot: CurveSnapshotDto | null;
+  /** Latest verdict; null when none was given yet, absent from an API older than the verdicts. */
+  assessment?: AssessmentDto | null;
 }
 
 export interface TokenPageDto {
@@ -61,6 +53,79 @@ export interface TokenPageDto {
 
 export interface SnapshotPageDto {
   items: CurveSnapshotDto[];
+  nextCursor: string | null;
+}
+
+// Mirrors of the verdict DTOs of memecoin/api (src/modules/tokens/dto/assessment-response.dto.ts).
+// Bps = 1/100 of a percent. Sentences are in French, written by the Rust core. Null = not measured, never 0.
+
+/** Mirror of memecoin/api CONFIDENCE_LEVELS. */
+export type ConfidenceLevel = 'low' | 'medium' | 'high';
+
+/** Points earned out of the most this part of the score can give. */
+export interface SubScoreDto {
+  points: number;
+  max: number;
+}
+
+export interface RiskDto {
+  text: string;
+  /** Caps the whole score. */
+  isCritical: boolean;
+}
+
+/** Spec §8: the explainable score, out of 100. */
+export interface ScoreDto {
+  total: number;
+  /** Before the cap of a critical risk. */
+  uncappedTotal: number;
+  security: SubScoreDto;
+  exit: SubScoreDto;
+  activity: SubScoreDto;
+  distribution: SubScoreDto;
+  positives: string[];
+  risks: RiskDto[];
+  missing: string[];
+  confidence: ConfidenceLevel;
+  /** Share of the score that was measured. */
+  coverageBps: number;
+}
+
+/** The activity is that of the last 5 minutes. */
+export interface AssessmentMeasuresDto {
+  realSolLamports: string | null;
+  volumeLamports: string | null;
+  trades: number | null;
+  distinctBuyers: number | null;
+  distinctSellers: number | null;
+  creatorShareBps: number | null;
+  /** Share of their own tokens the creator already sold. */
+  creatorSoldBps: number | null;
+  earlyBuyShareBps: number | null;
+  top10ShareBps: number | null;
+  roundTripShareBps: number | null;
+}
+
+/** Latest verdict on a token. */
+export interface AssessmentDto {
+  evaluatedAt: string;
+  /** The token is not followed any more. */
+  isFinal: boolean;
+  status: TokenStatus;
+  /** Why this status. */
+  reasons: string[];
+  /** Null when the filters stopped the token. */
+  score: ScoreDto | null;
+  measures: AssessmentMeasuresDto;
+}
+
+/** One row of GET /api/memecoin/opportunities: a token that passed the filters. */
+export interface OpportunityDto extends TokenDto {
+  assessment: AssessmentDto;
+}
+
+export interface OpportunityPageDto {
+  items: OpportunityDto[];
   nextCursor: string | null;
 }
 

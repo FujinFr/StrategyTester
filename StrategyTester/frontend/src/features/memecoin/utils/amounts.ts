@@ -32,6 +32,15 @@ export function priceInLamports(snapshot: PriceReserves): number {
   return price === null ? NaN : Number(price) / 10 ** LAMPORT_PRICE_DECIMALS;
 }
 
+/** Token units a Pump.fun curve starts with for sale (793.1 M tokens); sold out, the token migrates. */
+const INITIAL_REAL_TOKEN_UNITS = 793_100_000_000_000;
+
+/** Share of the curve already sold, 0..1, for a progress bar ONLY; unreadable reserves → null. */
+export function curveProgress({ realTokenReserves }: Pick<CurveSnapshotDto, 'realTokenReserves'>): number | null {
+  if (!/^\d+$/.test(realTokenReserves)) return null;
+  return Math.min(Math.max(1 - Number(realTokenReserves) / INITIAL_REAL_TOKEN_UNITS, 0), 1);
+}
+
 /** Lamports for one whole token × 10^`decimals`. Pump.fun prices on the VIRTUAL reserves; an empty or unreadable one gives no price, never 0. */
 function scaledPrice({ virtualSolReserves, virtualTokenReserves }: PriceReserves, decimals: number): bigint | null {
   if (!/^\d+$/.test(virtualSolReserves) || !/^\d+$/.test(virtualTokenReserves)) return null;

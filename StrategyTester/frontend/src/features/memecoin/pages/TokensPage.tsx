@@ -10,6 +10,7 @@ import { TokenTable } from '../components/TokenTable';
 import { useStatusParam } from '../hooks/useStatusParam';
 import { useTokens } from '../hooks/useTokens';
 import type { TokenDto, TokenStatus } from '../types';
+import { OPPORTUNITIES_PATH } from '../utils/assessment';
 import { mergeTokenPages, MY_BUYS_PATH, parseStatus, type DetailLocationState } from '../utils/tokens';
 
 export default function TokensPage() {
@@ -30,6 +31,7 @@ export default function TokensPage() {
         actions={(
           <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
             <TokenStatusFilter value={status} onChange={setStatus} />
+            <Button variant="ghost" onClick={() => void navigate(OPPORTUNITIES_PATH)}>Opportunités →</Button>
             <Button variant="ghost" onClick={() => void navigate(MY_BUYS_PATH)}>Mes achats →</Button>
           </Stack>
         )} />

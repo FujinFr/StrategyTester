@@ -4,9 +4,10 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type { TimeSeriesPoint } from '@/common/components';
-import { fetchToken, fetchTokenHistory, fetchTokens } from '../api/memecoin.api';
+import { fetchOpportunities, fetchToken, fetchTokenHistory, fetchTokens } from '../api/memecoin.api';
 import type { CurveSnapshotDto, TokenStatus } from '../types';
-import { isTokenNotFound, refreshInterval, toPriceSeries, toSolReservesSeries, waitAtLeast } from '../utils/tokens';
+import { isNotFound } from '../utils/pages';
+import { isTokenNotFound, LIVE_REFRESH_MS, refreshInterval, toPriceSeries, toSolReservesSeries, waitAtLeast } from '../utils/tokens';
 import { CURSOR_PAGING } from './cursor-paging';
 
 export function useTokens(status?: TokenStatus) {
@@ -16,6 +17,22 @@ export function useTokens(status?: TokenStatus) {
     // an infinite query refetches every loaded page: not on each window focus
     staleTime: 30_000,
     refetchOnWindowFocus: false,
+    ...CURSOR_PAGING,
+  });
+}
+
+/** New verdicts come all the time: asks again by itself while only the first page is loaded (past that, every page would be asked again).
+ * An API without this route answers 404: not asked again. */
+export function useOpportunities(minScore?: number) {
+  return useInfiniteQuery({
+    queryKey: ['memecoin', 'opportunities', { minScore: minScore ?? null }],
+    queryFn: ({ pageParam }) => fetchOpportunities({ minScore, cursor: pageParam }),
+    staleTime: 30_000, // as in useTokens: coming back to the page must not replay every loaded page
+    refetchOnWindowFocus: false,
+    refetchInterval: ({ state }) => {
+      const isFrozen: boolean = isNotFound(state.error) || (state.data?.pages.length ?? 0) > 1;
+      return isFrozen ? false : waitAtLeast(state.error, 2 * LIVE_REFRESH_MS);
+    },
     ...CURSOR_PAGING,
   });
 }

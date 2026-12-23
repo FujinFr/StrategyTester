@@ -1,15 +1,16 @@
-// Token detail: identity, price and latest curve snapshot, history chart, verified tweets; refreshed by itself. An unknown mint is a clean 404 state.
+// Token detail: identity, verdict, price and latest curve snapshot, history chart, verified tweets; refreshed by itself. An unknown mint is a clean 404 state.
 import { Stack } from '@mui/material';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { Location, NavigateFunction, Params } from 'react-router-dom';
 import { Button, Card, HttpErrorMessage, Loader, PageHeader } from '@/common/components';
+import { AssessmentPanel } from '../components/AssessmentPanel';
 import { CurveHistory } from '../components/CurveHistory';
 import { CurveSnapshotPanel } from '../components/CurveSnapshotPanel';
 import { TokenInfo } from '../components/TokenInfo';
 import { TweetVerificationTable } from '../components/TweetVerificationTable';
 import { useCurveHistory, useToken, type CurveHistoryState } from '../hooks/useTokens';
 import { useTweetVerifications } from '../hooks/useTweets';
-import { isTokenNotFound, listPath, refreshInterval } from '../utils/tokens';
+import { backLink, isTokenNotFound, refreshInterval } from '../utils/tokens';
 
 export default function TokenDetailPage() {
   const { mint = '' }: Params = useParams();
@@ -21,8 +22,8 @@ export default function TokenDetailPage() {
   const history: CurveHistoryState = useCurveHistory(mint, tokenQuery.data !== undefined, refreshInterval(tokenQuery.data, checkedAt));
   const tweets = useTweetVerifications(mint, tokenQuery.data !== undefined);
 
-  const backToList = () => void navigate(listPath(location.state));
-  const back = <Button variant="ghost" onClick={backToList}>← Tous les tokens</Button>;
+  const { path, label }: { path: string; label: string } = backLink(location.state);
+  const back = <Button variant="ghost" onClick={() => void navigate(path)}>{label}</Button>;
   if (tokenQuery.isError && isTokenNotFound(tokenQuery.error)) {
     return <PageHeader overline="Memecoins" title="Token introuvable" subtitle={`Aucun token ne correspond à « ${mint} ».`} actions={back} />;
   }
@@ -35,6 +36,7 @@ export default function TokenDetailPage() {
       {tokenQuery.data && (
         <>
           <Card title="Token"><TokenInfo token={tokenQuery.data} /></Card>
+          <Card title="Analyse"><AssessmentPanel assessment={tokenQuery.data.assessment ?? null} /></Card>
           <Card title="Dernier snapshot de la courbe"><CurveSnapshotPanel snapshot={tokenQuery.data.latestSnapshot} checkedAt={checkedAt} /></Card>
           <Card title="La courbe dans le temps"><CurveHistory {...history} resetKey={mint} /></Card>
           <Card title="Tweets vérifiés">
