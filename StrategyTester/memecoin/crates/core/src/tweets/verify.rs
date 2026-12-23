@@ -21,13 +21,24 @@ pub enum Lookup {
     Unavailable,
 }
 
+/// The X account a token announces in its metadata.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Announced {
+    /// This one.
+    Account(Handle),
+    /// None: no profile link, or no token.
+    Nobody,
+    /// The metadata could not be read. Never taken for "none".
+    Unavailable,
+}
+
 /// What the tweet is compared with.
 #[derive(Debug, Clone, Copy)]
 pub struct TweetClaim<'a> {
     /// The tweet, with the account written in its link.
     pub tweet: &'a TweetRef,
     /// Account announced by the token (its profile link, never the link of a tweet).
-    pub announced: Option<&'a Handle>,
+    pub announced: &'a Announced,
     /// Accounts trusted by the operator, hence worth imitating.
     pub known_accounts: &'a [Handle],
     /// The token the tweet is supposed to be about; `None` for a tweet checked alone.
@@ -86,13 +97,16 @@ fn check_author(author: &Handle, claim: &TweetClaim<'_>) -> Finding {
     let author = author.clone();
     let wrong_name_in_link = claim.tweet.handle.as_ref().filter(|name| **name != author);
     match (claim.announced, wrong_name_in_link) {
-        (Some(announced), _) if *announced == author => Finding::AuthorMatches { author },
+        (Announced::Account(announced), _) if *announced == author => {
+            Finding::AuthorMatches { author }
+        }
         (_, None) if claim.known_accounts.contains(&author) => Finding::AuthorKnown { author },
-        (Some(announced), _) | (None, Some(announced)) => Finding::AuthorDiffers {
+        (Announced::Account(announced), _) | (_, Some(announced)) => Finding::AuthorDiffers {
             announced: announced.clone(),
             author,
         },
-        (None, None) => Finding::AuthorUnknown { author },
+        (Announced::Nobody, None) => Finding::AuthorUnknown { author },
+        (Announced::Unavailable, None) => Finding::AnnouncedUnread { author },
     }
 }
 

@@ -28,7 +28,8 @@ pub enum Finding {
     DeletedSince,
     /// X could not be asked (network, limit, unreadable answer). → `Unverifiable`
     LookupFailed,
-    /// Written by the account the token announces.
+    /// Written by the account the token announces. The creator chose it: the origin of the tweet is
+    /// proven, the honesty of the token is not, and the sentence says so.
     AuthorMatches { author: Handle },
     /// Written by an account of the operator's list.
     AuthorKnown { author: Handle },
@@ -36,6 +37,8 @@ pub enum Finding {
     AuthorDiffers { announced: Handle, author: Handle },
     /// Nobody answers for the author. X is full of bots that push a token by quoting it. → `Unverifiable`
     AuthorUnknown { author: Handle },
+    /// The token may announce this author: its metadata could not be read. → `Unverifiable`
+    AnnouncedUnread { author: Handle },
     /// The author's name imitates a known account. → `Doubtful`
     Imitates { author: Handle, known: Handle },
     /// Posted before the token was created: the token may simply reuse a famous tweet.
@@ -53,6 +56,14 @@ pub enum Finding {
 }
 
 impl Finding {
+    /// Whether the same check may succeed later: someone did not answer.
+    pub fn is_temporary(&self) -> bool {
+        matches!(
+            self,
+            Finding::LookupFailed | Finding::AnnouncedUnread { .. }
+        )
+    }
+
     /// The best verdict still possible with this finding.
     pub fn verdict(&self) -> Verdict {
         match self {
@@ -62,6 +73,7 @@ impl Finding {
             | Finding::LookAlikeAddress { .. } => Verdict::Doubtful,
             Finding::LookupFailed
             | Finding::AuthorUnknown { .. }
+            | Finding::AnnouncedUnread { .. }
             | Finding::MentionsTickerOnly
             | Finding::DoesNotMentionToken => Verdict::Unverifiable,
             Finding::AuthorMatches { .. }
@@ -79,7 +91,12 @@ impl fmt::Display for Finding {
             Finding::NotFound => write!(f, "tweet introuvable sur X"),
             Finding::DeletedSince => write!(f, "tweet supprimé depuis la dernière vérification"),
             Finding::LookupFailed => write!(f, "X n'a pas pu être interrogé"),
-            Finding::AuthorMatches { author } => write!(f, "écrit par le compte annoncé, {author}"),
+            Finding::AuthorMatches { author } => {
+                write!(
+                    f,
+                    "écrit par {author}, le compte annoncé par le créateur du token : cela ne dit pas si le token est fiable"
+                )
+            }
             Finding::AuthorKnown { author } => {
                 write!(f, "écrit par {author}, un compte de confiance")
             }
@@ -88,6 +105,12 @@ impl fmt::Display for Finding {
             }
             Finding::AuthorUnknown { author } => {
                 write!(f, "{author} est un compte inconnu, peut-être un bot")
+            }
+            Finding::AnnouncedUnread { author } => {
+                write!(
+                    f,
+                    "écrit par {author}, le compte annoncé par le token n'a pas pu être lu"
+                )
             }
             Finding::Imitates { author, known } => write!(f, "{author} imite {known}"),
             Finding::PostedBeforeToken { secs } => {

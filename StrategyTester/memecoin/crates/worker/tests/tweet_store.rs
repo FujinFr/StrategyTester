@@ -129,13 +129,24 @@ async fn a_token_gives_its_ticker_and_its_creation() {
     let store = MongoTweetStore::new(&db);
     assert_eq!(store.token("m").await.unwrap(), None);
     db.collection("tokens")
-        .insert_one(doc! { "mint": "m", "symbol": "PEPE", "name": "x", "createdAt": date(now()) })
+        .insert_one(doc! { "mint": "m", "symbol": "PEPE", "name": "x", "createdAt": date(now()), "metadataCid": "cid" })
         .await
         .unwrap();
+    // stored before the field existed
+    db.collection("tokens")
+        .insert_one(doc! { "mint": "old", "symbol": "OLD", "createdAt": date(now()) })
+        .await
+        .unwrap();
+    let old = store.token("old").await.unwrap().unwrap();
+    assert_eq!(old.metadata_cid, None);
     let token = store.token("m").await.unwrap().unwrap();
     assert_eq!(
-        (token.symbol.as_str(), token.created_at),
-        ("PEPE", date(now()))
+        (
+            token.symbol.as_str(),
+            token.created_at,
+            token.metadata_cid.as_deref()
+        ),
+        ("PEPE", date(now()), Some("cid"))
     );
     db.drop().await.unwrap();
 }

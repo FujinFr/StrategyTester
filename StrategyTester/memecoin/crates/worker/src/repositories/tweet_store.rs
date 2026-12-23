@@ -24,6 +24,8 @@ pub const LEASE: Duration = Duration::from_secs(60);
 pub struct TokenIdentity {
     pub symbol: String,
     pub created_at: bson::DateTime,
+    /// Absent from the tokens stored before 2026-12-23.
+    pub metadata_cid: Option<String>,
 }
 
 /// The result of one try.
@@ -90,7 +92,7 @@ impl TweetStorage for MongoTweetStore {
     async fn token(&self, mint: &str) -> Result<Option<TokenIdentity>, Error> {
         self.tokens
             .find_one(doc! { "mint": mint })
-            .projection(doc! { "symbol": 1, "createdAt": 1 })
+            .projection(doc! { "symbol": 1, "createdAt": 1, "metadataCid": 1 })
             .await
     }
 

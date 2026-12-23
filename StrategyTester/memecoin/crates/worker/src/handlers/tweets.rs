@@ -4,15 +4,16 @@
 //!  POST /tweets/verify ──► `tweetverifications` {pending}
 //!                               │ every TWEET_TICK: take the due ones, one at a time
 //!                               ▼
-//!            lookup (integrations/oembed) ──► verify (core) ──► save the report {done}
-//!                               └ X did not answer: verdict `unverifiable`, tried again later
+//!            lookup (integrations/oembed) ──► account announced by the token (integrations/ipfs)
+//!                               │                 ──► verify (core) ──► save the report {done}
+//!                               └ X or IPFS did not answer: verdict `unverifiable`, tried again later
 //! ```
 
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use memecoin_core::{
-    Finding, Handle, Lookup, TokenClaim, TweetClaim, TweetRef, TweetReport, Verdict,
+    Announced, Finding, Handle, Lookup, TokenClaim, TweetClaim, TweetRef, TweetReport, Verdict,
     parse_tweet_id, verify,
 };
 use mongodb::error::Error;
@@ -20,6 +21,7 @@ use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
+use crate::integrations::ipfs::AnnouncedAccounts;
 use crate::integrations::oembed::TweetLookup;
 use crate::models::TweetRequestDoc;
 use crate::repositories::{CheckedTweet, TokenIdentity, TweetStorage};
@@ -36,12 +38,14 @@ const FIRST_RETRY: Duration = Duration::from_secs(30);
 pub async fn run_tweet_verifications(
     store: impl TweetStorage,
     lookup: impl TweetLookup,
+    accounts: impl AnnouncedAccounts,
     known_accounts: Vec<Handle>,
     cancel: &CancellationToken,
 ) {
     let checker = TweetChecker {
         store,
         lookup,
+        accounts,
         known_accounts,
     };
     let mut ticks = tokio::time::interval(TWEET_TICK);
@@ -60,13 +64,14 @@ pub async fn run_tweet_verifications(
     }
 }
 
-struct TweetChecker<S, L> {
+struct TweetChecker<S, L, A> {
     store: S,
     lookup: L,
+    accounts: A,
     known_accounts: Vec<Handle>,
 }
 
-impl<S: TweetStorage, L: TweetLookup> TweetChecker<S, L> {
+impl<S: TweetStorage, L: TweetLookup, A: AnnouncedAccounts> TweetChecker<S, L, A> {
     async fn answer_all_due(&self) -> Result<(), Error> {
         while let Some(request) = self.store.take_due(Utc::now()).await? {
             self.answer(&request).await?;
@@ -87,11 +92,12 @@ impl<S: TweetStorage, L: TweetLookup> TweetChecker<S, L> {
             None => None,
         };
         let answer: Lookup = self.lookup.lookup(&tweet).await;
+        let announced: Announced = self.announced(&answer, token.as_ref()).await;
         let report: TweetReport = verify(
             &answer,
             &TweetClaim {
                 tweet: &tweet,
-                announced: None,
+                announced: &announced,
                 known_accounts: &self.known_accounts,
                 token: request
                     .mint
@@ -103,13 +109,22 @@ impl<S: TweetStorage, L: TweetLookup> TweetChecker<S, L> {
         info!(tweet = tweet.id, verdict = ?report.verdict, attempt = request.attempts, "tweet checked");
         let now: DateTime<Utc> = Utc::now();
         let checked = CheckedTweet {
-            report,
             posted_at: posted_at(&tweet),
             checked_at: now,
-            retry_at: retry_wait(&answer, request.attempts).map(|wait| now + wait),
+            retry_at: retry_wait(&report, request.attempts).map(|wait| now + wait),
+            report,
             author: author_of(answer),
         };
         self.store.save(request, &checked).await
+    }
+
+    /// Asked only for a tweet that exists: without an author there is nothing to compare.
+    async fn announced(&self, answer: &Lookup, token: Option<&TokenIdentity>) -> Announced {
+        let cid: Option<&String> = token.and_then(|token| token.metadata_cid.as_ref());
+        match (answer, cid) {
+            (Lookup::Found { .. }, Some(cid)) => self.accounts.announced(cid).await,
+            _ => Announced::Nobody,
+        }
     }
 }
 
@@ -146,10 +161,10 @@ fn posted_at(tweet: &TweetRef) -> Option<DateTime<Utc>> {
     DateTime::from_timestamp_millis(tweet.posted_at_ms()?.try_into().ok()?)
 }
 
-/// 30 s, 1 min, 2 min, 4 min, then nothing. Only when X gave no answer: a tweet not found is an answer.
-fn retry_wait(answer: &Lookup, attempts: i64) -> Option<Duration> {
+/// 30 s, 1 min, 2 min, 4 min, then nothing. Only when someone gave no answer: a tweet not found is an answer.
+fn retry_wait(report: &TweetReport, attempts: i64) -> Option<Duration> {
     let is_last = attempts >= MAX_ATTEMPTS;
-    if *answer != Lookup::Unavailable || is_last {
+    if is_last || !report.findings.iter().any(Finding::is_temporary) {
         return None;
     }
     let doublings: u32 = u32::try_from(attempts - 1).unwrap_or(0);

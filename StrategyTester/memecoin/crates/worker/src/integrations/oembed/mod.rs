@@ -1,5 +1,5 @@
 //! X's public oEmbed endpoint: does a tweet exist, who wrote it, what does it say (spec § 4, § 10.3).
-//! No key, no account; the only outbound HTTP call of the worker.
+//! No key, no account.
 //!
 //! ```text
 //!  200 + known shape ──────────────────────────► Found {author, text}
@@ -13,21 +13,18 @@
 mod answer;
 
 use std::future::Future;
-use std::time::Duration;
 
 use memecoin_core::{Handle, Lookup, TweetRef};
-use reqwest::redirect::Policy;
 use reqwest::{Client, Response, StatusCode};
 use tracing::warn;
 
 pub use answer::parse_answer;
 
+use super::http;
+
 /// Address of the endpoint (`publish.twitter.com` redirects here).
 pub const OEMBED_URL: &str = "https://publish.x.com/oembed";
 
-const TIMEOUT: Duration = Duration::from_secs(10);
-/// A real answer is about 1 kB: a longer body is not one, and is not read.
-const MAX_BODY_BYTES: usize = 64 * 1024;
 /// The first tweet ever, served since 2006: a 404 for it says that the endpoint is broken.
 const WITNESS: TweetRef = TweetRef {
     id: 20,
@@ -48,12 +45,8 @@ pub struct OembedClient {
 impl OembedClient {
     /// `url` is [`OEMBED_URL`], or a local server in the tests.
     pub fn new(url: impl Into<String>) -> Result<Self, reqwest::Error> {
-        let http: Client = Client::builder()
-            .timeout(TIMEOUT)
-            .redirect(Policy::none())
-            .build()?;
         Ok(Self {
-            http,
+            http: http::client()?,
             url: url.into(),
         })
     }
@@ -74,7 +67,7 @@ impl OembedClient {
         let response: Response = self.http.get(&self.url).query(&query).send().await?;
         match response.status() {
             StatusCode::NOT_FOUND => Ok(Reply::NotFound),
-            StatusCode::OK => Ok(read_body(response)
+            StatusCode::OK => Ok(http::read_body(response)
                 .await?
                 .and_then(|body| parse_answer(&body))
                 .map_or_else(unexpected_shape, |(author, text)| Reply::Tweet {
@@ -115,16 +108,4 @@ enum Reply {
 fn unexpected_shape() -> Reply {
     warn!("X answered 200 with an unexpected body");
     Reply::Unusable
-}
-
-/// The body, `None` when it is too long or not UTF-8. Read piece by piece: a length announced by the server proves nothing.
-async fn read_body(mut response: Response) -> Result<Option<String>, reqwest::Error> {
-    let mut body: Vec<u8> = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
-        if body.len() + chunk.len() > MAX_BODY_BYTES {
-            return Ok(None);
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(String::from_utf8(body).ok())
 }
