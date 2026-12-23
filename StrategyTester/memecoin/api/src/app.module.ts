@@ -18,7 +18,7 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module';
  *   health · tokens · paper   routes: /health, /tokens…, /opportunities, /positions, /portfolio (read side)
  *   wallets      routes: /watched-wallets (POST and DELETE need the admin token)
  *   webhooks     route: POST /webhooks/helius (secret header) → the `jobs` queue
- *   tweets       skeleton: DTOs and interfaces only, services throw 'TODO', no route yet
+ *   tweets       routes: POST /tweets/verify (admin token), /tweets/verifications/:id, /tokens/:mint/tweet-verifications
  * Every route: helmet headers (app.setup.ts) + a per-IP rate limit (ThrottlerGuard).
  * The env is read and validated when this file is imported (config/config.options.ts): a test sets process.env before loading it.
  */
