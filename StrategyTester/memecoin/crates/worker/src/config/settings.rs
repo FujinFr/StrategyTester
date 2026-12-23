@@ -330,6 +330,7 @@ fn tweet_settings(raw: &RawSettings) -> Result<Option<TweetSettings>, SettingsEr
 /// The accounts of the operator's file. Only the default file may be missing (a worker started from
 /// another folder): a path somebody chose must lead somewhere.
 fn known_accounts(chosen: Option<&str>) -> Result<Vec<Handle>, SettingsError> {
+    let chosen: Option<&str> = chosen.filter(|path| !path.is_empty()); // `KNOWN_X_ACCOUNTS_FILE=`
     let path: &str = chosen.unwrap_or(DEFAULT_ACCOUNTS_FILE);
     match fs::read_to_string(path) {
         Ok(text) => accounts_in(path, &text),
@@ -451,6 +452,7 @@ mod tests {
     #[test]
     fn only_the_default_accounts_file_may_be_missing() {
         assert_eq!(known_accounts(None).unwrap(), []);
+        assert_eq!(known_accounts(Some("")).unwrap(), []);
         let error: String = known_accounts(Some("no/such/file"))
             .unwrap_err()
             .to_string();
