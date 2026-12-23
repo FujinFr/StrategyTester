@@ -3,7 +3,7 @@ import { getJson, postJson } from '@/common/api/http';
 import { queryString } from '@/common/api/query-string';
 import type {
   HistoryOrder, PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto,
-  TokenDetailDto, TokenPageDto, TokenStatus,
+  TokenDetailDto, TokenPageDto, TokenStatus, TweetVerificationDto, TweetVerificationListDto, WatchedWalletPageDto,
 } from '../types';
 
 const BASE = '/api/memecoin';
@@ -29,7 +29,18 @@ export function fetchTokenHistory(mint: string, request: PageRequest & { order?:
   );
 }
 
-export function verifyTweet(url: string, mint?: string): Promise<{ jobId: string }> {
+/** The tweets verified for a token, last requested first. */
+export function fetchTweetVerifications(mint: string): Promise<TweetVerificationListDto> {
+  return getJson<TweetVerificationListDto>(`${BASE}/tokens/${encodeURIComponent(mint)}/tweet-verifications`);
+}
+
+/** Watched wallets, newest first, removed ones included. */
+export function fetchWatchedWallets(request: PageRequest = {}): Promise<WatchedWalletPageDto> {
+  return getJson<WatchedWalletPageDto>(`${BASE}/watched-wallets${queryString({ cursor: request.cursor })}`);
+}
+
+// POST /tweets/verify needs the admin token, which must never reach the browser: how a user is recognised is still to decide.
+export function verifyTweet(url: string, mint?: string): Promise<TweetVerificationDto> {
   void [postJson, url, mint];
   throw new Error('TODO verifyTweet');
 }

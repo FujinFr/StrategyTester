@@ -17,6 +17,7 @@ vi.mock('@/common/components/charts/TimeSeriesChart/TimeSeriesChart', () => ({
 vi.mock('../api/memecoin.api');
 const fetchToken = vi.mocked(api.fetchToken);
 const fetchTokenHistory = vi.mocked(api.fetchTokenHistory);
+const fetchTweetVerifications = vi.mocked(api.fetchTweetVerifications);
 
 const snapshot = (capturedAt: string, realSolReserves: string): CurveSnapshotDto => ({
   capturedAt, realSolReserves, virtualSolReserves: '30000000000', virtualTokenReserves: '1073000000000000',
@@ -51,6 +52,8 @@ function renderPage(mint = 'MINT1', state?: unknown) {
 beforeEach(() => {
   fetchToken.mockReset();
   fetchTokenHistory.mockReset();
+  fetchTweetVerifications.mockReset();
+  fetchTweetVerifications.mockResolvedValue({ items: [] });
 });
 
 describe('TokenDetailPage', () => {
@@ -173,6 +176,24 @@ describe('TokenDetailPage', () => {
     await user.click(await screen.findByRole('button', { name: /tous les tokens/i }));
     expect(await screen.findByText('list page')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent('/memecoin?status=watched');
+  });
+
+  it('shows the verified tweets of the token, and keeps the rest when they cannot be read', async () => {
+    fetchToken.mockResolvedValue(detail(null));
+    fetchTokenHistory.mockResolvedValue(history([]));
+    fetchTweetVerifications.mockResolvedValueOnce({ items: [{
+      id: '1', tweetId: '20', account: 'jack', mint: 'MINT1', status: 'done', verdict: 'unverifiable', reasons: ['ne cite pas le token'],
+      author: 'jack', postedAt: null, requestedAt: '2026-12-23T10:00:00.000Z', checkedAt: '2026-12-23T10:00:02.000Z',
+    }] });
+    const { unmount } = renderPage();
+    expect(await screen.findByText('Invérifiable')).toBeInTheDocument();
+    expect(fetchTweetVerifications).toHaveBeenCalledWith('MINT1');
+    unmount();
+
+    fetchTweetVerifications.mockRejectedValue(new HttpError(500, 'boom'));
+    renderPage();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByText('Pepe Two (PEPE2)')).toBeInTheDocument();
   });
 
   it('a refresh that fails keeps the token and its history on screen, and the reading becomes old', async () => {

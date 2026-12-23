@@ -95,6 +95,9 @@ export function isTokenNotFound(error: unknown): boolean {
   return isNotFound(error);
 }
 
+/** The page of the watched wallets, opened from the token list. */
+export const MY_BUYS_PATH = '/memecoin/my-buys';
+
 /** What the list page tells the detail page through the router state: the filter of the list the user came from. */
 export interface DetailLocationState {
   status?: TokenStatus;

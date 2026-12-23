@@ -3,14 +3,14 @@ import { Stack } from '@mui/material';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { NavigateFunction } from 'react-router-dom';
-import { HttpErrorMessage, Loader, PageHeader } from '@/common/components';
+import { Button, HttpErrorMessage, Loader, PageHeader } from '@/common/components';
 import { LoadMoreButton } from '../components/LoadMoreButton';
 import { TokenStatusFilter } from '../components/TokenStatusFilter';
 import { TokenTable } from '../components/TokenTable';
 import { useStatusParam } from '../hooks/useStatusParam';
 import { useTokens } from '../hooks/useTokens';
 import type { TokenDto, TokenStatus } from '../types';
-import { mergeTokenPages, parseStatus, type DetailLocationState } from '../utils/tokens';
+import { mergeTokenPages, MY_BUYS_PATH, parseStatus, type DetailLocationState } from '../utils/tokens';
 
 export default function TokensPage() {
   const navigate: NavigateFunction = useNavigate();
@@ -27,7 +27,12 @@ export default function TokensPage() {
   return (
     <Stack spacing={3}>
       <PageHeader overline="Memecoins" title="Tokens" subtitle="Les tokens Pump.fun détectés, du plus récent au plus ancien."
-        actions={<TokenStatusFilter value={status} onChange={setStatus} />} />
+        actions={(
+          <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <TokenStatusFilter value={status} onChange={setStatus} />
+            <Button variant="ghost" onClick={() => void navigate(MY_BUYS_PATH)}>Mes achats →</Button>
+          </Stack>
+        )} />
       <Loader active={query.isPending} label="Chargement des tokens" />
       {query.isError && <HttpErrorMessage error={query.error} />}
       {query.data && (

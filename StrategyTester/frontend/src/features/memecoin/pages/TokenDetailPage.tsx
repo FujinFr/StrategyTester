@@ -1,4 +1,4 @@
-// Token detail: identity, price and latest curve snapshot, history chart; refreshed by itself. An unknown mint is a clean 404 state.
+// Token detail: identity, price and latest curve snapshot, history chart, verified tweets; refreshed by itself. An unknown mint is a clean 404 state.
 import { Stack } from '@mui/material';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { Location, NavigateFunction, Params } from 'react-router-dom';
@@ -6,7 +6,9 @@ import { Button, Card, HttpErrorMessage, Loader, PageHeader } from '@/common/com
 import { CurveHistory } from '../components/CurveHistory';
 import { CurveSnapshotPanel } from '../components/CurveSnapshotPanel';
 import { TokenInfo } from '../components/TokenInfo';
+import { TweetVerificationTable } from '../components/TweetVerificationTable';
 import { useCurveHistory, useToken, type CurveHistoryState } from '../hooks/useTokens';
+import { useTweetVerifications } from '../hooks/useTweets';
 import { isTokenNotFound, listPath, refreshInterval } from '../utils/tokens';
 
 export default function TokenDetailPage() {
@@ -17,6 +19,7 @@ export default function TokenDetailPage() {
   const checkedAt: number = Math.max(tokenQuery.dataUpdatedAt, tokenQuery.errorUpdatedAt);
   // asked for a token known to exist, even when a later refresh of that token fails
   const history: CurveHistoryState = useCurveHistory(mint, tokenQuery.data !== undefined, refreshInterval(tokenQuery.data, checkedAt));
+  const tweets = useTweetVerifications(mint, tokenQuery.data !== undefined);
 
   const backToList = () => void navigate(listPath(location.state));
   const back = <Button variant="ghost" onClick={backToList}>← Tous les tokens</Button>;
@@ -34,6 +37,11 @@ export default function TokenDetailPage() {
           <Card title="Token"><TokenInfo token={tokenQuery.data} /></Card>
           <Card title="Dernier snapshot de la courbe"><CurveSnapshotPanel snapshot={tokenQuery.data.latestSnapshot} checkedAt={checkedAt} /></Card>
           <Card title="La courbe dans le temps"><CurveHistory {...history} resetKey={mint} /></Card>
+          <Card title="Tweets vérifiés">
+            <Loader active={tweets.isPending} label="Chargement des tweets vérifiés" />
+            {tweets.isError && <HttpErrorMessage error={tweets.error} />}
+            {tweets.data && <TweetVerificationTable verifications={tweets.data.items} />}
+          </Card>
         </>
       )}
     </Stack>

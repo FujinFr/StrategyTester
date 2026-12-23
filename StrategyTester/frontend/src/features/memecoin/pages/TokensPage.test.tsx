@@ -199,4 +199,11 @@ describe('TokensPage', () => {
     await user.click(await screen.findByRole('button', { name: 'SYM7' }));
     expect(await screen.findByTestId('detail-state')).toHaveTextContent('{"status":"rejected"}');
   });
+
+  it('leads to the watched wallets', async () => {
+    fetchTokens.mockResolvedValue(page([]));
+    renderPage();
+    await userEvent.setup().click(screen.getByRole('button', { name: /mes achats/i }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/my-buys');
+  });
 });
