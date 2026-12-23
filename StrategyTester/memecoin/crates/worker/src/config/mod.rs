@@ -6,6 +6,11 @@
 //!  (MONGODB_URI, PUMPPORTAL_WS_URL,       (Secret URLs,          (no default lives anywhere else)
 //!   HELIUS_WS_URL, SNAPSHOT_*, …)          SnapshotSettings)
 //! ```
+mod logging;
 mod settings;
 
-pub use settings::{Secret, Settings, SettingsError, SnapshotSettings, ws_host_for_logs};
+pub use logging::without_secrets;
+pub use settings::{
+    PaperSettings, Secret, Settings, SettingsError, SnapshotSettings, TweetSettings,
+    ws_host_for_logs,
+};

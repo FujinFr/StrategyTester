@@ -4,9 +4,11 @@
 //! middle of an ingestion. Secrets never reach the logs: see [`Secret`].
 
 use std::fmt;
+use std::num::NonZeroU64;
 use std::time::Duration;
 
 use config::{Config, Environment};
+use memecoin_core::{Handle, PaperConfig, ValidPaperConfig};
 use mongodb::options::ConnectionString;
 use serde::Deserialize;
 use thiserror::Error;
@@ -69,6 +71,11 @@ struct RawSettings {
     snapshot_max_live: u64,
     helius_monthly_credits: u64,
     helius_budget_percent: u64,
+    paper_enabled: bool,
+    paper_initial_capital_lamports: u64,
+    tweet_lookup_provider: String,
+    ipfs_gateway_url: String,
+    known_x_accounts: String,
 }
 
 /// Validated settings.
@@ -85,6 +92,27 @@ pub struct Settings {
     pub idle_timeout: Duration,
     /// Curve snapshots (ADR-018); `None` when `HELIUS_WS_URL` is not set.
     pub snapshots: Option<SnapshotSettings>,
+    /// Paper trading (simulated positions only); `None` unless `PAPER_ENABLED` is `true`.
+    pub paper: Option<PaperSettings>,
+    /// Tweet verification; `None` when `TWEET_LOOKUP_PROVIDER` is `none`.
+    pub tweets: Option<TweetSettings>,
+}
+
+/// Settings of the tweet verification. No key: X's oEmbed endpoint is public.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TweetSettings {
+    /// Accounts the operator trusts; their imitations are reported.
+    pub known_accounts: Vec<Handle>,
+    /// `https://host/ipfs`, where the metadata of a token is read. Public gateways close: a setting.
+    pub ipfs_gateway: String,
+}
+
+/// Settings of the paper trading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PaperSettings {
+    pub simulation: ValidPaperConfig,
+    /// Base of the drawdown. Same variable as the API: give both the same value.
+    pub initial_capital_lamports: NonZeroU64,
 }
 
 /// Settings of the curve-snapshot feed (Helius websocket, `accountSubscribe` per new token).
@@ -92,7 +120,8 @@ pub struct Settings {
 pub struct SnapshotSettings {
     /// Carries the API key in its query string: a [`Secret`], only the host is ever logged.
     pub helius_ws_url: Secret,
-    /// How long a new token's curve is followed. Default 2 min (scalping the first minutes);
+    /// How long a new token's curve is followed. Default 190 s: a 3 min paper position and its
+    /// two latencies (scalping the first minutes);
     /// up to 1 day for a paid tier, so it is a setting and not a constant.
     pub window: Duration,
     /// Shorter window used for new tokens while the credit meter is degraded.
@@ -123,12 +152,19 @@ impl Settings {
             .set_default("reconnect_min_ms", 1_000_i64)?
             .set_default("reconnect_max_ms", 60_000_i64)?
             .set_default("idle_timeout_secs", 120_i64)?
-            .set_default("snapshot_window_secs", 120_i64)?
+            // 3 min, the longest a paper position is held, plus one latency (5 s) to buy and one to sell
+            .set_default("snapshot_window_secs", 190_i64)?
             .set_default("snapshot_degraded_window_secs", 60_i64)?
             .set_default("snapshot_max_live", 900_i64)?
             .set_default("helius_monthly_credits", 1_000_000_i64)?
             .set_default("helius_budget_percent", 80_i64)?
-            .add_source(env.try_parsing(true))
+            .set_default("paper_enabled", false)?
+            .set_default("paper_initial_capital_lamports", 10_000_000_000_i64)?
+            .set_default("tweet_lookup_provider", "oembed")?
+            // ipfs.io and dweb.link answer 429 to every program since 2026; Filebase allows 200 requests a minute
+            .set_default("ipfs_gateway_url", "https://ipfs.filebase.io/ipfs")?
+            .set_default("known_x_accounts", "")?
+            .add_source(env)
             .build()?
             .try_deserialize()?;
         Self::validate(raw)
@@ -150,8 +186,11 @@ impl Settings {
             return Err(invalid("IDLE_TIMEOUT_SECS", "must be greater than zero"));
         }
         let snapshots = snapshot_settings(&raw)?;
+        let paper = paper_settings(&raw, snapshots.as_ref())?;
         Ok(Self {
+            tweets: tweet_settings(&raw)?,
             snapshots,
+            paper,
             mongodb_uri: raw.mongodb_uri,
             mongodb_database,
             pumpportal_ws_url: raw.pumpportal_ws_url,
@@ -224,6 +263,96 @@ fn snapshot_settings(raw: &RawSettings) -> Result<Option<SnapshotSettings>, Sett
     }))
 }
 
+/// The core's defaults, with the longest holding time cut to what the snapshots cover: a curve is
+/// followed for `SNAPSHOT_WINDOW_SECS` after its token appears, and a sale after that has no price.
+/// The buy and the sale each come one latency after their decision. The shorter window used while the
+/// credits run low is not taken into account: those positions may end without a price.
+fn paper_settings(
+    raw: &RawSettings,
+    snapshots: Option<&SnapshotSettings>,
+) -> Result<Option<PaperSettings>, SettingsError> {
+    if !raw.paper_enabled {
+        return Ok(None);
+    }
+    let snapshots: &SnapshotSettings = snapshots.ok_or_else(|| {
+        invalid(
+            "PAPER_ENABLED",
+            "needs the curve snapshots: set HELIUS_WS_URL",
+        )
+    })?;
+    let defaults = PaperConfig::default();
+    let covered: u64 = snapshots
+        .window
+        .as_secs()
+        .saturating_sub(2 * defaults.latency_secs);
+    let config = PaperConfig {
+        max_duration_secs: defaults.max_duration_secs.min(covered),
+        ..defaults
+    };
+    let simulation: ValidPaperConfig = config.validate().map_err(|_| {
+        invalid(
+            "SNAPSHOT_WINDOW_SECS",
+            "too short for paper trading: a position could not be bought and sold within it",
+        )
+    })?;
+    // Above i64::MAX the `config` crate reads a number as a float, which rounds it.
+    let initial_capital_lamports: NonZeroU64 = NonZeroU64::new(raw.paper_initial_capital_lamports)
+        .filter(|capital| i64::try_from(capital.get()).is_ok())
+        .ok_or_else(|| {
+            invalid(
+                "PAPER_INITIAL_CAPITAL_LAMPORTS",
+                "must be between 1 and 9223372036854775807",
+            )
+        })?;
+    Ok(Some(PaperSettings {
+        simulation,
+        initial_capital_lamports,
+    }))
+}
+
+fn tweet_settings(raw: &RawSettings) -> Result<Option<TweetSettings>, SettingsError> {
+    match raw.tweet_lookup_provider.as_str() {
+        "none" => Ok(None),
+        "oembed" => Ok(Some(TweetSettings {
+            known_accounts: known_accounts(&raw.known_x_accounts)?,
+            ipfs_gateway: ipfs_gateway(&raw.ipfs_gateway_url)?,
+        })),
+        _ => Err(invalid("TWEET_LOOKUP_PROVIDER", "must be oembed or none")),
+    }
+}
+
+/// `elonmusk, @pumpdotfun`: a misspelt name would silently protect nobody, so it stops the start.
+fn known_accounts(list: &str) -> Result<Vec<Handle>, SettingsError> {
+    list.split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(Handle::new)
+        .collect::<Option<Vec<Handle>>>()
+        .ok_or_else(|| {
+            invalid(
+                "KNOWN_X_ACCOUNTS",
+                "must be account names separated by commas (letters, digits, _, 15 at most)",
+            )
+        })
+}
+
+/// A CID is added at its end: no query, no fragment.
+fn ipfs_gateway(url: &str) -> Result<String, SettingsError> {
+    let refused = || {
+        invalid(
+            "IPFS_GATEWAY_URL",
+            "must look like https://host/ipfs, without ? nor #",
+        )
+    };
+    let uri: Uri = url.parse().map_err(|_| refused())?;
+    let is_clean = uri.scheme_str() == Some("https") && !url.contains(['?', '#', '@']);
+    if is_clean {
+        Ok(url.to_owned())
+    } else {
+        Err(refused())
+    }
+}
+
 /// A websocket URL: `ws://` or `wss://` with a host. `variable` names it in the error.
 fn check_ws_url(variable: &'static str, url: &str) -> Result<(), SettingsError> {
     let uri: Uri = url
@@ -270,6 +399,43 @@ mod tests {
     }
 
     const GOOD_URI: &str = "mongodb://user:s3cret@localhost:27017/memecoin";
+
+    #[test]
+    fn tweets_are_looked_up_on_oembed_unless_told_otherwise() {
+        let with = |pairs: &[(&str, &str)]| {
+            let mut all = vec![("MONGODB_URI", "mongodb://localhost/memecoin")];
+            all.extend_from_slice(pairs);
+            Settings::from_environment(env(&all)).map(|settings| settings.tweets)
+        };
+        let known_accounts = |list| {
+            with(&[("KNOWN_X_ACCOUNTS", list)])
+                .unwrap()
+                .unwrap()
+                .known_accounts
+        };
+        assert_eq!(with(&[]).unwrap().unwrap().known_accounts, []);
+        assert_eq!(
+            known_accounts(" elonmusk, @pumpdotfun ,"),
+            ["elonmusk", "pumpdotfun"].map(|name| Handle::new(name).unwrap())
+        );
+        // read as a number by the environment, still a name
+        // names that look like numbers stay as typed
+        for name in ["123", "007", "1e5", "TRUE"] {
+            assert_eq!(known_accounts(name), [Handle::new(name).unwrap()]);
+        }
+        assert_eq!(with(&[("TWEET_LOOKUP_PROVIDER", "none")]).unwrap(), None);
+        assert!(with(&[("TWEET_LOOKUP_PROVIDER", "xai")]).is_err());
+        assert!(with(&[("KNOWN_X_ACCOUNTS", "elon musk")]).is_err());
+        for gateway in [
+            "http://x.io/ipfs",
+            "x.io/ipfs",
+            "https://x.io/ipfs?key=1",
+            "https://user@x.io/ipfs",
+            "",
+        ] {
+            assert!(with(&[("IPFS_GATEWAY_URL", gateway)]).is_err(), "{gateway}");
+        }
+    }
 
     #[test]
     fn defaults_apply_and_database_comes_from_the_uri() {
@@ -326,6 +492,77 @@ mod tests {
 
     const HELIUS: &str = "wss://mainnet.helius-rpc.com/?api-key=HELIUSKEY";
 
+    fn paper(pairs: &[(&str, &str)]) -> Result<Option<PaperSettings>, SettingsError> {
+        let pairs = [&[("MONGODB_URI", GOOD_URI)], pairs].concat();
+        Settings::from_environment(env(&pairs)).map(|settings| settings.paper)
+    }
+
+    #[test]
+    fn paper_trading_is_off_unless_asked_for() {
+        assert_eq!(paper(&[("HELIUS_WS_URL", HELIUS)]).unwrap(), None);
+        let off = [("HELIUS_WS_URL", HELIUS), ("PAPER_ENABLED", "false")];
+        assert_eq!(paper(&off).unwrap(), None);
+    }
+
+    #[test]
+    fn a_paper_position_is_sold_before_its_curve_stops_being_followed() {
+        for (window, expected) in [("120", 110), ("11", 1), ("86400", 180)] {
+            let config = paper(&[
+                ("HELIUS_WS_URL", HELIUS),
+                ("PAPER_ENABLED", "true"),
+                ("SNAPSHOT_WINDOW_SECS", window),
+                ("SNAPSHOT_DEGRADED_WINDOW_SECS", "10"),
+            ]);
+            assert_eq!(
+                config.unwrap().unwrap().simulation.max_duration_secs,
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn the_default_window_covers_the_longest_paper_position() {
+        let config = paper(&[("HELIUS_WS_URL", HELIUS), ("PAPER_ENABLED", "true")]);
+        let longest = PaperConfig::default().max_duration_secs;
+        assert_eq!(
+            config.unwrap().unwrap().simulation.max_duration_secs,
+            longest
+        );
+    }
+
+    #[test]
+    fn the_initial_capital_is_exact_or_refused() {
+        let capital = |value: &str| {
+            paper(&[
+                ("HELIUS_WS_URL", HELIUS),
+                ("PAPER_ENABLED", "true"),
+                ("PAPER_INITIAL_CAPITAL_LAMPORTS", value),
+            ])
+            .map(|paper| paper.unwrap().initial_capital_lamports.get())
+        };
+        assert_eq!(capital("9007199254740993").unwrap(), 9_007_199_254_740_993);
+        for bad in ["0", "18446744073709551615", "-1", "ten"] {
+            assert!(capital(bad).is_err(), "{bad}");
+        }
+        let default = paper(&[("HELIUS_WS_URL", HELIUS), ("PAPER_ENABLED", "true")]);
+        let default: PaperSettings = default.unwrap().unwrap();
+        assert_eq!(default.initial_capital_lamports.get(), 10_000_000_000);
+    }
+
+    #[test]
+    fn paper_trading_needs_the_snapshots_and_a_long_enough_window() {
+        let without_helius = paper(&[("PAPER_ENABLED", "true")]).unwrap_err();
+        assert!(without_helius.to_string().contains("PAPER_ENABLED"));
+        let too_short = paper(&[
+            ("HELIUS_WS_URL", HELIUS),
+            ("PAPER_ENABLED", "true"),
+            ("SNAPSHOT_WINDOW_SECS", "10"),
+            ("SNAPSHOT_DEGRADED_WINDOW_SECS", "10"),
+        ]);
+        let message = too_short.unwrap_err().to_string();
+        assert!(message.contains("SNAPSHOT_WINDOW_SECS"), "{message}");
+    }
+
     #[test]
     fn snapshots_are_off_without_a_helius_url() {
         let s = Settings::from_environment(env(&[("MONGODB_URI", GOOD_URI)])).unwrap();
@@ -337,14 +574,14 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_defaults_are_two_minutes_then_one_under_budget_pressure() {
+    fn snapshot_defaults_cover_a_position_then_one_minute_under_budget_pressure() {
         let s = Settings::from_environment(env(&[
             ("MONGODB_URI", GOOD_URI),
             ("HELIUS_WS_URL", HELIUS),
         ]))
         .unwrap();
         let snap = s.snapshots.unwrap();
-        assert_eq!(snap.window, Duration::from_secs(120));
+        assert_eq!(snap.window, Duration::from_secs(190));
         assert_eq!(snap.degraded_window, Duration::from_secs(60));
         assert_eq!(snap.max_live, 900);
         assert_eq!(snap.monthly_credits, 1_000_000);
@@ -380,7 +617,7 @@ mod tests {
             ),
             (
                 "SNAPSHOT_DEGRADED_WINDOW_SECS",
-                "121",
+                "191",
                 "SNAPSHOT_DEGRADED_WINDOW_SECS",
             ),
             ("SNAPSHOT_MAX_LIVE", "0", "SNAPSHOT_MAX_LIVE"),
