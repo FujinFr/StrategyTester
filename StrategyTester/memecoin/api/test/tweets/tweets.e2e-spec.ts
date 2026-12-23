@@ -100,6 +100,23 @@ if (!docker) {
     expect(await Verifications.findOne().lean().exec()).toMatchObject({ attempts: 0 });
   });
 
+  it('asks again after a minute when X never answered, even about a tweet found long ago', async () => {
+    const now: number = Date.now();
+    const finishAs = (ageMs: number, lastFoundAgeMs: number | null) => Verifications.updateMany({}, { $set: {
+      status: 'done', verdict: 'unverifiable', reasons: ['x'], attempts: 5, checkedAt: new Date(now - ageMs),
+      lastFoundAt: lastFoundAgeMs === null ? null : new Date(now - lastFoundAgeMs),
+    } });
+    const statusAfter = async (ageMs: number, lastFoundAgeMs: number | null) => {
+      await finishAs(ageMs, lastFoundAgeMs);
+      return ((await verify({ url: 'https://x.com/jack/status/20' }).expect(202)).body as { status: string }).status;
+    };
+    await verify({ url: 'https://x.com/jack/status/20' }).expect(202);
+    expect(await statusAfter(30_000, null)).toBe('done');
+    expect(await statusAfter(120_000, null)).toBe('pending');
+    expect(await statusAfter(120_000, 86_400_000)).toBe('pending');
+    expect(await statusAfter(120_000, 120_000)).toBe('done'); // found, only unrelated to the token
+  });
+
   it('lists the verifications of a token, last requested first', async () => {
     await verify({ url: 'https://x.com/i/status/20', mint: MINT });
     await verify({ url: URL_OF_JACK, mint: MINT });

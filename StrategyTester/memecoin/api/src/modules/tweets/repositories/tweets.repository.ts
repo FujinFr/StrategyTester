@@ -6,6 +6,9 @@ import { isDuplicateKeyError } from '../../../utils/mongo-errors';
 import { TweetVerification } from '../entities/tweet-verification.entity';
 import type { ITweetVerificationKey, ITweetVerificationRecord } from '../interfaces/tweet-records.interface';
 
+/** A tweet X did find has `lastFoundAt` = `checkedAt`, one it does not know is `fake_or_deleted`. */
+const X_NEVER_ANSWERED = { verdict: 'unverifiable', $expr: { $ne: ['$lastFoundAt', '$checkedAt'] } } as const;
+
 @Injectable()
 export class TweetsRepository {
   constructor(@InjectModel(TweetVerification.name) private readonly verificationModel: Model<ITweetVerificationRecord>) {}
@@ -34,11 +37,14 @@ export class TweetsRepository {
     }
   }
 
-  /** Asks for a new check of a finished verification, unless its report is newer than `checkedBefore`. The former report stays readable. */
-  async askAgain(key: ITweetVerificationKey, checkedBefore: Date, now: Date): Promise<ITweetVerificationRecord | null> {
+  /**
+   * Asks for a new check of a finished verification, unless its report is newer than `checkedBefore`, or than `failedBefore`
+   * when X never answered: that report says nothing of the tweet. The former report stays readable.
+   */
+  async askAgain(key: ITweetVerificationKey, checkedBefore: Date, failedBefore: Date, now: Date): Promise<ITweetVerificationRecord | null> {
     return this.verificationModel
       .findOneAndUpdate(
-        { ...identity(key), status: 'done', checkedAt: { $lt: checkedBefore } },
+        { ...identity(key), status: 'done', $or: [{ checkedAt: { $lt: checkedBefore } }, { ...X_NEVER_ANSWERED, checkedAt: { $lt: failedBefore } }] },
         { $set: { status: 'pending', attempts: 0, requestedAt: now, nextAttemptAt: now } },
         { returnDocument: 'after' },
       )

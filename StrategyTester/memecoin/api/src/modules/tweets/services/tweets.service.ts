@@ -9,6 +9,8 @@ import { parseTweetUrl } from '../utils/tweet-url.utils';
 
 /** A report younger than this is served as it is: X must not be asked twice for the same thing (spec §5). */
 const REPORT_FRESH_FOR_MS = 10 * 60_000;
+/** Same, when X never answered: soon enough to be useful, late enough to leave X alone. */
+const FAILURE_FRESH_FOR_MS = 60_000;
 const MAX_LISTED = 50;
 
 @Injectable()
@@ -20,10 +22,12 @@ export class TweetsService {
     const key: ITweetVerificationKey = { ...parseTweetUrl(body.url), mint: body.mint ?? null };
     const now = new Date();
     const checkedBefore = new Date(now.getTime() - REPORT_FRESH_FOR_MS);
+    const failedBefore = new Date(now.getTime() - FAILURE_FRESH_FOR_MS);
     const record: ITweetVerificationRecord | null =
-      (await this.tweetsRepository.askAgain(key, checkedBefore, now))
+      (await this.tweetsRepository.askAgain(key, checkedBefore, failedBefore, now))
+      ?? (await this.tweetsRepository.findByKey(key))
       ?? (await this.tweetsRepository.insert(key, now))
-      ?? (await this.tweetsRepository.findByKey(key));
+      ?? (await this.tweetsRepository.findByKey(key)); // another request inserted it meanwhile
     return toTweetVerificationDto(found(record));
   }
 

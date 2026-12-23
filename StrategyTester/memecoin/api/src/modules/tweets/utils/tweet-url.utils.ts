@@ -4,6 +4,8 @@ import { InvalidTweetUrlError } from '../errors/tweets.errors';
 import type { ITweetRef } from '../interfaces/tweet-records.interface';
 
 const HOSTS: ReadonlySet<string> = new Set(['x.com', 'www.x.com', 'mobile.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com']);
+// `URL` forgives a user, a port, a backslash or a tab inside a link: the Rust parser does not.
+const PLAIN_LINK = /^https?:\/\/[a-z.]+(?:[/?#][^\\\t\r\n]*)?$/i;
 const ACCOUNT = /^[a-z0-9_]{1,15}$/;
 const ID = /^\d{1,20}$/;
 const MAX_ID: bigint = 2n ** 63n - 1n;
@@ -22,8 +24,9 @@ export function parseTweetUrl(text: string): ITweetRef {
 
 /** The host must match exactly: `x.com.evil.io` and `x.com@evil.io` are other sites. */
 function pathSegments(text: string): string[] {
-  const url: URL | null = URL.parse(text);
-  if (url === null || !['https:', 'http:'].includes(url.protocol) || !HOSTS.has(url.host)) {
+  const link: string = text.trim();
+  const url: URL | null = PLAIN_LINK.test(link) ? URL.parse(link) : null;
+  if (url === null || !HOSTS.has(url.host)) {
     throw new InvalidTweetUrlError();
   }
   return url.pathname.split('/').filter((segment) => segment !== '');
