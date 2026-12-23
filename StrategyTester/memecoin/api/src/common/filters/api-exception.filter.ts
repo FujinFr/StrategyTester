@@ -8,7 +8,7 @@ import type { HttpArgumentsHost } from '@nestjs/common/interfaces';
 import { STATUS_CODES } from 'node:http';
 import type { Request, Response } from 'express';
 import { CursorMismatchError, InvalidCursorError } from '../pagination/errors/pagination.errors';
-import { PositionNotFoundError } from '../../modules/paper/errors/paper.errors';
+import { PerformanceNotFoundError, PositionNotFoundError } from '../../modules/paper/errors/paper.errors';
 import { InvalidInstantError, InvalidTimeRangeError, TokenNotFoundError } from '../../modules/tokens/errors/tokens.errors';
 import { InvalidTweetUrlError, TweetVerificationNotFoundError } from '../../modules/tweets/errors/tweets.errors';
 import { WalletAlreadyWatchedError, WalletNotFoundError } from '../../modules/wallets/errors/wallets.errors';
@@ -56,8 +56,8 @@ function domainErrorStatus(error: Error): number | undefined {
     || error instanceof InvalidTimeRangeError || error instanceof InvalidInstantError || error instanceof InvalidTweetUrlError) {
     return HttpStatus.BAD_REQUEST;
   }
-  if (error instanceof TokenNotFoundError || error instanceof PositionNotFoundError || error instanceof WalletNotFoundError
-    || error instanceof TweetVerificationNotFoundError) {
+  if (error instanceof TokenNotFoundError || error instanceof PositionNotFoundError || error instanceof PerformanceNotFoundError
+    || error instanceof WalletNotFoundError || error instanceof TweetVerificationNotFoundError) {
     return HttpStatus.NOT_FOUND;
   }
   if (error instanceof WalletAlreadyWatchedError) {
