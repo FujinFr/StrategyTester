@@ -1,10 +1,10 @@
-// GET /positions, /positions/:id, /portfolio (spec §14): one line each, delegated to PaperService. Read-only.
-// /performance and POST /paper-trading/start|stop (admin) have no route yet.
+// GET /positions, /positions/:id, /portfolio, /performance (spec §14): one line each, delegated to PaperService. Read-only.
+// POST /paper-trading/start|stop (admin) have no route yet.
 // Live updates later: Server-Sent Events (@Sse) + EventSource on the front.
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ListPositionsQueryDto, PositionParamsDto } from '../dto/paper.dto';
-import { PortfolioDto, PositionDetailDto, PositionPageDto } from '../dto/paper-response.dto';
+import { PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto } from '../dto/paper-response.dto';
 import { PaperService } from '../services/paper.service';
 
 @ApiTags('Paper trading')
@@ -34,5 +34,13 @@ export class PaperController {
   @Get('portfolio')
   portfolio(): Promise<PortfolioDto> {
     return this.paperService.portfolio();
+  }
+
+  @ApiOperation({ summary: 'Results of the closed paper positions: win rate, expectancy, profit factor, drawdown' })
+  @ApiOkResponse({ type: PerformanceDto })
+  @ApiNotFoundResponse({ description: 'No result computed yet' })
+  @Get('performance')
+  performance(): Promise<PerformanceDto> {
+    return this.paperService.performance();
   }
 }

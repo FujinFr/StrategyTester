@@ -29,6 +29,14 @@ export function decodeCursor(cursor: string, order?: string): ICursor {
   return { at: date, id: new Types.ObjectId(id) };
 }
 
+/**
+ * Filter of the rows after `after` in a list sorted by (`field`, _id), both descending.
+ * The `$lte` is redundant for the result but not for the plan: with the `$or` alone, Mongo may read each branch from another index, then sort in memory.
+ */
+export function descendingAfter(field: string, after: ICursor): Record<string, unknown> {
+  return { [field]: { $lte: after.at }, $or: [{ [field]: { $lt: after.at } }, { _id: { $lt: after.id } }] };
+}
+
 /** One query asks for `limit + 1` rows: the extra one only says there is a next page, and is not served. */
 export function splitPage<T>(rows: T[], limit: number): { page: T[]; hasMore: boolean } {
   return { page: rows.slice(0, limit), hasMore: rows.length > limit };

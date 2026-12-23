@@ -789,3 +789,103 @@ fn request_ids_are_never_reused() {
     assert_eq!(ids.len(), 4, "ids: {ids:?}");
     assert!(ids.windows(2).all(|pair| pair[0] < pair[1]), "ids: {ids:?}");
 }
+
+// ── shutdown ───────────────────────────────────────────────────────────────────────────────
+
+#[test]
+fn shutdown_unsubscribes_every_active_subscription_and_forgets_every_token() {
+    let t0 = Instant::now();
+    let mut tracker = following(t0); // MINT, active on SUB
+    let Some(Action::Subscribe { request_id, .. }) = tracker.start("MintB", "CurveB", t0, WINDOW)
+    else {
+        panic!("a new token must be subscribed");
+    };
+    tracker.on_subscribe_ack(request_id, SUB + 1, t0);
+    tracker.start("MintC", "CurveC", t0, WINDOW); // pending: no subscription to close yet
+
+    let actions = tracker.shutdown();
+
+    assert_eq!(actions.len(), 2, "{actions:?}");
+    assert!(actions.iter().any(|a| is_unsubscribe_of(a, SUB)));
+    assert!(actions.iter().any(|a| is_unsubscribe_of(a, SUB + 1)));
+    assert_eq!(tracker.live(), 0);
+    assert_eq!(tracker.next_deadline(), None);
+    assert_eq!(tracker.stats().shut_down, 3);
+}
+
+#[test]
+fn shutdown_of_an_idle_tracker_does_nothing() {
+    let mut tracker = Tracker::new(900);
+    assert!(tracker.shutdown().is_empty());
+    assert_eq!(tracker.stats().shut_down, 0);
+}
+
+#[test]
+fn a_frame_arriving_after_shutdown_is_counted_as_late_not_written() {
+    let t0 = Instant::now();
+    let mut tracker = following(t0);
+    let ended = tracker.shutdown();
+    assert_late_frames_are_dropped(tracker, &ended, t0);
+}
+
+// ── capture instants ───────────────────────────────────────────────────────────────────────
+
+fn written_instants(actions: &[Action]) -> Vec<DateTime<Utc>> {
+    actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Write(snapshot) => Some(snapshot.captured_at),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn two_states_received_in_the_same_millisecond_get_distinct_capture_instants() {
+    let t0 = Instant::now();
+    let mut tracker = following(t0);
+    let instant = wall();
+
+    let first = tracker.on_account(&update(100, &state(31_000_000_000)), t0, instant);
+    let second = tracker.on_account(&update(101, &state(32_000_000_000)), t0, instant);
+    // Even a wall clock that stepped back does not repeat or reverse an instant.
+    let third = tracker.on_account(
+        &update(102, &state(33_000_000_000)),
+        t0,
+        instant - chrono::Duration::seconds(5),
+    );
+
+    let instants: Vec<DateTime<Utc>> = [first, second, third]
+        .iter()
+        .flat_map(|actions| written_instants(actions))
+        .collect();
+    assert_eq!(instants.len(), 3);
+    assert_eq!(instants[0], instant, "the first keeps its real instant");
+    assert!(
+        instants[0].timestamp_millis() < instants[1].timestamp_millis()
+            && instants[1].timestamp_millis() < instants[2].timestamp_millis(),
+        "{instants:?}"
+    );
+}
+
+#[test]
+fn a_later_frame_keeps_its_own_capture_instant() {
+    let t0 = Instant::now();
+    let mut tracker = following(t0);
+    let later = wall() + chrono::Duration::seconds(3);
+
+    tracker.on_account(&update(100, &state(31_000_000_000)), t0, wall());
+    let actions = tracker.on_account(&update(101, &state(32_000_000_000)), t0, later);
+
+    assert_eq!(written_instants(&actions), vec![later]);
+}
+
+#[test]
+fn after_a_shutdown_a_new_token_waits_for_a_connection() {
+    let t0 = Instant::now();
+    let mut tracker = following(t0);
+    tracker.shutdown();
+
+    assert_eq!(tracker.start("MintB", "CurveB", t0, WINDOW), None);
+    assert_eq!(tracker.live(), 1);
+}
