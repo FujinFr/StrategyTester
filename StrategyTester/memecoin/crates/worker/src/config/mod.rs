@@ -12,5 +12,5 @@ mod settings;
 pub use logging::without_secrets;
 pub use settings::{
     AnalysisSettings, FIRST_VERDICT_SECS, PaperSettings, Secret, Settings, SettingsError,
-    SnapshotSettings, TweetSettings, ws_host_for_logs,
+    SnapshotSettings, TweetSettings, WebhookSettings, ws_host_for_logs,
 };

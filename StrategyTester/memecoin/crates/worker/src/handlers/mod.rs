@@ -23,6 +23,8 @@
 //!
 //! `wallets::run_wallet_events` reads the events Helius sent about the watched wallets, on its own too.
 //!
+//! `webhook_sync::run_webhook_sync` tells Helius which wallets to watch (`HELIUS_WEBHOOK_SYNC=true`).
+//!
 //! `socket` holds what both share: opening a connection, reading it and the way a session ends.
 mod analysis;
 mod analysis_sink;
@@ -41,6 +43,7 @@ mod tweets_tests;
 mod wallets;
 #[cfg(test)]
 mod wallets_tests;
+mod webhook_sync;
 
 pub use analysis::{AnalysisConfig, run_analysis};
 pub use analysis_sink::{
@@ -58,3 +61,4 @@ pub use signal_sink::{BASELINE_REASON, SIGNAL_QUEUE, SignalSender, SignalSink, s
 pub use snapshot_writer::{DRAIN_TIMEOUT, WRITE_ATTEMPTS, WRITE_TIMEOUT, WriterStats};
 pub use tweets::{BETWEEN_LOOKUPS, MAX_ATTEMPTS, TWEET_TICK, run_tweet_verifications};
 pub use wallets::{LinkedTweetRequests, MAX_JOB_ATTEMPTS, WALLET_TICK, run_wallet_events};
+pub use webhook_sync::{SYNC_TICK, run_webhook_sync};

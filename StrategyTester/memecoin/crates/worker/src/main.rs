@@ -4,20 +4,21 @@
 use anyhow::{Context, Result};
 use memecoin_worker::config::{
     AnalysisSettings, FIRST_VERDICT_SECS, PaperSettings, Settings, SnapshotSettings, TweetSettings,
-    without_secrets, ws_host_for_logs,
+    WebhookSettings, without_secrets, ws_host_for_logs,
 };
 use memecoin_worker::handlers::{
     ANALYSIS_QUEUE, AnalysedCurves, AnalysedTokens, AnalysisConfig, AnalysisSender, FeedConfig,
     IngestConfig, LinkedTweetRequests, PaperStats, SIGNAL_QUEUE, SINK_TIMEOUT, SignalSender,
     SignalSink, analysis_channel, ingest_and_follow, run_analysis, run_ingestion, run_paper,
-    run_performance, run_tweet_verifications, run_wallet_events, signal_channel,
+    run_performance, run_tweet_verifications, run_wallet_events, run_webhook_sync, signal_channel,
 };
+use memecoin_worker::integrations::helius_webhooks::{HELIUS_WEBHOOKS_URL, HeliusWebhooks};
 use memecoin_worker::integrations::ipfs::IpfsClient;
 use memecoin_worker::integrations::oembed::{OEMBED_URL, OembedClient};
 use memecoin_worker::integrations::solana_rpc::RpcClient;
 use memecoin_worker::repositories::{
     MongoAssessmentStore, MongoPaperStore, MongoPerformanceStore, MongoSnapshotWriter,
-    MongoTokenSink, MongoTweetStore, MongoWalletJobs, Readiness, WaitSchedule,
+    MongoTokenSink, MongoTweetStore, MongoWalletJobs, MongoWatchedWallets, Readiness, WaitSchedule,
     unique_assessment_index_exists, unique_mint_index_exists, unique_paper_indexes_exist,
     unique_snapshot_index_exists, unique_tweet_request_index_exists,
     unique_wallet_trade_index_exists, wait_until_ready,
@@ -122,6 +123,7 @@ async fn main() -> Result<()> {
         curve_snapshots = settings.snapshots.is_some(),
         token_analysis = settings.analysis.is_some(),
         paper_trading = settings.paper.is_some(),
+        webhook_sync = settings.webhook.is_some(),
         tweet_verification = settings.tweets.is_some(),
         trusted_x_accounts = settings.tweets.as_ref().map_or(0, |tweets| tweets.known_accounts.len()),
         "worker starting (read-only: it never signs nor sends a transaction)"
@@ -145,6 +147,10 @@ async fn main() -> Result<()> {
     };
     let wallets: JoinHandle<()> =
         start_wallet_events(&database, settings.tweets.as_ref(), &cancel)?;
+    let webhook: Option<JoinHandle<()>> = settings
+        .webhook
+        .map(|webhook| start_webhook_sync(&database, webhook, &cancel))
+        .transpose()?;
     let tweets: Option<JoinHandle<()>> = settings
         .tweets
         .map(|tweets| start_tweets(&database, tweets, &cancel))
@@ -177,6 +183,9 @@ async fn main() -> Result<()> {
         let _ = task.await; // its failure is already logged
     }
     if let Some(task) = tweets {
+        let _ = task.await; // same
+    }
+    if let Some(task) = webhook {
         let _ = task.await; // same
     }
     let _ = wallets.await; // same
@@ -274,6 +283,28 @@ fn start_wallet_events(
     Ok(tokio::spawn(async move {
         if let Err(e) = events.await {
             error!(error = %e, "the wallet events died: the rest goes on");
+        }
+    }))
+}
+
+/// Keeps the Helius webhook in line with the watched wallets, in its own task.
+fn start_webhook_sync(
+    database: &Database,
+    settings: WebhookSettings,
+    cancel: &CancellationToken,
+) -> Result<JoinHandle<()>> {
+    let wallets: MongoWatchedWallets = MongoWatchedWallets::new(database);
+    let webhooks: HeliusWebhooks =
+        HeliusWebhooks::new(HELIUS_WEBHOOKS_URL, settings.api_key, settings.auth_secret)
+            .context("cannot create the HTTP client")?;
+    let stop: CancellationToken = cancel.clone();
+    let sync: JoinHandle<()> = tokio::spawn(async move {
+        run_webhook_sync(wallets, webhooks, &settings.url, &stop).await;
+    });
+    // Watched by another task, so that a crash is logged when it happens and not at the stop.
+    Ok(tokio::spawn(async move {
+        if let Err(e) = sync.await {
+            error!(error = %e, "the webhook sync died: the rest goes on");
         }
     }))
 }

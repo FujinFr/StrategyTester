@@ -10,6 +10,7 @@
 //!  AssessmentStorage (trait) ◄── MongoAssessmentStore  `tokenassessments`, `tokens.status`  one verdict per token
 //!  TweetStorage (trait) ◄── MongoTweetStore      `tweetverifications`  takes the requests, writes the reports
 //!  WalletJobs (trait) ◄── MongoWalletJobs       `jobs`, `watchedwallets` → `wallettrades`  one trade per transaction and wallet
+//!  WatchedWallets (trait) ◄── MongoWatchedWallets  `watchedwallets`  the active ones
 //!  unique_*_index_exists                         start-up guards (refuse to run without the index)
 //!  wait_until_ready                              bounded wait for a start-up condition
 //! ```
@@ -26,6 +27,7 @@ mod tokens;
 mod tweet_store;
 mod wait;
 mod wallet_jobs;
+mod watched_wallets;
 
 pub use assessment_store::{AssessmentStorage, MongoAssessmentStore};
 pub use curve_reader::MongoCurveReader;
@@ -51,3 +53,4 @@ pub use tweet_store::{
 };
 pub use wait::{Readiness, WaitSchedule, wait_until_ready};
 pub use wallet_jobs::{JobOutcome, MongoWalletJobs, WALLET_JOB_LEASE, WalletJobs};
+pub use watched_wallets::{MongoWatchedWallets, WatchedWallets};
