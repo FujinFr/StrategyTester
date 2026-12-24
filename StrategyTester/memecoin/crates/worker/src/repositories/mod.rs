@@ -37,7 +37,8 @@ pub(crate) use indexes::{
 };
 pub use indexes::{
     unique_assessment_index_exists, unique_mint_index_exists, unique_paper_indexes_exist,
-    unique_snapshot_index_exists, unique_wallet_trade_index_exists,
+    unique_snapshot_index_exists, unique_tweet_request_index_exists,
+    unique_wallet_trade_index_exists,
 };
 pub use paper_storage::PaperStorage;
 pub use paper_store::{MongoPaperStore, PaperSignal, PaperStoreError, SaveOutcome};
@@ -45,6 +46,8 @@ pub use performance_store::MongoPerformanceStore;
 pub use snapshot_sink::SnapshotSink;
 pub use token_sink::{RecordOutcome, SinkError, TokenSink};
 pub use tokens::MongoTokenSink;
-pub use tweet_store::{CheckedTweet, LEASE, MongoTweetStore, TokenIdentity, TweetStorage};
+pub use tweet_store::{
+    CheckedTweet, LEASE, MongoTweetStore, NextCheck, TokenIdentity, TweetStorage,
+};
 pub use wait::{Readiness, WaitSchedule, wait_until_ready};
 pub use wallet_jobs::{JobOutcome, MongoWalletJobs, WALLET_JOB_LEASE, WalletJobs};

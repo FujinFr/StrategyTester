@@ -6,7 +6,8 @@
 //!                               ▼
 //!            lookup (integrations/oembed) ──► account announced by the token (integrations/ipfs)
 //!                               │                 ──► verify (core) ──► save the report {done}
-//!                               └ X or IPFS did not answer: verdict `unverifiable`, tried again later
+//!                               ├ X or IPFS did not answer: verdict `unverifiable`, tried again later
+//!                               └ tweet found: looked at again 1 h, then 24 h after the request (deleted since?)
 //! ```
 
 use std::time::Duration;
@@ -24,7 +25,7 @@ use tracing::{info, warn};
 use crate::integrations::ipfs::AnnouncedAccounts;
 use crate::integrations::oembed::TweetLookup;
 use crate::models::TweetRequestDoc;
-use crate::repositories::{CheckedTweet, TokenIdentity, TweetStorage};
+use crate::repositories::{CheckedTweet, NextCheck, TokenIdentity, TweetStorage};
 
 /// Wait between two looks at the queue.
 pub const TWEET_TICK: Duration = Duration::from_secs(2);
@@ -33,6 +34,8 @@ pub const BETWEEN_LOOKUPS: Duration = Duration::from_secs(1);
 /// Tries of a request before `unverifiable` is final.
 pub const MAX_ATTEMPTS: i64 = 5;
 const FIRST_RETRY: Duration = Duration::from_secs(30);
+/// Ages of a request at which a tweet that exists is looked at again (spec § 10.5).
+const RECHECK_AGES: [Duration; 2] = [Duration::from_secs(3_600), Duration::from_secs(24 * 3_600)];
 
 /// Runs until `cancel`. A failure of the database is logged; the request comes back after its lease.
 pub async fn run_tweet_verifications(
@@ -111,7 +114,8 @@ impl<S: TweetStorage, L: TweetLookup, A: AnnouncedAccounts> TweetChecker<S, L, A
         let checked = CheckedTweet {
             posted_at: posted_at(&tweet),
             checked_at: now,
-            retry_at: retry_wait(&report, request.attempts).map(|wait| now + wait),
+            next: next_check(&answer, &report, request, now),
+            replaces_former: !is_silent_about_known(&answer, request),
             report,
             author: author_of(answer),
         };
@@ -137,7 +141,8 @@ fn unreadable(now: DateTime<Utc>) -> CheckedTweet {
         author: None,
         posted_at: None,
         checked_at: now,
-        retry_at: None,
+        replaces_former: true,
+        next: NextCheck::Never,
     }
 }
 
@@ -159,6 +164,37 @@ fn token_claim<'a>(mint: &'a str, token: Option<&'a TokenIdentity>) -> TokenClai
 
 fn posted_at(tweet: &TweetRef) -> Option<DateTime<Utc>> {
     DateTime::from_timestamp_millis(tweet.posted_at_ms()?.try_into().ok()?)
+}
+
+fn next_check(
+    answer: &Lookup,
+    report: &TweetReport,
+    request: &TweetRequestDoc,
+    now: DateTime<Utc>,
+) -> NextCheck {
+    if let Some(wait) = retry_wait(report, request.attempts) {
+        return NextCheck::Retry(now + wait);
+    }
+    let may_exist =
+        matches!(answer, Lookup::Found { .. }) || is_silent_about_known(answer, request);
+    if !may_exist {
+        return NextCheck::Never;
+    }
+    let requested_at: Option<DateTime<Utc>> =
+        DateTime::from_timestamp_millis(request.requested_at.timestamp_millis());
+    requested_at
+        .and_then(|asked| {
+            RECHECK_AGES
+                .map(|age| asked + age)
+                .into_iter()
+                .find(|at| *at > now)
+        })
+        .map_or(NextCheck::Never, NextCheck::Recheck)
+}
+
+/// X gives no answer about a tweet it confirmed before: that says nothing new.
+fn is_silent_about_known(answer: &Lookup, request: &TweetRequestDoc) -> bool {
+    matches!(answer, Lookup::Unavailable) && request.last_found_at.is_some()
 }
 
 /// 30 s, 1 min, 2 min, 4 min, then nothing. Only when someone gave no answer: a tweet not found is an answer.

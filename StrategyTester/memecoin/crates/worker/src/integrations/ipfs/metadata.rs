@@ -1,6 +1,6 @@
 //! The address of a metadata file, and what it says (pure).
 
-use memecoin_core::{Announced, Handle, parse_profile_url};
+use memecoin_core::{Announced, Handle, TweetRef, parse_profile_url, parse_tweet_url};
 use serde_json::{Map, Value};
 
 /// `Qm…` has 46 characters, `bafkrei…` 59; longer hashes exist, never that long.
@@ -21,15 +21,25 @@ pub fn ipfs_cid(uri: &str) -> Option<&str> {
 /// in JSON): the metadata of a token names it. A link to a tweet names nobody: anyone can paste the
 /// tweet of a famous account.
 pub fn parse_metadata(body: &str) -> Option<Announced> {
+    let account: Option<Handle> = twitter_link(body)?.as_deref().and_then(parse_profile_url);
+    Some(account.map_or(Announced::Nobody, Announced::Account))
+}
+
+/// The tweet a metadata JSON links to, to be verified; the outer `None` when the body is not one.
+pub fn parse_linked_tweet(body: &str) -> Option<Option<TweetRef>> {
+    let tweet: Option<TweetRef> = twitter_link(body)?
+        .as_deref()
+        .and_then(|link| parse_tweet_url(link).ok());
+    Some(tweet)
+}
+
+fn twitter_link(body: &str) -> Option<Option<String>> {
     let metadata: Map<String, Value> = serde_json::from_str(body).ok()?;
     if !metadata.contains_key("name") && !metadata.contains_key("symbol") {
         return None;
     }
-    let account: Option<Handle> = metadata
-        .get("twitter")
-        .and_then(Value::as_str)
-        .and_then(parse_profile_url);
-    Some(account.map_or(Announced::Nobody, Announced::Account))
+    let link: Option<&str> = metadata.get("twitter").and_then(Value::as_str);
+    Some(link.map(str::to_owned))
 }
 
 #[cfg(test)]
@@ -87,6 +97,27 @@ mod tests {
         ] {
             assert_eq!(parse_metadata(body), Some(expected), "{body}");
         }
+    }
+
+    #[test]
+    fn reads_the_tweet_link_and_nothing_else() {
+        let tweet =
+            |link: &str| parse_linked_tweet(&format!(r#"{{"name":"n","twitter":"{link}"}}"#));
+        let found = tweet("https://x.com/toly/status/2135861776646541366?s=20").unwrap();
+        let expected = TweetRef {
+            id: 2_135_861_776_646_541_366,
+            handle: Handle::new("toly"),
+        };
+        assert_eq!(found, Some(expected));
+        for link in [
+            "",
+            "https://x.com/toly",
+            "https://evil.io/toly/status/2135861776646541366",
+        ] {
+            assert_eq!(tweet(link), Some(None), "{link}");
+        }
+        assert_eq!(parse_linked_tweet(r#"{"name":"n"}"#), Some(None));
+        assert_eq!(parse_linked_tweet("<html>maintenance</html>"), None);
     }
 
     #[test]

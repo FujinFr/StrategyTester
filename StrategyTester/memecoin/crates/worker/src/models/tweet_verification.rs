@@ -1,9 +1,13 @@
 //! Mirror of `memecoin/api/src/modules/tweets/entities/tweet-verification.entity.ts`.
-//! The API creates the documents (the requests), the worker only fills in the report.
+//! The API creates the documents (the requests) and the worker fills in the report. The worker also asks
+//! for the tweets linked by the tokens the watched wallets buy.
 
-use memecoin_core::Verdict;
-use mongodb::bson::{self, oid::ObjectId};
+use chrono::{DateTime, Utc};
+use memecoin_core::{TweetRef, Verdict};
+use mongodb::bson::{self, Bson, Document, doc, oid::ObjectId};
 use serde::Deserialize;
+
+use crate::utils::mongo::date;
 
 /// What the worker reads of a request.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -18,6 +22,21 @@ pub struct TweetRequestDoc {
     /// Tries since the last request, this one included.
     pub attempts: i64,
     pub last_found_at: Option<bson::DateTime>,
+    pub requested_at: bson::DateTime,
+}
+
+/// A request as `TweetsRepository.insert` (API) writes it: same key, same defaults.
+pub(crate) fn new_request(tweet: &TweetRef, mint: &str, now: DateTime<Utc>) -> Document {
+    let account: Option<String> = tweet
+        .handle
+        .as_ref()
+        .map(|handle| handle.as_str().to_ascii_lowercase());
+    doc! {
+        "tweetId": tweet.id.to_string(), "account": account, "mint": mint, "status": "pending",
+        "requestedAt": date(now), "nextAttemptAt": date(now), "attempts": 0_i32, "verdict": Bson::Null,
+        "reasons": [], "author": Bson::Null, "postedAt": Bson::Null, "checkedAt": Bson::Null,
+        "lastFoundAt": Bson::Null, "recheckAt": Bson::Null, "__v": 0_i32,
+    }
 }
 
 /// The strings of `TWEET_VERDICTS` (`api/src/interfaces/memecoin.types.ts`).

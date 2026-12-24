@@ -52,6 +52,9 @@ export class TweetVerification extends Document<any> {
 
   @Prop({ type: Date, default: null, description: 'Last instant X confirmed the tweet exists: tells a deleted tweet from one never seen' })
   lastFoundAt: Date | null;
+
+  @Prop({ type: Date, default: null, description: 'Instant to check again that a found tweet still exists (1 h then 24 h after the request); null when none is planned' })
+  recheckAt: Date | null;
 }
 
 export const TweetVerificationSchema = SchemaFactory.createForClass(TweetVerification);
@@ -59,3 +62,4 @@ export const TweetVerificationSchema = SchemaFactory.createForClass(TweetVerific
 TweetVerificationSchema.index({ tweetId: 1, account: 1, mint: 1 }, { unique: true });
 TweetVerificationSchema.index({ mint: 1, requestedAt: -1 }); // GET /tokens/:mint/tweet-verifications
 TweetVerificationSchema.index({ status: 1, nextAttemptAt: 1 }); // the worker's due requests
+TweetVerificationSchema.index({ status: 1, recheckAt: 1 }); // the tweets to look at again

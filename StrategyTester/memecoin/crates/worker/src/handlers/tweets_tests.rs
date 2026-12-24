@@ -8,7 +8,7 @@ use super::tweets::*;
 use crate::integrations::ipfs::AnnouncedAccounts;
 use crate::integrations::oembed::TweetLookup;
 use crate::models::TweetRequestDoc;
-use crate::repositories::{CheckedTweet, TokenIdentity, TweetStorage};
+use crate::repositories::{CheckedTweet, NextCheck, TokenIdentity, TweetStorage};
 use chrono::{DateTime, Utc};
 use memecoin_core::{Announced, Finding, Handle, Lookup, TweetRef};
 use mongodb::error::Error;
@@ -35,6 +35,9 @@ impl TweetStorage for FakeStore {
     async fn save(&self, _: &TweetRequestDoc, checked: &CheckedTweet) -> Result<(), Error> {
         self.saved.lock().unwrap().push(checked.clone());
         Ok(())
+    }
+    async fn request(&self, _: &TweetRef, _: &str, _: DateTime<Utc>) -> Result<(), Error> {
+        unreachable!("the checks ask for nothing")
     }
 }
 
@@ -64,6 +67,21 @@ fn request(attempts: i64) -> TweetRequestDoc {
         mint: Some(MINT.into()),
         attempts,
         last_found_at: None,
+        requested_at: date(Utc::now()),
+    }
+}
+
+fn date(at: DateTime<Utc>) -> bson::DateTime {
+    bson::DateTime::from_millis(at.timestamp_millis())
+}
+
+/// Seconds between the request and the next look at a tweet that exists.
+fn recheck_age(checked: &CheckedTweet, request: &TweetRequestDoc) -> Option<i64> {
+    match checked.next {
+        NextCheck::Recheck(at) => {
+            Some((at.timestamp_millis() - request.requested_at.timestamp_millis()) / 1_000)
+        }
+        _ => None,
     }
 }
 
@@ -139,8 +157,8 @@ async fn unread_metadata_is_asked_again_then_reported_as_unread() {
     let requests = vec![request(1), request(MAX_ATTEMPTS)];
     let store = store_with_token(Some("cid"));
     let checked = answers_with(store, requests, found("jack", MINT), Announced::Unavailable).await;
-    assert!(checked[0].retry_at.is_some());
-    assert_eq!(checked[1].retry_at, None);
+    assert!(matches!(checked[0].next, NextCheck::Retry(_)));
+    assert!(matches!(checked[1].next, NextCheck::Recheck(_)));
     let unread = Finding::AnnouncedUnread {
         author: Handle::new("jack").unwrap(),
     };
@@ -166,7 +184,6 @@ async fn a_found_tweet_is_compared_with_the_stored_token_and_done() {
     );
     assert_eq!(checked[0].author, Handle::new("elonmusk"));
     assert_eq!(checked[0].posted_at.unwrap().timestamp_millis(), TWEET_MS);
-    assert_eq!(checked[0].retry_at, None);
 }
 
 #[tokio::test(start_paused = true)]
@@ -198,14 +215,19 @@ async fn a_silent_x_is_asked_again_later_and_later_then_no_more() {
     let checked = answers(FakeStore::default(), requests, Lookup::Unavailable).await;
     let waits: Vec<Option<i64>> = checked
         .iter()
-        .map(|c| c.retry_at.map(|at| (at - c.checked_at).num_seconds()))
+        .map(|c| match c.next {
+            NextCheck::Retry(at) => Some((at - c.checked_at).num_seconds()),
+            _ => None,
+        })
         .collect();
     assert_eq!(waits, [Some(30), Some(60), Some(120), Some(240), None]);
+    assert_eq!(checked[4].next, NextCheck::Never);
     assert!(
         checked
             .iter()
             .all(|c| c.report.verdict == Verdict::Unverifiable && c.author.is_none())
     );
+    assert!(checked.iter().all(|c| c.replaces_former));
 }
 
 #[tokio::test(start_paused = true)]
@@ -216,7 +238,8 @@ async fn a_tweet_that_disappeared_is_reported_as_deleted_at_once() {
     };
     let checked = answers(FakeStore::default(), vec![seen], Lookup::NotFound).await;
     assert_eq!(checked[0].report.findings, [Finding::DeletedSince]);
-    assert_eq!(checked[0].retry_at, None);
+    assert_eq!(checked[0].next, NextCheck::Never);
+    assert!(checked[0].replaces_former);
 }
 
 #[tokio::test(start_paused = true)]
@@ -233,5 +256,38 @@ async fn an_unreadable_request_is_closed_and_does_not_stop_the_next_ones() {
     .await;
     assert_eq!(checked.len(), 2);
     assert_eq!(checked[0].report.verdict, Verdict::Unverifiable);
-    assert_eq!((checked[0].posted_at, checked[0].retry_at), (None, None));
+    assert_eq!(
+        (checked[0].posted_at, checked[0].next),
+        (None, NextCheck::Never)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_tweet_that_exists_is_looked_at_again_one_hour_then_one_day_after_the_request() {
+    let asked_ago = |secs: i64| TweetRequestDoc {
+        requested_at: date(Utc::now() - chrono::Duration::seconds(secs)),
+        ..request(1)
+    };
+    let requests = [asked_ago(0), asked_ago(3_601), asked_ago(24 * 3_600 + 1)];
+    let checked = answers(FakeStore::default(), requests.to_vec(), found("jack", "")).await;
+    let ages: Vec<Option<i64>> = checked
+        .iter()
+        .zip(&requests)
+        .map(|(checked, request)| recheck_age(checked, request))
+        .collect();
+    assert_eq!(ages, [Some(3_600), Some(24 * 3_600), None]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_silent_x_does_not_replace_the_report_of_a_tweet_it_confirmed() {
+    let known = |attempts| TweetRequestDoc {
+        last_found_at: Some(bson::DateTime::from_millis(TWEET_MS)),
+        ..request(attempts)
+    };
+    let requests = vec![known(1), known(MAX_ATTEMPTS)];
+    let checked = answers(FakeStore::default(), requests, Lookup::Unavailable).await;
+    assert!(checked.iter().all(|c| !c.replaces_former));
+    assert!(matches!(checked[0].next, NextCheck::Retry(_)));
+    // still worth a look later
+    assert!(matches!(checked[1].next, NextCheck::Recheck(_)));
 }
