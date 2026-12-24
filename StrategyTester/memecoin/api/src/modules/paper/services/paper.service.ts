@@ -92,7 +92,4 @@ export class PaperService {
     }
     return { total, skipped };
   }
-
-  async start(mode: 'paper_manual' | 'paper_auto'): Promise<void> { throw new Error('TODO'); }
-  async stop(): Promise<void> { throw new Error('TODO'); }
 }

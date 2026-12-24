@@ -67,6 +67,4 @@ export class PaperRepository {
   async performance(): Promise<IPerformanceRecord | null> {
     return this.performanceModel.findById(ALL_POSITIONS_REPORT).lean<IPerformanceRecord>().exec();
   }
-
-  async setMode(mode: 'observation' | 'paper_manual' | 'paper_auto'): Promise<void> { throw new Error('TODO'); }
 }
