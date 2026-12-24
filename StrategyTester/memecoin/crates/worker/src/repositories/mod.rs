@@ -2,20 +2,49 @@
 //! belong to the API** (Mongoose + `syncIndexes`): the worker creates NO index and NO collection.
 //!
 //! ```text
-//!  TokenSink (trait) ◄── MongoTokenSink      `tokens`          upsert on `mint`, `$setOnInsert`
-//!  MongoSnapshotWriter                       `curvesnapshots`  insert, unique `{token, capturedAt}`
-//!  unique_*_index_exists                     start-up guards (refuse to run without the index)
-//!  wait_until_ready                          bounded wait for a start-up condition
+//!  TokenSink (trait) ◄── MongoTokenSink          `tokens`          upsert on `mint`, `$setOnInsert`
+//!  SnapshotSink (trait) ◄── MongoSnapshotWriter  `curvesnapshots`  insert, unique `{token, capturedAt}`
+//!  PaperStorage (trait) ◄── MongoPaperStore      `paperpositions`, `papertrades`  one position per signal
+//!  MongoPerformanceStore                         `paperpositions` → `paperperformances`, one report
+//!  MongoCurveReader                              `curvesnapshots`  reads the points a simulation needs
+//!  AssessmentStorage (trait) ◄── MongoAssessmentStore  `tokenassessments`, `tokens.status`  one verdict per token
+//!  TweetStorage (trait) ◄── MongoTweetStore      `tweetverifications`  takes the requests, writes the reports
+//!  WalletJobs (trait) ◄── MongoWalletJobs       `jobs`, `watchedwallets` → `wallettrades`  one trade per transaction and wallet
+//!  unique_*_index_exists                         start-up guards (refuse to run without the index)
+//!  wait_until_ready                              bounded wait for a start-up condition
 //! ```
+mod assessment_store;
+mod curve_reader;
 mod curve_snapshots;
 mod indexes;
+mod paper_storage;
+mod paper_store;
+mod performance_store;
+mod snapshot_sink;
 mod token_sink;
 mod tokens;
+mod tweet_store;
 mod wait;
+mod wallet_jobs;
 
+pub use assessment_store::{AssessmentStorage, MongoAssessmentStore};
+pub use curve_reader::MongoCurveReader;
 pub use curve_snapshots::{MongoSnapshotWriter, WriteError, WriteOutcome};
-pub(crate) use indexes::{SNAPSHOTS_COLLECTION, TOKENS_COLLECTION};
-pub use indexes::{unique_mint_index_exists, unique_snapshot_index_exists};
+pub(crate) use indexes::{
+    ASSESSMENTS_COLLECTION, JOBS_COLLECTION, PAPER_PERFORMANCES_COLLECTION,
+    PAPER_POSITIONS_COLLECTION, PAPER_TRADES_COLLECTION, SNAPSHOTS_COLLECTION, TOKENS_COLLECTION,
+    TWEET_VERIFICATIONS_COLLECTION, WALLET_TRADES_COLLECTION, WATCHED_WALLETS_COLLECTION,
+};
+pub use indexes::{
+    unique_assessment_index_exists, unique_mint_index_exists, unique_paper_indexes_exist,
+    unique_snapshot_index_exists, unique_wallet_trade_index_exists,
+};
+pub use paper_storage::PaperStorage;
+pub use paper_store::{MongoPaperStore, PaperSignal, PaperStoreError, SaveOutcome};
+pub use performance_store::MongoPerformanceStore;
+pub use snapshot_sink::SnapshotSink;
 pub use token_sink::{RecordOutcome, SinkError, TokenSink};
 pub use tokens::MongoTokenSink;
+pub use tweet_store::{CheckedTweet, LEASE, MongoTweetStore, TokenIdentity, TweetStorage};
 pub use wait::{Readiness, WaitSchedule, wait_until_ready};
+pub use wallet_jobs::{JobOutcome, MongoWalletJobs, WALLET_JOB_LEASE, WalletJobs};

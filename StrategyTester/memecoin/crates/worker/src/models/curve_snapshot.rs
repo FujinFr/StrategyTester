@@ -2,9 +2,11 @@
 //! `curvesnapshots`). A field change there means a change here, and the other way round.
 
 use chrono::{DateTime, Utc};
-use memecoin_core::CurveState;
+use memecoin_core::{CurvePoint, CurveState};
 use mongodb::bson::{self, Decimal128, oid::ObjectId};
 use serde::{Deserialize, Serialize};
+
+use crate::utils::mongo::date;
 
 /// One document of `curvesnapshots`. `_id` is not here: MongoDB generates it.
 ///
@@ -29,13 +31,31 @@ impl CurveSnapshotDoc {
     pub fn new(token: ObjectId, captured_at: DateTime<Utc>, state: &CurveState) -> Self {
         Self {
             token,
-            captured_at: bson::DateTime::from_millis(captured_at.timestamp_millis()),
+            captured_at: date(captured_at),
             virtual_sol_reserves: u64_to_decimal128(state.virtual_sol_reserves),
             virtual_token_reserves: u64_to_decimal128(state.virtual_token_reserves),
             real_sol_reserves: u64_to_decimal128(state.real_sol_reserves),
             real_token_reserves: u64_to_decimal128(state.real_token_reserves),
             is_curve_complete: state.complete,
         }
+    }
+
+    /// What the paper simulation reads. `at` is rounded **up** to the second: rounded down, an
+    /// execution could use a state up to one second before it was observed. `None` when a reserve
+    /// is not a `u64` or the date is before 1970 (not written by this worker).
+    pub fn curve_point(&self) -> Option<CurvePoint> {
+        Some(CurvePoint {
+            at: u64::try_from(self.captured_at.timestamp_millis())
+                .ok()?
+                .div_ceil(1_000),
+            state: CurveState {
+                virtual_sol_reserves: decimal128_to_u64(self.virtual_sol_reserves)?,
+                virtual_token_reserves: decimal128_to_u64(self.virtual_token_reserves)?,
+                real_sol_reserves: decimal128_to_u64(self.real_sol_reserves)?,
+                real_token_reserves: decimal128_to_u64(self.real_token_reserves)?,
+                complete: self.is_curve_complete,
+            },
+        })
     }
 }
 
@@ -46,6 +66,11 @@ pub(crate) fn u64_to_decimal128(value: u64) -> Decimal128 {
         .parse()
         // A u64 has at most 20 digits; Decimal128 holds 34 at exponent 0, so this cannot fail.
         .expect("every u64 fits a Decimal128 exactly")
+}
+
+/// The exact `u64` written by [`u64_to_decimal128`]; `None` for anything else.
+pub(crate) fn decimal128_to_u64(value: Decimal128) -> Option<u64> {
+    value.to_string().parse().ok()
 }
 
 #[cfg(test)]
@@ -107,6 +132,29 @@ mod tests {
         // 128-bit value, so `0` is 0x3040_0000_0000_0000 in its high half.
         let high = u64::from_le_bytes(u64_to_decimal128(0).bytes()[8..].try_into().unwrap());
         assert_eq!(high, 0x3040_0000_0000_0000);
+    }
+
+    #[test]
+    fn a_stored_snapshot_gives_back_its_state_at_the_next_whole_second() {
+        for (millis, second) in [
+            (1_800_000_000_000, 1_800_000_000),
+            (1_800_000_000_001, 1_800_000_001),
+            (1_800_000_000_999, 1_800_000_001),
+        ] {
+            let at: DateTime<Utc> = Utc.timestamp_millis_opt(millis).unwrap();
+            let doc = CurveSnapshotDoc::new(ObjectId::new(), at, &state());
+            let point: CurvePoint = doc.curve_point().unwrap();
+            assert_eq!((point.at, point.state), (second, state()));
+        }
+    }
+
+    #[test]
+    fn a_reserve_that_is_not_a_u64_gives_no_point() {
+        for bad in ["-1", "1.5", "1E+3", "18446744073709551616", "NaN"] {
+            let mut doc = CurveSnapshotDoc::new(ObjectId::new(), Utc::now(), &state());
+            doc.real_sol_reserves = bad.parse().unwrap();
+            assert_eq!(doc.curve_point(), None, "{bad}");
+        }
     }
 
     proptest::proptest! {

@@ -29,6 +29,10 @@ pub struct TokenDoc {
     /// epoch. The conversion is explicit in `repositories::tokens::token_doc_from_event`, never a bare number.
     pub created_at: bson::DateTime,
     pub status: TokenStatus,
+    /// IPFS identifier of the metadata JSON written by the creator.
+    pub metadata_cid: Option<String>,
+    /// Pump.fun's "mayhem" mode; `None` when the event does not say.
+    pub is_mayhem: Option<bool>,
 }
 
 #[cfg(test)]
