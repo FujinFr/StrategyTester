@@ -9,6 +9,7 @@ use std::num::NonZeroU64;
 
 use super::curve_snapshot::decimal128_to_u64;
 use super::paper::secs_from_date;
+use crate::utils::mongo::date;
 
 /// `_id` of the only report: every position of the database.
 pub const ALL_POSITIONS: &str = "all";
@@ -95,7 +96,7 @@ impl PaperPerformanceDoc {
         let counts = &performance.counts;
         Self {
             id: ALL_POSITIONS.to_owned(),
-            computed_at: bson::DateTime::from_millis(computed_at.timestamp_millis()),
+            computed_at: date(computed_at),
             initial_capital_lamports: decimal(initial_capital_lamports.get()),
             open_positions: number(counts.open),
             closed_positions: number(counts.closed),

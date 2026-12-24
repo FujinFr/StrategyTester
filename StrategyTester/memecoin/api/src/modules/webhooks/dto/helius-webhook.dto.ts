@@ -3,39 +3,7 @@
 // The body is a top-level array: the route will validate it with a ParseArrayPipe of HeliusEventDto.
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsInt, IsNumber, IsOptional, IsString, Length, Matches, Max, Min, ValidateNested } from 'class-validator';
-
-export class HeliusNativeTransferDto {
-  @ApiProperty({ description: 'Wallet the SOL was sent from' })
-  @IsString()
-  fromUserAccount: string;
-
-  @ApiProperty({ description: 'Wallet the SOL was sent to' })
-  @IsString()
-  toUserAccount: string;
-
-  @ApiProperty({ description: 'Amount transferred, in lamports' })
-  @IsNumber()
-  amount: number;
-}
-
-export class HeliusTokenTransferDto {
-  @ApiProperty({ description: 'Wallet the tokens were sent from' })
-  @IsString()
-  fromUserAccount: string;
-
-  @ApiProperty({ description: 'Wallet the tokens were sent to' })
-  @IsString()
-  toUserAccount: string;
-
-  @ApiProperty({ description: 'Base58 address of the transferred token mint' })
-  @IsString()
-  mint: string;
-
-  @ApiProperty({ description: 'Amount of tokens transferred' })
-  @IsNumber()
-  tokenAmount: number;
-}
+import { IsArray, IsInt, IsOptional, IsString, Length, Matches, Max, Min, ValidateNested } from 'class-validator';
 
 export class HeliusRawTokenAmountDto {
   @ApiProperty({ minimum: 0, maximum: 255, description: 'Decimals of the token' })
@@ -75,6 +43,8 @@ export class HeliusAccountDataDto {
 
   @ApiProperty({ description: 'Signed change of its SOL balance, in lamports, fee included' })
   @IsInt()
+  @Min(Number.MIN_SAFE_INTEGER)
+  @Max(Number.MAX_SAFE_INTEGER)
   nativeBalanceChange: number;
 
   @ApiProperty({ type: [HeliusTokenBalanceChangeDto], description: 'Changes of its token balances' })
@@ -95,26 +65,17 @@ export class HeliusEventDto {
   feePayer: string;
 
   @ApiProperty({ description: 'Unix timestamp of the transaction, in seconds' })
-  @IsNumber()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
   timestamp: number;
-
-  @ApiProperty({ type: [HeliusNativeTransferDto], description: 'SOL transfers made by the transaction' })
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => HeliusNativeTransferDto)
-  nativeTransfers: HeliusNativeTransferDto[];
-
-  @ApiProperty({ type: [HeliusTokenTransferDto], description: 'Token transfers made by the transaction' })
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => HeliusTokenTransferDto)
-  tokenTransfers: HeliusTokenTransferDto[];
 
   // Optional: an event without them is queued all the same, and the worker marks its job as failed, where it can be seen.
   @ApiProperty({ required: false, minimum: 0, description: 'Fee of the transaction, in lamports' })
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
   fee?: number;
 
   @ApiProperty({ required: false, type: [HeliusAccountDataDto], description: 'What the transaction changed in every account: exact amounts, read by the worker' })

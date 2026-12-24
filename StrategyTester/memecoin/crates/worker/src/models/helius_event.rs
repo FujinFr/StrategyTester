@@ -148,8 +148,7 @@ mod tests {
 
     fn event(account_data: Vec<Document>) -> Result<WalletEventDoc, bson::de::Error> {
         bson::from_document(doc! {
-            "signature": "sig", "feePayer": WALLET, "timestamp": 1_800_000_000_i32, "fee": 5_000_i32,
-            "nativeTransfers": [], "tokenTransfers": [], "accountData": account_data,
+            "signature": "sig", "feePayer": WALLET, "timestamp": 1_800_000_000_i32, "fee": 5_000_i32, "accountData": account_data,
         })
     }
 

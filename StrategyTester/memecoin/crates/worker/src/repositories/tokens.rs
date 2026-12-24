@@ -8,7 +8,7 @@ use super::indexes::TOKENS_COLLECTION;
 use super::{RecordOutcome, SinkError, TokenSink};
 use crate::integrations::pumpportal::NewTokenEvent;
 use crate::models::{TokenDoc, TokenStatus};
-use crate::utils::mongo::{is_duplicate_key, is_rejection_of_this_document};
+use crate::utils::mongo::{date, is_duplicate_key, is_rejection_of_this_document};
 
 /// Writes tokens into the `tokens` collection.
 #[derive(Debug, Clone)]
@@ -67,7 +67,7 @@ fn token_doc_from_event(event: &NewTokenEvent, received_at: DateTime<Utc>) -> To
         name: event.name.clone(),
         symbol: event.symbol.clone(),
         creator: event.creator.clone(),
-        created_at: bson::DateTime::from_millis(received_at.timestamp_millis()),
+        created_at: date(received_at),
         status: TokenStatus::Watched,
         metadata_cid: event.metadata_cid.clone(),
         is_mayhem: event.is_mayhem,
