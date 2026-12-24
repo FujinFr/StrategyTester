@@ -16,3 +16,6 @@ pub mod pumpfun;
 pub mod pumpportal;
 pub mod solana_pubsub;
 pub mod solana_rpc;
+mod tls;
+
+pub use tls::choose_tls_provider;
