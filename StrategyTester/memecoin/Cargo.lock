@@ -2205,6 +2205,7 @@ dependencies = [
  "mongodb",
  "proptest",
  "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "solana-address 2.9.0",

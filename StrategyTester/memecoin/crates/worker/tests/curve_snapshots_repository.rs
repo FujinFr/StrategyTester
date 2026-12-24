@@ -194,7 +194,8 @@ async fn one_snapshot_per_minute_and_the_end_of_the_curve_are_kept_for_good() {
             .await
             .unwrap();
     }
-    // a replay changes nothing
+    // a replay changes nothing, even by a worker that remembers nothing
+    let writer = MongoSnapshotWriter::new(&db, RAW_LIFE);
     writer
         .write(MINT, at(minute + 59_999), &state())
         .await
