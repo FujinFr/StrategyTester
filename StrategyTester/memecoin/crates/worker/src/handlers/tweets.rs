@@ -115,7 +115,7 @@ impl<S: TweetStorage, L: TweetLookup, A: AnnouncedAccounts> TweetChecker<S, L, A
             posted_at: posted_at(&tweet),
             checked_at: now,
             next: next_check(&answer, &report, request, now),
-            replaces_former: !is_silent_about_known(&answer, request),
+            replaces_former: !says_nothing_new(&report, request),
             report,
             author: author_of(answer),
         };
@@ -185,11 +185,19 @@ fn next_check(
     requested_at
         .and_then(|asked| {
             RECHECK_AGES
-                .map(|age| asked + age)
-                .into_iter()
+                .iter()
+                .map(|age| asked + *age)
                 .find(|at| *at > now)
         })
         .map_or(NextCheck::Never, NextCheck::Recheck)
+}
+
+/// Nothing could be concluded about a tweet confirmed before because someone (X, or the gateway of the token)
+/// gave no answer: the former report stays.
+fn says_nothing_new(report: &TweetReport, request: &TweetRequestDoc) -> bool {
+    request.last_found_at.is_some()
+        && report.verdict == Verdict::Unverifiable
+        && report.findings.iter().any(Finding::is_temporary)
 }
 
 /// X gives no answer about a tweet it confirmed before: that says nothing new.
