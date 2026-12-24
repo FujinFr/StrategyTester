@@ -24,10 +24,9 @@ Deux services dans la même appli, **crypto uniquement** :
    mêmes chiffres que `test_api` (40,13 %, 11 trades), verrouillé par `backend/test/engine/engine.service.spec.ts`.
 3. ✅ **REST** — `POST /api/backtest`, erreurs RFC 9457 avec `engineCode`.
 4. ✅ **Front React** — formulaire + equity curve + tableau de trades + métriques.
-5. ⬜ **Source de données crypto** — LA prochaine étape (voir ci-dessous) : sans elle,
-   `/api/backtest` répond **503**.
-6. ⬜ **Voie B (AST + IA locale)** — étape 2a (nœuds) faite, `rule_strategy` ensuite (CLAUDE.md).
-7. ⬜ **Module memecoin** — sessions 1 → 9 de la spec.
+5. ✅ **Source de données crypto** — Hyperliquid (`candleSnapshot`).
+6. ✅ **Voie B (AST + IA locale)** — phrase → JSON → AST. ⬜ Reste un essai avec un vrai Ollama (`make smoke-ollama`).
+7. ✅ **Module memecoin** — code écrit ; ⬜ jamais essayé avec une vraie clé Helius. Voir `memecoin/README.md`.
 
 ---
 
@@ -112,45 +111,16 @@ Vérification : `make test-backend` (17 tests : 10 portés de `EngineBridgeTest`
 maintenu ; passer en 12 = passer le backend en ESM (+ Vitest). Dependabot bloque les majeures `@nestjs/*`.
 `overrides` npm : `multer` et `js-yaml` forcés en versions corrigées (Nest 11 épingle des versions vulnérables).
 
-### ⬜ 5. Source de données crypto — Hyperliquid (CŒUR)
-
-Seul `market-data/repositories/market-data.repository.ts` change (il renvoie des `ICandle`, le service fait la traduction) :
-- `POST https://api.hyperliquid.xyz/info`, body `{ "type": "candleSnapshot", "req": { coin, interval, startTime, endTime } }`
-  (temps en **millisecondes**, le contrat C ABI est en **secondes**).
-- Vérifier sur la doc officielle : le plafond de bougies par requête (pagination), le format
-  des champs (`o/h/l/c/v` en **chaînes**), le tri chronologique.
-- Le contrat change d'un champ : `BacktestRequest.coin` (+ `interval` plus tard) → DTO Zod,
-  `frontend/src/features/backtest/types.ts`, et le formulaire.
-- Les bougies doivent être des `ICandle` en **secondes**.
-- Les bougies doivent arriver **triées** : le moteur renvoie le code 1 sinon.
-
-Doc : https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint
-
-### ⬜ Dette reprise du Java (inchangée volontairement)
-- `max_trades = n / 2` dans `engine/engine.service.ts` : **tronque en silence** (n=400 → 199 trades perdus
-  sur une stratégie qui change de sens à chaque barre). Dimensionner à `n - 1`, ou lever une erreur.
-- `frontend/src/features/backtest/api/client.ts` appelle `http://localhost:8080` **en dur** :
-  passer en URL relative (`/api/backtest`) — le proxy Vite est déjà en place, nginx à faire.
-
 ---
 
-## Memecoin — `memecoin/` — ⬜ SESSION 1 EN COURS
+## Memecoin — `memecoin/` — ✅ code, ⬜ essai réel
 
-Choix des bibliothèques (30/10/2026) — chercher une lib AVANT d'écrire :
-- **Rust** : `mongodb` (driver officiel), `tokio-tungstenite`, `reqwest`, `helius`, `pump-rust-client`
-  (oracle des maths de courbe), `backon` (pas `backoff` : RUSTSEC), `governor`, `config`,
-  `tracing`, `ts-rs`, `strsim` + `unicode-security`.
-- **API** : **NestJS 11** (comme le backend : controllers / services / repositories / dto / entities, Jest + supertest),
-  Mongoose via `@nestjs/mongoose` (les entités `modules/tokens/entities` sont le schéma, index par `syncIndexes` ; le worker
-  Rust les reflète en structs serde). MongoDB à la place de Postgres + Kysely + sqlx, et Nest à la place de Fastify
-  (décisions du 11/12/2026 : Baptiste connaît Nest et Mongoose).
-  Champs des entités en camelCase (`capturedAt`, `virtualSolReserves`, `isCurveComplete`…) : les structs serde du worker Rust
-  devront porter `#[serde(rename_all = "camelCase")]` (et `_id` reste `_id`).
-- **Front** : TanStack Query / Table **v9**, lightweight-charts, react-hook-form + Zod, Storybook.
+Lancer, configurer, ce qui marche : `memecoin/README.md`. Limites et prix des services : `memecoin/docs/fournisseurs.md`.
 
-Fichiers Rust : **créés au fur et à mesure**, pas de prototypes à l'avance.
-Ordre conseillé pour apprendre : `error` (Result) → `curve` (overflow, u128) → filtres
-(itérateurs, HashMap) → tweets (strings, lifetimes) → baseline (génériques) → worker (async/tokio).
+- ⬜ Premier lancement avec une clé Helius (courbes, trades, webhook), puis relever les crédits consommés dans les logs.
+- ⬜ Remplir `memecoin/config/known-x-accounts.txt` (comptes X de confiance).
+- ⬜ Docker : images du worker et de l'API, services dans `docker-compose.yml`.
+- ⬜ Décider comment reconnaître un utilisateur, pour vérifier un tweet depuis le navigateur.
 
 ❓ **Dockerfile Rust : `cargo build-bpf` au lieu d'un `cargo build` classique ?** À vérifier.
 `build-bpf` (déprécié → `cargo build-sbf`) compile un **programme on-chain** Solana (cible
@@ -161,20 +131,15 @@ worker reste un client off-chain en lecture seule, `cargo build --release` suffi
 
 ---
 
-## Voie B (AST + IA locale) — 🚧
+## Voie B (AST + IA locale) — ✅ code
 
 Voir CLAUDE.md § Reprise. Le rôle « douanier + orchestrateur » (appel Ollama, validation du JSON,
 boucle de réparation) passe de Java à **NestJS** : un module `strategy/` (controller `/api/strategy/parse`, service Ollama, validation JSON Schema).
 
 1. ✅ JSON Schema des règles (`schema/`).
-2. 🚧 C++ : nœuds faits (115 assertions) → `rule_strategy` → `SmaNode` → test d'équivalence →
-   parseur nlohmann/json.
-3. ⬜ Contrat v2 : la string JSON traverse koffi (nouvelle signature C ABI + DTO Zod + TS).
-4. ⬜ Chaîne IA : Node ⇄ Ollama + boucle de réparation ; `/api/strategy/parse` puis `/api/backtest`.
-   ⚠️ **Timestral** (Mistral, https://github.com/mistralai/timestral) n'est **pas** un candidat pour ce
-   rôle : c'est un modèle de **prévision de séries temporelles** (OHLCV → quantiles de prévision), pas un
-   LLM texte → JSON. Piste séparée : un futur nœud de prévision dans l'AST. Python/torch, poids sur HF
-   (5M à 209M, licence MIT modifiée) → passerait par un service à part, pas par Ollama.
+2. ✅ C++ : nœuds, `rule_strategy`, test d'équivalence, parseur.
+3. ✅ Contrat v2 : la règle JSON traverse koffi, `POST /api/backtest/rule`.
+4. ✅ Chaîne IA : `POST /api/strategy/parse` (Ollama + boucle de réparation). ⬜ À essayer avec un vrai modèle.
 
 ### 🔄 Revirement (04/11/2026) : un AGENT + un serveur MCP, au lieu d'un chatbot
 
