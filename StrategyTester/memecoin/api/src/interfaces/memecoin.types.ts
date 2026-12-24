@@ -15,8 +15,12 @@ export const TWEET_VERIFICATION_STATUSES = ['pending', 'done'] as const;
 export type TweetVerificationStatus = (typeof TWEET_VERIFICATION_STATUSES)[number];
 export const JOB_KINDS = ['walletEvent'] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
-export const JOB_STATUSES = ['pending'] as const;
+/** `failed`: the worker gave up on this event (see `error`). */
+export const JOB_STATUSES = ['pending', 'done', 'failed'] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
+/** What a watched wallet did: `unclassified` = it got or paid something that cannot be called a purchase for sure (spec §10.2). */
+export const WALLET_TRADE_KINDS = ['buy', 'unclassified'] as const;
+export type WalletTradeKind = (typeof WALLET_TRADE_KINDS)[number];
 
 // Paper trading (spec §11). `unevaluable` is a status, never a price of 0: no price is ever invented.
 export const POSITION_STATUSES = ['open', 'closed', 'unevaluable'] as const;

@@ -11,5 +11,6 @@ import { TweetsService } from './services/tweets.service';
   imports: [MongooseModule.forFeature([{ name: TweetVerification.name, schema: TweetVerificationSchema }])],
   controllers: [TweetsController],
   providers: [TweetsService, TweetsRepository, AdminGuard],
+  exports: [TweetsRepository],
 })
 export class TweetsModule {}

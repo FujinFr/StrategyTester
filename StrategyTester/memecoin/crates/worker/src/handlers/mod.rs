@@ -21,6 +21,8 @@
 //!
 //! `tweets::run_tweet_verifications` answers the verifications asked through the API, on its own.
 //!
+//! `wallets::run_wallet_events` reads the events Helius sent about the watched wallets, on its own too.
+//!
 //! `socket` holds what both share: opening a connection, reading it and the way a session ends.
 mod analysis;
 mod analysis_sink;
@@ -36,6 +38,9 @@ mod tracking_sink;
 mod tweets;
 #[cfg(test)]
 mod tweets_tests;
+mod wallets;
+#[cfg(test)]
+mod wallets_tests;
 
 pub use analysis::{AnalysisConfig, run_analysis};
 pub use analysis_sink::{
@@ -52,3 +57,4 @@ pub use performance::{PERFORMANCE_EVERY, run_performance};
 pub use signal_sink::{BASELINE_REASON, SIGNAL_QUEUE, SignalSender, SignalSink, signal_channel};
 pub use snapshot_writer::{DRAIN_TIMEOUT, WRITE_ATTEMPTS, WRITE_TIMEOUT, WriterStats};
 pub use tweets::{BETWEEN_LOOKUPS, MAX_ATTEMPTS, TWEET_TICK, run_tweet_verifications};
+pub use wallets::{MAX_JOB_ATTEMPTS, WALLET_TICK, run_wallet_events};

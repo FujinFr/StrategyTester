@@ -24,6 +24,12 @@ pub(crate) const PAPER_PERFORMANCES_COLLECTION: &str = "paperperformances";
 pub(crate) const TWEET_VERIFICATIONS_COLLECTION: &str = "tweetverifications";
 /// Name of the collection Mongoose gives the `TokenAssessment` model.
 pub(crate) const ASSESSMENTS_COLLECTION: &str = "tokenassessments";
+/// Name of the collection Mongoose gives the `Job` model.
+pub(crate) const JOBS_COLLECTION: &str = "jobs";
+/// Name of the collection Mongoose gives the `WatchedWallet` model.
+pub(crate) const WATCHED_WALLETS_COLLECTION: &str = "watchedwallets";
+/// Name of the collection Mongoose gives the `WalletTrade` model.
+pub(crate) const WALLET_TRADES_COLLECTION: &str = "wallettrades";
 /// MongoDB's "namespace not found" code: `listIndexes` on a collection that does not exist yet.
 const NAMESPACE_NOT_FOUND: i32 = 26;
 
@@ -58,6 +64,14 @@ pub async fn unique_paper_indexes_exist(
             && unique_index_exists(database, PAPER_TRADES_COLLECTION, &["positionId", "side"])
                 .await?,
     )
+}
+
+/// `true` when `wallettrades` has a unique index on `signature, wallet`: an event processed twice
+/// gives one trade.
+pub async fn unique_wallet_trade_index_exists(
+    database: &Database,
+) -> Result<bool, mongodb::error::Error> {
+    unique_index_exists(database, WALLET_TRADES_COLLECTION, &["signature", "wallet"]).await
 }
 
 async fn unique_index_exists(

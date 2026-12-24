@@ -14,6 +14,7 @@ use tracing::info;
 
 use super::{TOKENS_COLLECTION, TWEET_VERIFICATIONS_COLLECTION};
 use crate::models::{TweetRequestDoc, verdict_name};
+use crate::utils::mongo::date;
 
 /// How long a taken request stays hidden. Longer than one check: if the worker dies meanwhile, the request comes back.
 pub const LEASE: Duration = Duration::from_secs(60);
@@ -129,8 +130,4 @@ impl TweetStorage for MongoTweetStore {
         }
         Ok(())
     }
-}
-
-fn date(at: DateTime<Utc>) -> bson::DateTime {
-    bson::DateTime::from_millis(at.timestamp_millis())
 }

@@ -18,6 +18,11 @@ export class TweetsRepository {
     return this.verificationModel.find({ mint }).sort({ requestedAt: -1 }).limit(limit).lean<ITweetVerificationRecord[]>().exec();
   }
 
+  /** Every verification of these tokens, last requested first. Few: one per tweet somebody linked to the token. */
+  async listByMints(mints: string[]): Promise<ITweetVerificationRecord[]> {
+    return this.verificationModel.find({ mint: { $in: mints } }).sort({ requestedAt: -1 }).lean<ITweetVerificationRecord[]>().exec();
+  }
+
   async findById(id: string): Promise<ITweetVerificationRecord | null> {
     return this.verificationModel.findById(id).lean<ITweetVerificationRecord>().exec();
   }

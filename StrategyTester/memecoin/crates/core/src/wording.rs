@@ -1,13 +1,14 @@
 //! The reasons of a verdict as sentences, in French like the application that shows them.
 //!
 //! ```text
-//!  Reason, Risk, Positive, MissingData ──► "part du créateur : 25 % (10 % au plus)"
+//!  Reason, Risk, Positive, MissingData, Doubt ──► "part du créateur : 25 % (10 % au plus)"
 //! ```
 
 use std::fmt;
 
 use crate::curve::LAMPORTS_PER_SOL;
 use crate::filters::{Criterion, Reason};
+use crate::purchases::Doubt;
 use crate::score::{Absence, Factor, MissingData, Positive, Risk};
 
 impl fmt::Display for Reason {
@@ -99,6 +100,27 @@ impl fmt::Display for MissingData {
             Absence::Stale { age_secs } => write!(f, "{factor} : trop ancien ({age_secs} s)"),
             Absence::ObservedInTheFuture => write!(f, "{factor} : daté du futur"),
             Absence::Unusable => write!(f, "{factor} : inutilisable"),
+        }
+    }
+}
+
+impl fmt::Display for Doubt {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Doubt::SeveralTokensGained => f.write_str("plusieurs tokens reçus à la fois"),
+            Doubt::TokenGiven => f.write_str("échange contre un autre token : pas de prix en SOL"),
+            Doubt::NotFeePayer => f.write_str(
+                "un autre compte a payé les frais : signature du portefeuille incertaine",
+            ),
+            Doubt::PaidTooLittle { lamports } => {
+                // below 0.005 SOL: two decimals would write 0
+                let millionths = lamports / (LAMPORTS_PER_SOL / 1_000_000);
+                write!(
+                    f,
+                    "0,{millionths:06} SOL donnés : trop peu pour distinguer un prix de frais de compte"
+                )
+            }
+            Doubt::AmountTooLarge => f.write_str("montant impossible"),
         }
     }
 }

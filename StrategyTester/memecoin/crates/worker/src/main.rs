@@ -10,16 +10,16 @@ use memecoin_worker::handlers::{
     ANALYSIS_QUEUE, AnalysedCurves, AnalysedTokens, AnalysisConfig, AnalysisSender, FeedConfig,
     IngestConfig, PaperStats, SIGNAL_QUEUE, SINK_TIMEOUT, SignalSender, SignalSink,
     analysis_channel, ingest_and_follow, run_analysis, run_ingestion, run_paper, run_performance,
-    run_tweet_verifications, signal_channel,
+    run_tweet_verifications, run_wallet_events, signal_channel,
 };
 use memecoin_worker::integrations::ipfs::IpfsClient;
 use memecoin_worker::integrations::oembed::{OEMBED_URL, OembedClient};
 use memecoin_worker::integrations::solana_rpc::RpcClient;
 use memecoin_worker::repositories::{
     MongoAssessmentStore, MongoPaperStore, MongoPerformanceStore, MongoSnapshotWriter,
-    MongoTokenSink, MongoTweetStore, Readiness, WaitSchedule, unique_assessment_index_exists,
-    unique_mint_index_exists, unique_paper_indexes_exist, unique_snapshot_index_exists,
-    wait_until_ready,
+    MongoTokenSink, MongoTweetStore, MongoWalletJobs, Readiness, WaitSchedule,
+    unique_assessment_index_exists, unique_mint_index_exists, unique_paper_indexes_exist,
+    unique_snapshot_index_exists, unique_wallet_trade_index_exists, wait_until_ready,
 };
 use memecoin_worker::services::{BreakerConfig, Rules, Schedule};
 use mongodb::Client;
@@ -100,6 +100,10 @@ async fn main() -> Result<()> {
     {
         return Ok(());
     }
+    let trade_index = || unique_wallet_trade_index_exists(&database);
+    if !wait_for_index("wallettrades.{signature, wallet}", trade_index, &cancel).await? {
+        return Ok(());
+    }
     info!(
         database = %settings.mongodb_database,
         ws_host = %ws_host_for_logs(&settings.pumpportal_ws_url),
@@ -131,6 +135,7 @@ async fn main() -> Result<()> {
         .tweets
         .map(|tweets| start_tweets(&database, tweets, &cancel))
         .transpose()?;
+    let wallets: JoinHandle<()> = start_wallet_events(&database, &cancel);
     let (analysis_events, analysis) = match (settings.analysis, &settings.snapshots) {
         (Some(analysis), Some(snapshots)) => {
             let (events, task) = start_analysis(&database, analysis, snapshots, &cancel)?;
@@ -161,6 +166,7 @@ async fn main() -> Result<()> {
     if let Some(task) = tweets {
         let _ = task.await; // same
     }
+    let _ = wallets.await; // same
     info!("worker stopped");
     Ok(())
 }
@@ -230,6 +236,20 @@ fn start_analysis(
         }
     });
     Ok((sender, task))
+}
+
+/// Reads the events of the watched wallets in its own task. Always on: without a Helius webhook the
+/// queue stays empty.
+fn start_wallet_events(database: &Database, cancel: &CancellationToken) -> JoinHandle<()> {
+    let store = MongoWalletJobs::new(database);
+    let stop: CancellationToken = cancel.clone();
+    let events: JoinHandle<()> = tokio::spawn(async move { run_wallet_events(store, &stop).await });
+    // Watched by another task, so that a crash is logged when it happens and not at the stop.
+    tokio::spawn(async move {
+        if let Err(e) = events.await {
+            error!(error = %e, "the wallet events died: the rest goes on");
+        }
+    })
 }
 
 /// Starts the tweet verification in its own task: if it dies, the ingestion goes on.

@@ -1,5 +1,7 @@
 //! Reading MongoDB driver errors, shared by every repository.
 
+use chrono::{DateTime, Utc};
+use mongodb::bson;
 use mongodb::error::{ErrorKind, RETRYABLE_WRITE_ERROR, WriteFailure};
 
 /// MongoDB's "duplicate key" error code.
@@ -37,6 +39,11 @@ const REFUSED_DOCUMENT_CODES: [i32; 4] = [
     17_419, // document too large after the update
 ];
 
+/// Cut to the millisecond, as BSON keeps it.
+pub(crate) fn date(at: DateTime<Utc>) -> bson::DateTime {
+    bson::DateTime::from_millis(at.timestamp_millis())
+}
+
 /// `true` when a write failed because a unique index already holds the key (code 11000).
 pub(crate) fn is_duplicate_key(error: &mongodb::error::Error) -> bool {
     matches!(
@@ -69,7 +76,7 @@ fn is_node_unavailable_code(code: i32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use mongodb::bson::{self, doc};
+    use mongodb::bson::doc;
     use mongodb::error::{CommandError, Error, WriteError};
 
     use super::*;
