@@ -24,8 +24,12 @@ export class CurveSnapshot extends Document<any> {
 
   @Prop({ type: Boolean, required: true, description: 'True once the curve is completed and the token has graduated' })
   isCurveComplete: boolean;
+
+  @Prop({ type: Date, required: false, description: 'When this snapshot is erased. Absent = kept for good: the first one of each minute, and the end of the curve' })
+  expiresAt?: Date;
 }
 
 export const CurveSnapshotSchema = SchemaFactory.createForClass(CurveSnapshot);
 
 CurveSnapshotSchema.index({ token: 1, capturedAt: 1 }, { unique: true });
+CurveSnapshotSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 }); // MongoDB erases them by itself, and leaves the ones without a date

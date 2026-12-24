@@ -172,7 +172,8 @@ async fn main() -> Result<()> {
                 settings.reconnect_min,
                 settings.reconnect_max,
             );
-            let curves = AnalysedCurves::new(MongoSnapshotWriter::new(&database), analysis_events);
+            let writer = MongoSnapshotWriter::new(&database, snapshots.raw_life);
+            let curves = AnalysedCurves::new(writer, analysis_events);
             ingest_and_follow(&config, tokens, feed, Arc::new(curves), &cancel).await;
         }
     }

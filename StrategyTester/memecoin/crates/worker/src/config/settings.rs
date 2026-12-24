@@ -71,6 +71,7 @@ struct RawSettings {
     snapshot_window_secs: u64,
     snapshot_degraded_window_secs: u64,
     snapshot_max_live: u64,
+    snapshot_raw_days: u64,
     helius_monthly_credits: u64,
     helius_budget_percent: u64,
     analysis_enabled: bool,
@@ -164,6 +165,8 @@ pub struct SnapshotSettings {
     pub degraded_window: Duration,
     /// Most curves followed at once (Helius allows 1 000 subscriptions per connection).
     pub max_live: usize,
+    /// Life of the detailed snapshots; one per minute is kept for good.
+    pub raw_life: Duration,
     pub monthly_credits: u64,
     /// Share of the linear monthly allowance above which the meter degrades (1..=100).
     pub budget_percent: u8,
@@ -174,6 +177,7 @@ const WEBHOOK_ROUTE: &str = "/api/memecoin/webhooks/helius";
 /// The API refuses a shorter one (`env.ts`).
 const MIN_AUTH_SECRET_CHARS: usize = 32;
 
+const MAX_RAW_DAYS: u64 = 365;
 /// Longest observation window accepted: one day (the paid tier's "token of the day").
 const MAX_WINDOW_SECS: u64 = 24 * 60 * 60;
 /// Age of the first verdict, in seconds. The filters ask for 60 s of life, and call 10 % more "close
@@ -206,6 +210,7 @@ impl Settings {
             .set_default("snapshot_window_secs", 190_i64)?
             .set_default("snapshot_degraded_window_secs", 60_i64)?
             .set_default("snapshot_max_live", 900_i64)?
+            .set_default("snapshot_raw_days", 7_i64)?
             .set_default("helius_monthly_credits", 1_000_000_i64)?
             .set_default("helius_budget_percent", 80_i64)?
             .set_default("analysis_enabled", true)?
@@ -299,6 +304,9 @@ fn snapshot_settings(raw: &RawSettings) -> Result<Option<SnapshotSettings>, Sett
         .ok()
         .filter(|live| (1..=MAX_SUBSCRIPTIONS).contains(live))
         .ok_or_else(|| invalid("SNAPSHOT_MAX_LIVE", "must be between 1 and 1000"))?;
+    if !(1..=MAX_RAW_DAYS).contains(&raw.snapshot_raw_days) {
+        return Err(invalid("SNAPSHOT_RAW_DAYS", "must be between 1 and 365"));
+    }
     if raw.helius_monthly_credits == 0 {
         return Err(invalid(
             "HELIUS_MONTHLY_CREDITS",
@@ -314,6 +322,7 @@ fn snapshot_settings(raw: &RawSettings) -> Result<Option<SnapshotSettings>, Sett
         window: Duration::from_secs(raw.snapshot_window_secs),
         degraded_window: Duration::from_secs(raw.snapshot_degraded_window_secs),
         max_live,
+        raw_life: Duration::from_secs(raw.snapshot_raw_days * 24 * 60 * 60),
         monthly_credits: raw.helius_monthly_credits,
         budget_percent,
     }))
@@ -767,6 +776,7 @@ mod tests {
         assert_eq!(snap.window, Duration::from_secs(190));
         assert_eq!(snap.degraded_window, Duration::from_secs(60));
         assert_eq!(snap.max_live, 900);
+        assert_eq!(snap.raw_life, Duration::from_secs(604_800));
         assert_eq!(snap.monthly_credits, 600_000, "the analysis has the rest");
         assert_eq!(snap.budget_percent, 80);
     }
@@ -851,6 +861,8 @@ mod tests {
             ),
             ("SNAPSHOT_MAX_LIVE", "0", "SNAPSHOT_MAX_LIVE"),
             ("SNAPSHOT_MAX_LIVE", "1001", "SNAPSHOT_MAX_LIVE"),
+            ("SNAPSHOT_RAW_DAYS", "0", "SNAPSHOT_RAW_DAYS"),
+            ("SNAPSHOT_RAW_DAYS", "366", "SNAPSHOT_RAW_DAYS"),
             ("HELIUS_MONTHLY_CREDITS", "0", "HELIUS_MONTHLY_CREDITS"),
             ("HELIUS_BUDGET_PERCENT", "0", "HELIUS_BUDGET_PERCENT"),
             ("HELIUS_BUDGET_PERCENT", "101", "HELIUS_BUDGET_PERCENT"),

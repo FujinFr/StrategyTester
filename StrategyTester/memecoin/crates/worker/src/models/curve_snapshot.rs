@@ -23,6 +23,9 @@ pub struct CurveSnapshotDoc {
     pub real_sol_reserves: Decimal128,
     pub real_token_reserves: Decimal128,
     pub is_curve_complete: bool,
+    /// When MongoDB erases it (TTL index of the API); absent = kept for good.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<bson::DateTime>,
 }
 
 impl CurveSnapshotDoc {
@@ -37,6 +40,15 @@ impl CurveSnapshotDoc {
             real_sol_reserves: u64_to_decimal128(state.real_sol_reserves),
             real_token_reserves: u64_to_decimal128(state.real_token_reserves),
             is_curve_complete: state.complete,
+            expires_at: None,
+        }
+    }
+
+    #[must_use]
+    pub fn erased_at(self, at: DateTime<Utc>) -> Self {
+        Self {
+            expires_at: Some(date(at)),
+            ..self
         }
     }
 
@@ -115,6 +127,10 @@ mod tests {
             1_800_000_000_123
         );
         assert!(doc.get_bool("isCurveComplete").unwrap());
+
+        let erased = CurveSnapshotDoc::new(token, at, &state()).erased_at(at);
+        let doc = bson::to_document(&erased).unwrap();
+        assert_eq!(doc.get_datetime("expiresAt").unwrap(), &date(at));
     }
 
     #[test]

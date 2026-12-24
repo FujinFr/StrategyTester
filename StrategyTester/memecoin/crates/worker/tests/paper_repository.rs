@@ -7,6 +7,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use std::num::NonZeroU64;
 
 use chrono::{DateTime, TimeZone, Utc};
@@ -316,7 +318,7 @@ async fn a_position_is_simulated_from_the_stored_curve_across_a_restart() {
     let db = scratch_database("paperdesk").await;
     let tokens = db.collection::<Document>("tokens");
     tokens.insert_one(doc! { "mint": MINT }).await.unwrap();
-    let writer = MongoSnapshotWriter::new(&db);
+    let writer = MongoSnapshotWriter::new(&db, Duration::from_secs(3_600));
     for (after, sol) in [(1, 0_u64), (30, 15)] {
         let virtual_token_reserves = 1_073_000_000_000_000 / (30 + sol) * 30;
         let state = CurveState {
@@ -354,7 +356,7 @@ async fn the_reader_returns_the_points_of_the_token_in_the_window_in_order() {
         .insert_many([doc! { "mint": MINT }, doc! { "mint": "other" }])
         .await
         .unwrap();
-    let writer = MongoSnapshotWriter::new(&db);
+    let writer = MongoSnapshotWriter::new(&db, Duration::from_secs(3_600));
     let state = CurveState {
         virtual_sol_reserves: 30_000_000_000,
         virtual_token_reserves: 1_073_000_000_000_000,
