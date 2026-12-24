@@ -26,17 +26,30 @@ pub const ENHANCED: &str = "enhanced";
 /// A webhook holds up to 100 000 addresses of 44 characters.
 const MAX_LIST_BYTES: usize = 8 * 1024 * 1024;
 
-/// A webhook as Helius describes it.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+/// What is read of a webhook.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Webhook {
-    #[serde(rename = "webhookID")]
     pub id: String,
-    #[serde(rename = "webhookURL")]
     pub url: String,
-    #[serde(rename = "webhookType", default)]
     pub kind: String,
-    #[serde(rename = "accountAddresses", default)]
     pub addresses: BTreeSet<String>,
+    /// It sends the secret our API expects. `false` too when Helius does not say (not documented).
+    pub has_our_secret: bool,
+}
+
+/// A webhook as Helius describes it.
+#[derive(Deserialize)]
+struct WebhookBody {
+    #[serde(rename = "webhookID")]
+    id: String,
+    #[serde(rename = "webhookURL")]
+    url: String,
+    #[serde(rename = "webhookType", default)]
+    kind: String,
+    #[serde(rename = "accountAddresses", default)]
+    addresses: BTreeSet<String>,
+    #[serde(rename = "authHeader")]
+    auth_header: Option<Secret>,
 }
 
 /// Why Helius did not do what was asked.
@@ -48,6 +61,17 @@ pub enum WebhookFailure {
     Status(u16),
     #[error("unexpected answer")]
     Shape,
+}
+
+impl WebhookFailure {
+    /// The same call would be refused again: a wrong key, a wrong address, an unknown answer.
+    pub fn is_refusal(&self) -> bool {
+        match self {
+            Self::Http(_) => false,
+            Self::Status(status) => (400..500).contains(status) && ![408, 429].contains(status),
+            Self::Shape => true,
+        }
+    }
 }
 
 /// Manages the webhooks: Helius in production, a fake in tests.
@@ -111,6 +135,17 @@ impl HeliusWebhooks {
         }
     }
 
+    fn read(&self, webhook: WebhookBody) -> Webhook {
+        let secret: Option<&str> = webhook.auth_header.as_ref().map(Secret::expose);
+        Webhook {
+            has_our_secret: secret == Some(self.auth_secret.expose()),
+            id: webhook.id,
+            url: webhook.url,
+            kind: webhook.kind,
+            addresses: webhook.addresses,
+        }
+    }
+
     /// Complete every time: whether Helius keeps the fields left out of a change is not documented.
     fn definition(&self, url: &str, addresses: &BTreeSet<String>) -> Value {
         json!({
@@ -130,8 +165,13 @@ impl Webhooks for HeliusWebhooks {
             .await
             .map_err(reqwest::Error::without_url)?;
         // serde's error is dropped: it can quote the body, and the secret with it
-        body.and_then(|body| serde_json::from_str(&body).ok())
-            .ok_or(WebhookFailure::Shape)
+        let found: Vec<WebhookBody> = body
+            .and_then(|body| serde_json::from_str(&body).ok())
+            .ok_or(WebhookFailure::Shape)?;
+        Ok(found
+            .into_iter()
+            .map(|webhook| self.read(webhook))
+            .collect())
     }
 
     async fn create(&self, url: &str, addresses: &BTreeSet<String>) -> Result<(), WebhookFailure> {

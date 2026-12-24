@@ -28,6 +28,7 @@ fn webhook(id: &str) -> Webhook {
         url: "https://me.example/hook".into(),
         kind: "enhanced".into(),
         addresses: addresses(),
+        has_our_secret: true,
     }
 }
 
@@ -35,12 +36,14 @@ fn webhook(id: &str) -> Webhook {
 async fn reads_creates_and_updates() {
     let (url, requests) = server(vec![
         http("200 OK", LIST),
+        http("200 OK", &LIST.replace("SECRET", "FORMER")),
         http("201 Created", "{}"),
         http("200 OK", "{}"),
     ])
     .await;
     let helius = client(&url);
     assert_eq!(helius.all().await.unwrap(), [webhook("1b2c-3")]);
+    assert!(!helius.all().await.unwrap()[0].has_our_secret);
     helius
         .create("https://me.example/hook", &addresses())
         .await
@@ -52,6 +55,7 @@ async fn reads_creates_and_updates() {
     assert_eq!(
         *requests.lock().unwrap(),
         [
+            "GET /oembed?api-key=KEY HTTP/1.1",
             "GET /oembed?api-key=KEY HTTP/1.1",
             "POST /oembed?api-key=KEY HTTP/1.1",
             "PUT /oembed/1b2c-3?api-key=KEY HTTP/1.1",

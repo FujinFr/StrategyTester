@@ -6,6 +6,8 @@
 //!                                              ▼
 //!            webhooks of the account (100 credits) ──► plan (services) ──► create / update (100 credits)
 //! ```
+//!
+//! No answer: tried again, less and less often. Refused: not before the list changes or a restart.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -13,7 +15,7 @@ use std::time::Duration;
 use mongodb::error::Error as MongoError;
 use thiserror::Error;
 use tokio_util::sync::CancellationToken;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use crate::integrations::helius_webhooks::{Webhook, WebhookFailure, Webhooks};
 use crate::repositories::WatchedWallets;
@@ -21,7 +23,7 @@ use crate::services::{WebhookChange, plan};
 
 /// Wait between two looks at the watched wallets.
 pub const SYNC_TICK: Duration = Duration::from_secs(60);
-/// Longest wait after failures: each one may cost credits.
+/// Longest wait after failures: a try may cost 100 to 200 credits, outside the budget of the curves.
 const MAX_WAIT: Duration = Duration::from_secs(3_600);
 
 #[derive(Debug, Error)]
@@ -62,7 +64,7 @@ pub async fn run_webhook_sync(
     }
 }
 
-/// The list Helius follows from now on. Helius is asked only when it is not `synced`.
+/// The list that is dealt with from now on. Helius is asked only when it is not `synced`.
 async fn sync(
     wallets: &impl WatchedWallets,
     webhooks: &impl Webhooks,
@@ -73,17 +75,30 @@ async fn sync(
     if watched.is_empty() || synced == Some(&watched) {
         return Ok(watched);
     }
-    let existing: Vec<Webhook> = webhooks.all().await?;
-    match plan(&existing, our_url, &watched) {
-        WebhookChange::Nothing => {}
-        WebhookChange::Create => webhooks.create(our_url, &watched).await?,
-        WebhookChange::Update(ours) => webhooks.update(ours, &watched).await?,
+    match change(webhooks, our_url, &watched).await {
+        Ok(()) => info!(
+            wallets = watched.len(),
+            "Helius follows the watched wallets"
+        ),
+        Err(e) if e.is_refusal() => {
+            error!(error = %e, "Helius refused: the webhook stays as it is until the list changes");
+        }
+        Err(e) => return Err(e.into()),
     }
-    info!(
-        wallets = watched.len(),
-        "Helius follows the watched wallets"
-    );
     Ok(watched)
+}
+
+async fn change(
+    webhooks: &impl Webhooks,
+    our_url: &str,
+    watched: &BTreeSet<String>,
+) -> Result<(), WebhookFailure> {
+    let existing: Vec<Webhook> = webhooks.all().await?;
+    match plan(&existing, our_url, watched) {
+        WebhookChange::Nothing => Ok(()),
+        WebhookChange::Create => webhooks.create(our_url, watched).await,
+        WebhookChange::Update(ours) => webhooks.update(ours, watched).await,
+    }
 }
 
 #[cfg(test)]
@@ -110,16 +125,14 @@ mod tests {
     struct FakeHelius {
         account: Shared<Vec<Webhook>>,
         calls: Shared<Vec<&'static str>>,
-        refuses: bool,
+        refuses: Option<u16>,
     }
 
     impl FakeHelius {
         fn called(&self, call: &'static str) -> Result<(), WebhookFailure> {
             self.calls.lock().unwrap().push(call);
-            if self.refuses {
-                return Err(WebhookFailure::Status(429));
-            }
-            Ok(())
+            self.refuses
+                .map_or(Ok(()), |status| Err(WebhookFailure::Status(status)))
         }
     }
 
@@ -139,6 +152,7 @@ mod tests {
                 url: url.into(),
                 kind: "enhanced".into(),
                 addresses: addresses.clone(),
+                has_our_secret: true,
             });
             Ok(())
         }
@@ -203,9 +217,19 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_refusal_is_tried_again_less_and_less_often() {
+    async fn a_refusal_waits_for_another_list() {
         let helius = FakeHelius {
-            refuses: true,
+            refuses: Some(401),
+            ..FakeHelius::default()
+        };
+        follow(&helius, &[&["A"], &["A", "B"]]).await;
+        assert_eq!(*helius.calls.lock().unwrap(), ["all", "all"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_outage_is_tried_again_less_and_less_often() {
+        let helius = FakeHelius {
+            refuses: Some(429),
             ..FakeHelius::default()
         };
         let cancel = CancellationToken::new();

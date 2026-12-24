@@ -24,9 +24,14 @@ pub(crate) fn plan<'a>(
     }
     match existing.iter().find(|webhook| webhook.url == our_url) {
         None => WebhookChange::Create,
-        Some(ours) if ours.kind == ENHANCED && ours.addresses == *watched => WebhookChange::Nothing,
+        Some(ours) if is_current(ours, watched) => WebhookChange::Nothing,
         Some(ours) => WebhookChange::Update(ours),
     }
+}
+
+/// A secret that is not known to be ours counts as old: with the wrong one, our API refuses every event.
+fn is_current(ours: &Webhook, watched: &BTreeSet<String>) -> bool {
+    ours.kind == ENHANCED && ours.addresses == *watched && ours.has_our_secret
 }
 
 #[cfg(test)]
@@ -41,6 +46,7 @@ mod tests {
             url: url.into(),
             kind: kind.into(),
             addresses: set(addresses),
+            has_our_secret: true,
         }
     }
 
@@ -77,6 +83,14 @@ mod tests {
         assert_eq!(
             plan(&raw, OURS, &set(&["A"])),
             WebhookChange::Update(&raw[0])
+        );
+        let old_secret = [Webhook {
+            has_our_secret: false,
+            ..webhook(OURS, ENHANCED, &["A"])
+        }];
+        assert_eq!(
+            plan(&old_secret, OURS, &set(&["A"])),
+            WebhookChange::Update(&old_secret[0])
         );
     }
 
