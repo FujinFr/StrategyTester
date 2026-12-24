@@ -1,7 +1,12 @@
 // Each test file uses a different part of this module: unused items are expected.
 #![allow(dead_code)]
 
-//! Shared by the integration tests: an in-memory sink and a fake PumpPortal server.
+//! Shared by the integration tests: an in-memory sink and a fake PumpPortal server; the fake
+//! Helius server and the fake snapshot storage of the curve-feed tests live in `helius` and
+//! `snapshots`.
+
+pub mod helius;
+pub mod snapshots;
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -192,9 +197,9 @@ impl TokenSink for ScriptedSink {
 /// A base58-shaped 44-character address, different for each `n`.
 pub fn address(n: u32) -> String {
     let alphabet = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-    (0..44)
-        .map(|i| alphabet[((n as usize + 1) * (i + 7)) % alphabet.len()] as char)
-        .collect()
+    let digits = (1..44).map(|i| alphabet[((n as usize + 1) * (i + 7)) % alphabet.len()] as char);
+    // a low first digit: 44 random ones can be more than the 32 bytes of an address
+    std::iter::once('2').chain(digits).collect()
 }
 
 pub fn create_event(n: u32) -> String {

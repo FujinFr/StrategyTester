@@ -2,20 +2,33 @@
 // The list is a value, not only a type: the Mongoose schema of a token takes it as its `enum`.
 export const TOKEN_STATUSES = ['rejected', 'quarantined', 'watched', 'paper_eligible'] as const;
 export type TokenStatus = (typeof TOKEN_STATUSES)[number];
+/** How much of the score rests on real measures. */
+export const CONFIDENCE_LEVELS = ['low', 'medium', 'high'] as const;
+export type ConfidenceLevel = (typeof CONFIDENCE_LEVELS)[number];
 /** Direction of a snapshot history: oldest first (default) or newest first. */
 export const HISTORY_ORDERS = ['asc', 'desc'] as const;
 export type HistoryOrder = (typeof HISTORY_ORDERS)[number];
 export const TWEET_VERDICTS = ['authentic', 'doubtful', 'fake_or_deleted', 'unverifiable'] as const;
 export type TweetVerdict = (typeof TWEET_VERDICTS)[number];
+/** `pending`: the worker has (or will retry) a check to do; `done`: the verdict is final until someone asks again. */
+export const TWEET_VERIFICATION_STATUSES = ['pending', 'done'] as const;
+export type TweetVerificationStatus = (typeof TWEET_VERIFICATION_STATUSES)[number];
 export const JOB_KINDS = ['walletEvent'] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
-export const JOB_STATUSES = ['pending'] as const;
+/** `failed`: the worker gave up on this event (see `error`). */
+export const JOB_STATUSES = ['pending', 'done', 'failed'] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
+/** What a watched wallet did: `unclassified` = it got or paid something that cannot be called a purchase for sure (spec §10.2). */
+export const WALLET_TRADE_KINDS = ['buy', 'unclassified'] as const;
+export type WalletTradeKind = (typeof WALLET_TRADE_KINDS)[number];
 
 // Paper trading (spec §11). `unevaluable` is a status, never a price of 0: no price is ever invented.
 export const POSITION_STATUSES = ['open', 'closed', 'unevaluable'] as const;
 export type PositionStatus = (typeof POSITION_STATUSES)[number];
 export const EXIT_REASONS = ['takeProfit', 'stopLoss', 'maxDuration', 'manual', 'unevaluable'] as const;
 export type ExitReason = (typeof EXIT_REASONS)[number];
+/** Why a bought position has no exit price. `curveComplete` = graduated: often a winner, so it is counted apart. */
+export const UNEVALUABLE_REASONS = ['noCurve', 'staleCurve', 'curveComplete', 'unpriceable', 'unsortedSnapshots'] as const;
+export type UnevaluableReason = (typeof UNEVALUABLE_REASONS)[number];
 export const TRADE_SIDES = ['buy', 'sell'] as const;
 export type TradeSide = (typeof TRADE_SIDES)[number];
