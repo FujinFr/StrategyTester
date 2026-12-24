@@ -29,8 +29,9 @@ use crate::utils::mongo::is_rejection_of_this_document;
 
 /// Wait between two looks at the queue.
 pub const WALLET_TICK: Duration = Duration::from_secs(2);
-/// Tries of a job whose token metadata cannot be read.
-pub const MAX_JOB_ATTEMPTS: i64 = 5;
+/// Tries of a job whose token metadata cannot be read, one per lease: an hour, so that an outage of the
+/// gateway loses nothing.
+pub const MAX_JOB_ATTEMPTS: i64 = 60;
 
 /// Runs until `cancel`. A failure of the database is logged; the job comes back after its lease.
 pub async fn run_wallet_events(
@@ -115,10 +116,12 @@ impl<S: WalletJobs, T: TweetStorage, L: LinkedTweets> EventReader<S, T, L> {
         }
         // after every trade: a silent gateway delays none of them
         if let Some(linked) = &self.linked {
+            let mut all_read = true;
             for mint in &bought {
-                if !linked.request_for(mint).await? {
-                    return Ok(Reading::MetadataUnread);
-                }
+                all_read &= linked.request_for(mint).await?;
+            }
+            if !all_read {
+                return Ok(Reading::MetadataUnread);
             }
         }
         Ok(Reading::Ended(JobOutcome::Done))
