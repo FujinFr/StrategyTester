@@ -11,7 +11,7 @@ import { WatchedWalletTable } from '../components/WatchedWalletTable';
 import { useWalletTrades, useWatchedWallets } from '../hooks/useWallets';
 import type { WalletTradeDto, WatchedWalletDto } from '../types';
 import { mergePages } from '../utils/pages';
-import { TOKENS_PATH, type DetailLocationState } from '../utils/tokens';
+import { TOKENS_PATH, tokenPath, type DetailLocationState } from '../utils/tokens';
 
 export default function MyBuysPage() {
   const navigate: NavigateFunction = useNavigate();
@@ -32,7 +32,7 @@ function Purchases() {
   const trades: WalletTradeDto[] = useMemo(() => mergePages(query.data?.pages ?? [], (trade) => trade.id), [query.data]);
   const openToken = (mint: string) => {
     const state: DetailLocationState = { from: 'my-buys' };
-    void navigate(`${TOKENS_PATH}/tokens/${encodeURIComponent(mint)}`, { state });
+    void navigate(tokenPath(mint), { state });
   };
   return (
     <Card title="Achats détectés">

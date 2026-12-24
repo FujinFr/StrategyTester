@@ -32,7 +32,7 @@ export function WalletTradeTable({ trades, onSelect }: WalletTradeTableProps) {
 function Token({ trade: { mint, symbol }, onSelect }: { trade: WalletTradeDto; onSelect: (mint: string) => void }) {
   if (mint === null) return NOT_A_NUMBER;
   if (symbol === null) return <span title={mint}>{shortAddress(mint)}</span>;
-  return <TokenLinkCell token={{ mint, symbol, name: '' }} onSelect={onSelect} />;
+  return <TokenLinkCell token={{ mint, symbol }} onSelect={onSelect} />;
 }
 
 function Assessment({ assessment }: { assessment: TradeAssessmentDto | null }) {

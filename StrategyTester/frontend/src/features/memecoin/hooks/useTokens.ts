@@ -55,7 +55,7 @@ export function useTokenHistory(mint: string, enabled = true, refreshMs?: number
     staleTime: 60_000,
     refetchOnWindowFocus: false,
     enabled: enabled && mint !== '',
-    refetchInterval: ({ state }) => (refreshMs !== undefined && (state.data?.pages.length ?? 0) <= 1 ? waitAtLeast(state.error, refreshMs) : false),
+    refetchInterval: refreshMs === undefined ? false : refreshFirstPage(refreshMs),
     ...CURSOR_PAGING,
   });
 }

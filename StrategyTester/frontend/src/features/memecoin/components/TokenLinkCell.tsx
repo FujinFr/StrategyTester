@@ -3,7 +3,7 @@ import { Link } from '@mui/material';
 import type { TokenDto } from '../types';
 
 export interface TokenLinkCellProps {
-  token: Pick<TokenDto, 'mint' | 'symbol' | 'name'>;
+  token: Pick<TokenDto, 'mint' | 'symbol'> & { name?: string };
   onSelect?: (mint: string) => void;
 }
 

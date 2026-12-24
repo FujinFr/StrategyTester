@@ -98,7 +98,12 @@ export function isTokenNotFound(error: unknown): boolean {
 
 export const TOKENS_PATH = '/memecoin';
 /** The page of the watched wallets and their purchases, opened from the token list. */
-export const MY_BUYS_PATH = '/memecoin/my-buys';
+export const MY_BUYS_PATH = `${TOKENS_PATH}/my-buys`;
+
+/** The detail page of a token. */
+export function tokenPath(mint: string): string {
+  return `${TOKENS_PATH}/tokens/${encodeURIComponent(mint)}`;
+}
 
 /** What a list tells the detail page through the router state: which list the user came from, and its filter. */
 export interface DetailLocationState {
