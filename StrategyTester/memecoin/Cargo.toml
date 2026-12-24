@@ -27,7 +27,13 @@ tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 futures-util = "0.3"
 # CancellationToken only (graceful shutdown); same organisation as tokio, no extra features.
 tokio-util = { version = "0.7", default-features = false }
+# HTML entities of the tweet text inside an oEmbed answer.
+html-escape = "0.3"
+# Address of a token's bonding curve, computed from its mint (program-derived address).
+solana-address = { version = "2.9", default-features = false, features = ["std", "curve25519"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# Already behind the three clients: named here only to choose its cryptography (`integrations/tls.rs`).
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 # Official MongoDB driver; default features = rustls TLS + SRV DNS. The Mongoose models of the API are
 # the schema: the worker mirrors them with serde structs (no migration tool).
 mongodb = "3.11"

@@ -101,10 +101,7 @@ fn the_complete_flag_is_read() {
 fn a_flag_other_than_zero_or_one_is_refused() {
     let mut data = live();
     data[COMPLETE_OFFSET] = 2;
-    assert_eq!(
-        decode_bonding_curve(&data),
-        Err(DecodeError::BadCompleteFlag(2))
-    );
+    assert_eq!(decode_bonding_curve(&data), Err(DecodeError::BadFlag(2)));
 }
 
 #[test]
