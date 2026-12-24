@@ -59,6 +59,7 @@ if (!docker) {
     const snapshotIndexes = await Snapshots.collection.indexes();
     expect(tokenIndexes).toContainEqual(expect.objectContaining({ key: { mint: 1 }, unique: true }));
     expect(snapshotIndexes).toContainEqual(expect.objectContaining({ key: { token: 1, capturedAt: 1 }, unique: true }));
+    expect(snapshotIndexes).toContainEqual(expect.objectContaining({ key: { expiresAt: 1 }, expireAfterSeconds: 0 }));
   });
 
   it('gives a new token an _id and the default status "watched"', async () => {

@@ -4,28 +4,38 @@ import { decodeCursor, encodeCursor, splitPage } from '../../../common/paginatio
 import type { HistoryQueryDto, ListTokensQueryDto } from '../dto/tokens.dto';
 import type { SnapshotPageDto, TokenDetailDto, TokenPageDto } from '../dto/tokens-response.dto';
 import { TokenNotFoundError } from '../errors/tokens.errors';
+import type { IAssessmentRecord } from '../interfaces/assessment-records.interface';
 import type { ISnapshotRecord, ITimeRange, ITokenRecord } from '../interfaces/token-records.interface';
+import { AssessmentsRepository } from '../repositories/assessments.repository';
 import { TokensRepository } from '../repositories/tokens.repository';
+import { toAssessmentDto } from '../utils/assessment-mapper.utils';
 import { toSnapshotDto, toTokenDetailDto, toTokenDto } from '../utils/token-mapper.utils';
 import { toRange } from '../utils/token-range.utils';
 
 @Injectable()
 export class TokensService {
-  constructor(private readonly tokensRepository: TokensRepository) {}
+  constructor(
+    private readonly tokensRepository: TokensRepository,
+    private readonly assessmentsRepository: AssessmentsRepository,
+  ) {}
 
   /** A page of tokens, newest first. 400 on a cursor that does not decode. */
   async list(query: ListTokensQueryDto): Promise<TokenPageDto> {
     const after: ICursor | undefined = query.cursor === undefined ? undefined : decodeCursor(query.cursor);
     const rows: ITokenRecord[] = await this.tokensRepository.list(query.status, after, query.limit + 1);
-    const { page, hasMore } = splitPage(rows, query.limit);
+    const { page, hasMore }: { page: ITokenRecord[]; hasMore: boolean } = splitPage(rows, query.limit);
     const last: ITokenRecord | undefined = page.at(-1);
     return { items: page.map(toTokenDto), nextCursor: hasMore && last ? encodeCursor(last.createdAt, last._id) : null };
   }
 
-  /** The token and its latest curve snapshot. 404 when the mint is unknown. */
+  /** The token, its latest curve snapshot and the latest verdict on it. 404 when the mint is unknown. */
   async get(mint: string): Promise<TokenDetailDto> {
     const token: ITokenRecord = await this.requireToken(mint);
-    return toTokenDetailDto(token, await this.tokensRepository.latestSnapshot(token._id));
+    const [snapshot, assessment]: [ISnapshotRecord | null, IAssessmentRecord | null] = await Promise.all([
+      this.tokensRepository.latestSnapshot(token._id),
+      this.assessmentsRepository.findByMint(mint),
+    ]);
+    return toTokenDetailDto(token, snapshot, assessment === null ? null : toAssessmentDto(assessment));
   }
 
   /** The curve snapshots of a token, oldest first (`order=asc`, default) or newest first, within the optional [from, to]. 404 on an unknown mint, 400 on from > to or on a cursor of the other order. */

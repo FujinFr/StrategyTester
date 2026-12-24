@@ -176,3 +176,12 @@ proptest! {
         prop_assert_eq!(m.mode() == BudgetMode::Degraded, over_pace && over_floor);
     }
 }
+
+#[test]
+fn calls_are_counted_in_whole_credits() {
+    let mut meter = CreditMeter::new(1_000, 100);
+    let start = Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap();
+    assert_eq!(meter.record_credits(10, start), None, "under the 1 % floor");
+    assert_eq!(meter.record_credits(1, start), Some(BudgetMode::Degraded));
+    assert_eq!(meter.used_credits(), 11);
+}

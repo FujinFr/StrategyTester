@@ -6,9 +6,59 @@
 //!  PumpPortal ws ──► ingest::run_ingestion ──► parse (integrations/pumpportal)
 //!   (new tokens)       reconnect · idle          │
 //!                                                ▼ gate (services/breaker) ──► TokenSink (repositories)
+//!                                                                    │ new token: TrackingSink
+//!                                                                    ▼ (only with HELIUS_WS_URL)
+//!  Helius ws ◄─────► curve_feed::run_curve_feed ──► Tracker (services) ──► SnapshotSink (repositories)
+//!   (curves)           reconnect · ping · credits               snapshot_writer: never blocks the reading
 //! ```
 //!
-//! The Helius snapshot driver (W5) will live here too.
+//! With `PAPER_ENABLED=true`, `SignalSink` turns every new token into a signal for `paper::run_paper`,
+//! which simulates a position on the stored curves, and `performance::run_performance` keeps their
+//! results up to date.
+//!
+//! `AnalysedTokens` and `AnalysedCurves` copy both flows to `analysis::run_analysis`, which reads the
+//! trades of the promising tokens and gives every token a verdict (filters, score).
+//!
+//! `tweets::run_tweet_verifications` answers the verifications asked through the API, on its own.
+//!
+//! `wallets::run_wallet_events` reads the events Helius sent about the watched wallets, on its own too.
+//!
+//! `webhook_sync::run_webhook_sync` tells Helius which wallets to watch (`HELIUS_WEBHOOK_SYNC=true`).
+//!
+//! `socket` holds what both share: opening a connection, reading it and the way a session ends.
+mod analysis;
+mod analysis_sink;
+mod curve_feed;
+mod follow;
 mod ingest;
+mod paper;
+mod performance;
+mod signal_sink;
+mod snapshot_writer;
+mod socket;
+mod tracking_sink;
+mod tweets;
+#[cfg(test)]
+mod tweets_tests;
+mod wallets;
+#[cfg(test)]
+mod wallets_tests;
+mod webhook_sync;
 
+pub use analysis::{AnalysisConfig, run_analysis};
+pub use analysis_sink::{
+    ANALYSIS_QUEUE, AnalysedCurves, AnalysedTokens, AnalysisEvent, AnalysisSender, analysis_channel,
+};
+pub use curve_feed::{
+    FeedConfig, FeedReport, FeedStats, PING_EVERY, PONG_TIMEOUT, START_QUEUE, SUMMARY_EVERY,
+    StartRequest, TrackerHandle, WRITE_QUEUE, run_curve_feed, start_channel,
+};
+pub use follow::ingest_and_follow;
 pub use ingest::{IngestConfig, SINK_ATTEMPTS, SINK_TIMEOUT, SUBSCRIBE_NEW_TOKEN, run_ingestion};
+pub use paper::{PAPER_TICK, PaperDesk, PaperStats, run_paper};
+pub use performance::{PERFORMANCE_EVERY, run_performance};
+pub use signal_sink::{BASELINE_REASON, SIGNAL_QUEUE, SignalSender, SignalSink, signal_channel};
+pub use snapshot_writer::{DRAIN_TIMEOUT, WRITE_ATTEMPTS, WRITE_TIMEOUT, WriterStats};
+pub use tweets::{BETWEEN_LOOKUPS, MAX_ATTEMPTS, TWEET_TICK, run_tweet_verifications};
+pub use wallets::{LinkedTweetRequests, MAX_JOB_ATTEMPTS, WALLET_TICK, run_wallet_events};
+pub use webhook_sync::{SYNC_TICK, run_webhook_sync};

@@ -4,13 +4,28 @@
 //! ```text
 //!  breaker        SinkBreaker      stops waiting on a database that is down (Gate: Write | Skip)
 //!  curve_tracker  Tracker          which tokens to follow; subscribe / write / unsubscribe actions
+//!  heartbeat      Heartbeat        when to ping a websocket, when to call it dead
 //!  credit_meter   CreditMeter      Helius credits used this month -> BudgetMode (Normal | Degraded)
+//!  history        History          the trades of a token, read page by page, and what they measure
+//!  watchlist      Watchlist        when each new token is judged, until its last verdict
+//!  assessment     Rules            measures -> filters + score = Assessment
+//!  webhook_plan   plan             the change that makes Helius follow the watched wallets
 //! ```
+mod assessment;
 mod breaker;
 mod credit_meter;
 mod curve_tracker;
+mod heartbeat;
+mod history;
+mod watchlist;
+mod webhook_plan;
 
+pub use assessment::{Assessment, Rules};
 pub use breaker::BreakerConfig;
 pub(crate) use breaker::{Gate, SinkBreaker};
 pub use credit_meter::{BudgetMode, CreditMeter};
 pub use curve_tracker::{Action, Snapshot, Tracker, TrackerStats};
+pub(crate) use heartbeat::{Beat, Heartbeat};
+pub use history::History;
+pub use watchlist::{Due, NewToken, Schedule, Watchlist};
+pub(crate) use webhook_plan::{WebhookChange, plan};
