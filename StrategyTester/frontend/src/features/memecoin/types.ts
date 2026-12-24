@@ -280,3 +280,44 @@ export interface WatchedWalletPageDto {
   items: WatchedWalletDto[];
   nextCursor: string | null;
 }
+
+// Mirrors of the purchase DTOs of memecoin/api (src/modules/wallets/dto/wallet-trade-response.dto.ts).
+
+/** Mirror of memecoin/api WALLET_TRADE_KINDS. */
+export type WalletTradeKind = 'buy' | 'unclassified';
+
+/** Latest verdict on the token bought, not the one of the instant of the purchase. */
+export interface TradeAssessmentDto {
+  status: TokenStatus;
+  /** Null when the filters stopped the token. */
+  score: number | null;
+  evaluatedAt: string;
+}
+
+/** One row of GET /api/memecoin/wallet-trades. Amounts are u64 decimal STRINGS, null when unknown. */
+export interface WalletTradeDto {
+  id: string;
+  wallet: string;
+  signature: string;
+  kind: WalletTradeKind;
+  /** French sentence; null for a purchase. */
+  reason: string | null;
+  /** Null when several tokens were received. */
+  mint: string | null;
+  /** Null when the system never stored this token. */
+  symbol: string | null;
+  tokenAmount: string | null;
+  tokenDecimals: number | null;
+  /** SOL given, network fee left out; null when paid in dollars. */
+  paidLamports: string | null;
+  /** USDC and USDT given, in millionths of a dollar; null when paid in SOL. */
+  paidStableUnits: string | null;
+  tradedAt: string;
+  assessment: TradeAssessmentDto | null;
+  tweetVerdicts: TweetVerdict[];
+}
+
+export interface WalletTradePageDto {
+  items: WalletTradeDto[];
+  nextCursor: string | null;
+}

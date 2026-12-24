@@ -3,7 +3,8 @@ import { getJson, postJson } from '@/common/api/http';
 import { queryString } from '@/common/api/query-string';
 import type {
   HistoryOrder, OpportunityPageDto, PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto,
-  TokenDetailDto, TokenPageDto, TokenStatus, TweetVerificationDto, TweetVerificationListDto, WatchedWalletPageDto,
+  TokenDetailDto, TokenPageDto, TokenStatus, TweetVerificationDto, TweetVerificationListDto, WalletTradePageDto,
+  WatchedWalletPageDto,
 } from '../types';
 
 const BASE = '/api/memecoin';
@@ -42,6 +43,11 @@ export function fetchTweetVerifications(mint: string): Promise<TweetVerification
 /** Watched wallets, newest first, removed ones included. */
 export function fetchWatchedWallets(request: PageRequest = {}): Promise<WatchedWalletPageDto> {
   return getJson<WatchedWalletPageDto>(`${BASE}/watched-wallets${queryString({ cursor: request.cursor })}`);
+}
+
+/** What the watched wallets bought, newest first. */
+export function fetchWalletTrades(request: PageRequest = {}): Promise<WalletTradePageDto> {
+  return getJson<WalletTradePageDto>(`${BASE}/wallet-trades${queryString({ cursor: request.cursor })}`);
 }
 
 // POST /tweets/verify needs the admin token, which must never reach the browser: how a user is recognised is still to decide.

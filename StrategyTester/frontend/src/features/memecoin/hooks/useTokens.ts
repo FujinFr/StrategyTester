@@ -6,9 +6,8 @@ import { useMemo } from 'react';
 import type { TimeSeriesPoint } from '@/common/components';
 import { fetchOpportunities, fetchToken, fetchTokenHistory, fetchTokens } from '../api/memecoin.api';
 import type { CurveSnapshotDto, TokenStatus } from '../types';
-import { isNotFound } from '../utils/pages';
 import { isTokenNotFound, LIVE_REFRESH_MS, refreshInterval, toPriceSeries, toSolReservesSeries, waitAtLeast } from '../utils/tokens';
-import { CURSOR_PAGING } from './cursor-paging';
+import { CURSOR_PAGING, refreshFirstPage } from './cursor-paging';
 
 export function useTokens(status?: TokenStatus) {
   return useInfiniteQuery({
@@ -21,18 +20,14 @@ export function useTokens(status?: TokenStatus) {
   });
 }
 
-/** New verdicts come all the time: asks again by itself while only the first page is loaded (past that, every page would be asked again).
- * An API without this route answers 404: not asked again. */
+/** New verdicts come all the time: asks again by itself. */
 export function useOpportunities(minScore?: number) {
   return useInfiniteQuery({
     queryKey: ['memecoin', 'opportunities', { minScore: minScore ?? null }],
     queryFn: ({ pageParam }) => fetchOpportunities({ minScore, cursor: pageParam }),
     staleTime: 30_000, // as in useTokens: coming back to the page must not replay every loaded page
     refetchOnWindowFocus: false,
-    refetchInterval: ({ state }) => {
-      const isFrozen: boolean = isNotFound(state.error) || (state.data?.pages.length ?? 0) > 1;
-      return isFrozen ? false : waitAtLeast(state.error, 2 * LIVE_REFRESH_MS);
-    },
+    refetchInterval: refreshFirstPage(2 * LIVE_REFRESH_MS),
     ...CURSOR_PAGING,
   });
 }
