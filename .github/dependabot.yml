@@ -59,6 +59,10 @@ updates:
       # reste en 11 tant que la migration ESM n'est pas decidee.
       - dependency-name: "@nestjs/*"
         update-types: ["version-update:semver-major"]
+      # Meme raison que le front : ts-jest plafonne a `typescript <7`, `npm ci` refuse le lot
+      # (ERESOLVE, vu sur la PR #150 le 23/12/2026).
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       nestjs:
         patterns: ["@nestjs/*"]
@@ -77,6 +81,10 @@ updates:
     ignore:
       # Meme raison que le backend : NestJS 12 est ESM seul, incompatible avec Jest.
       - dependency-name: "@nestjs/*"
+        update-types: ["version-update:semver-major"]
+      # Meme raison que le front : ts-jest plafonne a `typescript <7`, `npm ci` refuse le lot
+      # (ERESOLVE, vu sur la PR #150 le 23/12/2026).
+      - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
     groups:
       nestjs:
