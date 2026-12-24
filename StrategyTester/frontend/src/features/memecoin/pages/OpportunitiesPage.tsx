@@ -12,7 +12,7 @@ import { useOpportunities } from '../hooks/useTokens';
 import type { OpportunityDto } from '../types';
 import { MIN_SCORE_LABELS, MIN_SCORES, parseMinScore, type MinScore } from '../utils/assessment';
 import { mergePages } from '../utils/pages';
-import { TOKENS_PATH, type DetailLocationState } from '../utils/tokens';
+import { TOKENS_PATH, tokenPath, type DetailLocationState } from '../utils/tokens';
 
 export default function OpportunitiesPage() {
   const navigate: NavigateFunction = useNavigate();
@@ -21,7 +21,7 @@ export default function OpportunitiesPage() {
   const opportunities: OpportunityDto[] = useMemo(() => mergePages(query.data?.pages ?? [], (token) => token.mint), [query.data]);
   const openToken = (mint: string) => {
     const state: DetailLocationState = { from: 'opportunities', minScore };
-    void navigate(`/memecoin/tokens/${encodeURIComponent(mint)}`, { state });
+    void navigate(tokenPath(mint), { state });
   };
   return (
     <Stack spacing={3}>

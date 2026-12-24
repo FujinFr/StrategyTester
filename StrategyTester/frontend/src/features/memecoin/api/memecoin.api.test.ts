@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
-import { fetchPerformance, fetchPortfolio, fetchPosition, fetchPositions, fetchToken, fetchTokenHistory, fetchTokens, fetchTweetVerifications, fetchWatchedWallets } from './memecoin.api';
+import { fetchPerformance, fetchPortfolio, fetchPosition, fetchPositions, fetchToken, fetchTokenHistory, fetchTokens, fetchTweetVerifications, fetchWalletTrades, fetchWatchedWallets } from './memecoin.api';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const page = { items: [], nextCursor: null };
@@ -93,5 +93,12 @@ describe('memecoin api client (relative URLs through the shared http client)', (
     await fetchWatchedWallets();
     await fetchWatchedWallets({ cursor: 'a+b' });
     expect(spy.mock.calls.map((call) => call[0])).toEqual(['/api/memecoin/watched-wallets', '/api/memecoin/watched-wallets?cursor=a%2Bb']);
+  });
+
+  it('fetchWalletTrades: bare route, then the cursor', async () => {
+    const spy = spyFetch(json(200, page));
+    await fetchWalletTrades();
+    await fetchWalletTrades({ cursor: 'a+b' });
+    expect(spy.mock.calls.map((call) => call[0])).toEqual(['/api/memecoin/wallet-trades', '/api/memecoin/wallet-trades?cursor=a%2Bb']);
   });
 });

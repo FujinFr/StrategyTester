@@ -11,7 +11,7 @@ import { useStatusParam } from '../hooks/useStatusParam';
 import { useTokens } from '../hooks/useTokens';
 import type { TokenDto, TokenStatus } from '../types';
 import { OPPORTUNITIES_PATH } from '../utils/assessment';
-import { mergeTokenPages, MY_BUYS_PATH, parseStatus, type DetailLocationState } from '../utils/tokens';
+import { mergeTokenPages, MY_BUYS_PATH, parseStatus, tokenPath, type DetailLocationState } from '../utils/tokens';
 
 export default function TokensPage() {
   const navigate: NavigateFunction = useNavigate();
@@ -22,7 +22,7 @@ export default function TokensPage() {
   /** The detail page learns which filtered list the user came from, to offer the way back to it. */
   function openDetail(mint: string) {
     const state: DetailLocationState = { status };
-    void navigate(`/memecoin/tokens/${encodeURIComponent(mint)}`, { state });
+    void navigate(tokenPath(mint), { state });
   }
 
   return (

@@ -8,6 +8,7 @@ import { exitReasonText, positionPnl } from '../utils/paper';
 import { DefinitionList, type DefinitionRow } from './DefinitionList';
 import { PnlBadge } from './PnlBadge';
 import { PositionStatusBadge } from './PositionStatusBadge';
+import { tokenPath } from '../utils/tokens';
 
 export interface PositionSummaryProps {
   position: PositionDetailDto;
@@ -19,7 +20,7 @@ export function PositionSummary({ position }: PositionSummaryProps) {
     { label: 'Statut', value: <PositionStatusBadge status={position.status} /> },
     {
       label: 'Mint', address: true,
-      value: <Link component={RouterLink} to={`/memecoin/tokens/${encodeURIComponent(position.mint)}`} underline="hover">{position.mint}</Link>,
+      value: <Link component={RouterLink} to={tokenPath(position.mint)} underline="hover">{position.mint}</Link>,
     },
     { label: 'Ouverte le (heure locale)', value: formatInstant(position.openedAt) },
     { label: 'Clôturée le (heure locale)', value: position.closedAt === null ? '—' : formatInstant(position.closedAt) },

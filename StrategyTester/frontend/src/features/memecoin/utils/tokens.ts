@@ -97,12 +97,17 @@ export function isTokenNotFound(error: unknown): boolean {
 }
 
 export const TOKENS_PATH = '/memecoin';
-/** The page of the watched wallets, opened from the token list. */
-export const MY_BUYS_PATH = '/memecoin/my-buys';
+/** The page of the watched wallets and their purchases, opened from the token list. */
+export const MY_BUYS_PATH = `${TOKENS_PATH}/my-buys`;
+
+/** The detail page of a token. */
+export function tokenPath(mint: string): string {
+  return `${TOKENS_PATH}/tokens/${encodeURIComponent(mint)}`;
+}
 
 /** What a list tells the detail page through the router state: which list the user came from, and its filter. */
 export interface DetailLocationState {
-  from?: 'opportunities';
+  from?: 'opportunities' | 'my-buys';
   status?: TokenStatus;
   minScore?: MinScore;
 }
@@ -114,6 +119,7 @@ export function backLink(state: unknown): { path: string; label: string } {
     const known: MinScore | undefined = parseMinScore(textOrNull(minScore));
     return { path: known === undefined ? OPPORTUNITIES_PATH : `${OPPORTUNITIES_PATH}?minScore=${known}`, label: '← Opportunités' };
   }
+  if (from === 'my-buys') return { path: MY_BUYS_PATH, label: '← Mes achats' };
   const known: TokenStatus | undefined = parseStatus(textOrNull(status));
   return { path: known === undefined ? TOKENS_PATH : `${TOKENS_PATH}?status=${known}`, label: '← Tous les tokens' };
 }
