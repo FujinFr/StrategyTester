@@ -6,7 +6,7 @@ import type { IAssessmentRecord } from '../../tokens/interfaces/assessment-recor
 import type { ITokenRecord } from '../../tokens/interfaces/token-records.interface';
 import { AssessmentsRepository } from '../../tokens/repositories/assessments.repository';
 import { TokensRepository } from '../../tokens/repositories/tokens.repository';
-import type { ITweetVerificationRecord } from '../../tweets/interfaces/tweet-records.interface';
+import type { ITweetVerdict } from '../../tweets/interfaces/tweet-records.interface';
 import { TweetsRepository } from '../../tweets/repositories/tweets.repository';
 import type { WalletTradePageDto } from '../dto/wallet-trade-response.dto';
 import type { IWalletTradeRecord } from '../interfaces/wallet-trade-records.interface';
@@ -28,14 +28,14 @@ export class WalletTradesService {
     const rows: IWalletTradeRecord[] = await this.tradesRepository.list(after, query.limit + 1);
     const { page, hasMore }: { page: IWalletTradeRecord[]; hasMore: boolean } = splitPage(rows, query.limit);
     const mints: string[] = [...new Set(page.flatMap(({ mint }) => mint ?? []))];
-    const [tokens, assessments, verifications]: [ITokenRecord[], IAssessmentRecord[], ITweetVerificationRecord[]] = await Promise.all([
+    const [tokens, assessments, tweets]: [ITokenRecord[], IAssessmentRecord[], ITweetVerdict[]] = await Promise.all([
       this.tokensRepository.findByMints(mints),
       this.assessmentsRepository.findByMints(mints),
-      this.tweetsRepository.listByMints(mints),
+      this.tweetsRepository.listVerdictsByMints(mints),
     ]);
     const last: IWalletTradeRecord | undefined = page.at(-1);
     return {
-      items: toWalletTradeDtos(page, tokens, assessments, verifications),
+      items: toWalletTradeDtos(page, tokens, assessments, tweets),
       nextCursor: hasMore && last ? encodeCursor(last.tradedAt, last._id) : null,
     };
   }

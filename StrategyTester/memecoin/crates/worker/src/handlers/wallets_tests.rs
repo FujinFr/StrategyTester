@@ -2,8 +2,8 @@ use std::collections::{BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
-use mongodb::bson::{Bson, Document, doc, oid::ObjectId};
-use mongodb::error::Error;
+use mongodb::bson::{self, Bson, Document, doc, oid::ObjectId};
+use mongodb::error::{Error, ErrorKind, WriteFailure};
 use tokio_util::sync::CancellationToken;
 
 use super::wallets::*;
@@ -18,8 +18,8 @@ struct FakeQueue {
     due: Arc<Mutex<VecDeque<WalletJobDoc>>>,
     trades: Arc<Mutex<Vec<WalletTradeDoc>>>,
     closed: Arc<Mutex<Vec<(ObjectId, JobOutcome)>>>,
-    /// The database refuses the trade of this transaction.
-    refused: Option<&'static str>,
+    /// The database answers this error code to the trade of the transaction `bad`.
+    error_code: Option<i32>,
 }
 
 impl WalletJobs for FakeQueue {
@@ -34,8 +34,9 @@ impl WalletJobs for FakeQueue {
             .collect())
     }
     async fn record(&self, trade: &WalletTradeDoc) -> Result<(), Error> {
-        if self.refused == Some(trade.signature.as_str()) {
-            return Err(Error::custom("refused"));
+        if let Some(code) = self.error_code.filter(|_| trade.signature == "bad") {
+            let failure = bson::from_document(doc! { "code": code, "errmsg": "test" }).unwrap();
+            return Err(ErrorKind::Write(WriteFailure::WriteError(failure)).into());
         }
         self.trades.lock().unwrap().push(trade.clone());
         Ok(())
@@ -152,22 +153,28 @@ async fn an_unreadable_event_is_given_up_with_the_reason() {
     }
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_refused_trade_waits_then_is_given_up_and_never_blocks_the_next_job() {
+/// How the job of the transaction `bad` ends; the one behind it is always read.
+async fn end_of_bad_job(error_code: i32) -> Option<JobOutcome> {
     let queue = FakeQueue {
-        refused: Some("bad"),
+        error_code: Some(error_code),
         ..FakeQueue::default()
     };
-    let bad = || payload("bad", WALLET, &[WALLET]);
-    let jobs = vec![
-        job(1, bad()),
-        job(MAX_JOB_ATTEMPTS, bad()),
-        job(1, payload("good", WALLET, &[WALLET])),
-    ];
-    let (last_try, good) = (jobs[1].id, jobs[2].id);
+    let read = |signature| job(9, payload(signature, WALLET, &[WALLET]));
+    let jobs = vec![read("bad"), read("good")];
+    let (bad, good) = (jobs[0].id, jobs[1].id);
     run(&queue, jobs).await;
     let closed = queue.closed.lock().unwrap();
-    assert_eq!(closed.len(), 2);
-    assert!(matches!(&closed[0], (id, JobOutcome::Failed(_)) if *id == last_try));
-    assert_eq!(closed[1], (good, JobOutcome::Done));
+    assert!(closed.contains(&(good, JobOutcome::Done)));
+    let end = closed.iter().find(|(id, _)| *id == bad);
+    end.map(|(_, outcome)| outcome.clone())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_is_given_up_when_its_trade_is_refused_not_when_the_database_is_unwell() {
+    // 121 DocumentValidationFailure, 189 PrimarySteppedDown
+    assert!(matches!(
+        end_of_bad_job(121).await,
+        Some(JobOutcome::Failed(_))
+    ));
+    assert_eq!(end_of_bad_job(189).await, None);
 }

@@ -28,7 +28,6 @@ fn payload(signature: &str) -> Document {
     let change = doc! { "userAccount": "W", "tokenAccount": "Ata", "mint": "Meme", "rawTokenAmount": { "decimals": 6_i32, "tokenAmount": "42" } };
     doc! {
         "signature": signature, "feePayer": "W", "timestamp": 1_800_000_000_i32, "fee": 5_000_i32,
-        "nativeTransfers": [], "tokenTransfers": [],
         "accountData": [
             { "account": "W", "nativeBalanceChange": -3_000_005_000.0, "tokenBalanceChanges": [] },
             { "account": "Ata", "nativeBalanceChange": 0_i32, "tokenBalanceChanges": [change] },

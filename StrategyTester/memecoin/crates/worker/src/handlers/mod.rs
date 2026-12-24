@@ -57,4 +57,4 @@ pub use performance::{PERFORMANCE_EVERY, run_performance};
 pub use signal_sink::{BASELINE_REASON, SIGNAL_QUEUE, SignalSender, SignalSink, signal_channel};
 pub use snapshot_writer::{DRAIN_TIMEOUT, WRITE_ATTEMPTS, WRITE_TIMEOUT, WriterStats};
 pub use tweets::{BETWEEN_LOOKUPS, MAX_ATTEMPTS, TWEET_TICK, run_tweet_verifications};
-pub use wallets::{MAX_JOB_ATTEMPTS, WALLET_TICK, run_wallet_events};
+pub use wallets::{WALLET_TICK, run_wallet_events};

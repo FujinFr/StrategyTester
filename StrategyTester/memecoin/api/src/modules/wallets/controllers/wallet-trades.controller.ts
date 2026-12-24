@@ -10,7 +10,7 @@ import { WalletTradesService } from '../services/wallet-trades.service';
 export class WalletTradesController {
   constructor(private readonly walletTradesService: WalletTradesService) {}
 
-  @ApiOperation({ summary: 'Purchases of the watched wallets, newest first, with the verdicts on their tokens' })
+  @ApiOperation({ summary: 'Purchases of the watched wallets, newest first, with the verdicts on their tokens; a wallet no longer watched keeps its history' })
   @ApiOkResponse({ type: WalletTradePageDto })
   @ApiBadRequestResponse({ description: 'Invalid limit or cursor' })
   @Get()

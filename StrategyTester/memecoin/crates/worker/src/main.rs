@@ -241,7 +241,7 @@ fn start_analysis(
 /// Reads the events of the watched wallets in its own task. Always on: without a Helius webhook the
 /// queue stays empty.
 fn start_wallet_events(database: &Database, cancel: &CancellationToken) -> JoinHandle<()> {
-    let store = MongoWalletJobs::new(database);
+    let store: MongoWalletJobs = MongoWalletJobs::new(database);
     let stop: CancellationToken = cancel.clone();
     let events: JoinHandle<()> = tokio::spawn(async move { run_wallet_events(store, &stop).await });
     // Watched by another task, so that a crash is logged when it happens and not at the stop.

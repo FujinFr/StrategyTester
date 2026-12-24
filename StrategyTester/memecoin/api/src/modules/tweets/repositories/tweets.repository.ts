@@ -4,7 +4,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { isDuplicateKeyError } from '../../../utils/mongo-errors';
 import { TweetVerification } from '../entities/tweet-verification.entity';
-import type { ITweetVerificationKey, ITweetVerificationRecord } from '../interfaces/tweet-records.interface';
+import type { ITweetVerdict, ITweetVerificationKey, ITweetVerificationRecord } from '../interfaces/tweet-records.interface';
 
 /** A tweet X did find has `lastFoundAt` = `checkedAt`, one it does not know is `fake_or_deleted`. */
 const X_NEVER_ANSWERED = { verdict: 'unverifiable', $expr: { $ne: ['$lastFoundAt', '$checkedAt'] } } as const;
@@ -18,9 +18,13 @@ export class TweetsRepository {
     return this.verificationModel.find({ mint }).sort({ requestedAt: -1 }).limit(limit).lean<ITweetVerificationRecord[]>().exec();
   }
 
-  /** Every verification of these tokens, last requested first. Few: one per tweet somebody linked to the token. */
-  async listByMints(mints: string[]): Promise<ITweetVerificationRecord[]> {
-    return this.verificationModel.find({ mint: { $in: mints } }).sort({ requestedAt: -1 }).lean<ITweetVerificationRecord[]>().exec();
+  /** The verdicts on the tweets of these tokens, last requested first. Few: one per tweet somebody linked to the token. */
+  async listVerdictsByMints(mints: string[]): Promise<ITweetVerdict[]> {
+    return this.verificationModel
+      .find({ mint: { $in: mints }, verdict: { $ne: null } }, { mint: 1, verdict: 1 })
+      .sort({ requestedAt: -1 })
+      .lean<ITweetVerdict[]>()
+      .exec();
   }
 
   async findById(id: string): Promise<ITweetVerificationRecord | null> {

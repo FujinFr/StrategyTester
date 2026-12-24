@@ -11,25 +11,24 @@
 
 use std::time::Duration;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use memecoin_core::{WalletAction, classify};
 use mongodb::bson;
 use mongodb::error::Error;
-use tokio::time::MissedTickBehavior;
+use tokio::time::{Interval, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 use crate::models::{WalletEventDoc, WalletJobDoc, WalletTradeDoc};
 use crate::repositories::{JobOutcome, WalletJobs};
+use crate::utils::mongo::is_rejection_of_this_document;
 
 /// Wait between two looks at the queue.
 pub const WALLET_TICK: Duration = Duration::from_secs(2);
-/// A job that keeps failing (the database refuses its trade) is given up after this many tries.
-pub const MAX_JOB_ATTEMPTS: i64 = 5;
 
 /// Runs until `cancel`. A failure of the database is logged; the job comes back after its lease.
 pub async fn run_wallet_events(store: impl WalletJobs, cancel: &CancellationToken) {
-    let mut ticks = tokio::time::interval(WALLET_TICK);
+    let mut ticks: Interval = tokio::time::interval(WALLET_TICK);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let work = async {
         loop {
@@ -45,12 +44,13 @@ pub async fn run_wallet_events(store: impl WalletJobs, cancel: &CancellationToke
     }
 }
 
-/// A job that fails does not stop the ones behind it: only an unreachable queue does.
+/// A job that fails does not stop the ones behind it: only an unreachable queue does. It is given up
+/// when the database refuses its trade, and comes back for as long as the database is unwell.
 async fn read_all_due(store: &impl WalletJobs) -> Result<(), Error> {
     while let Some(job) = store.take_due(Utc::now()).await? {
         let outcome = match read_event(store, &job).await {
             Ok(outcome) => outcome,
-            Err(e) if job.attempts >= MAX_JOB_ATTEMPTS => JobOutcome::Failed(e.to_string()),
+            Err(e) if is_rejection_of_this_document(&e) => JobOutcome::Failed(e.to_string()),
             Err(e) => {
                 warn!(job = %job.id, attempt = job.attempts, error = %e, "wallet event left for later");
                 continue;
@@ -69,7 +69,7 @@ async fn read_event(store: &impl WalletJobs, job: &WalletJobDoc) -> Result<JobOu
         Ok(event) => event,
         Err(e) => return Ok(JobOutcome::Failed(format!("unreadable event: {e}"))),
     };
-    let Some(traded_at) = event.traded_at() else {
+    let Some(traded_at): Option<DateTime<Utc>> = event.traded_at() else {
         return Ok(JobOutcome::Failed("impossible date".to_owned()));
     };
     for wallet in store.watched(&event.addresses()).await? {
