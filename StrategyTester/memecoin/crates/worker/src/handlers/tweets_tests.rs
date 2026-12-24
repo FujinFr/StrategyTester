@@ -291,3 +291,17 @@ async fn a_silent_x_does_not_replace_the_report_of_a_tweet_it_confirmed() {
     // still worth a look later
     assert!(matches!(checked[1].next, NextCheck::Recheck(_)));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_silent_gateway_does_not_replace_the_report_of_a_tweet_x_confirmed() {
+    let known = TweetRequestDoc {
+        last_found_at: Some(bson::DateTime::from_millis(TWEET_MS)),
+        ..request(MAX_ATTEMPTS)
+    };
+    let store = || store_with_token(Some("cid"));
+    let x = || found("jack", "");
+    let checked = answers_with(store(), vec![known], x(), Announced::Unavailable).await;
+    assert!(!checked[0].replaces_former);
+    let first = answers_with(store(), vec![request(1)], x(), Announced::Unavailable).await;
+    assert!(first[0].replaces_former);
+}
