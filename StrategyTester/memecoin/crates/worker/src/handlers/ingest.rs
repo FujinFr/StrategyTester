@@ -16,17 +16,17 @@ use chrono::DateTime;
 use chrono::Utc;
 use futures_util::{SinkExt, StreamExt};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
-use tokio_tungstenite::connect_async_with_config;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 
+use super::socket::{SessionEnd, Socket, close_politely, connect};
 use crate::config::Secret;
 use crate::integrations::pumpportal::NewTokenEvent;
 use crate::integrations::pumpportal::{ParseError, parse_new_token};
 use crate::repositories::{RecordOutcome, SinkError, TokenSink};
 use crate::services::{BreakerConfig, Gate, SinkBreaker};
+use crate::utils::retry::write_retry_waits;
 
 /// The ONLY subscription the worker sends: new tokens, which is free.
 /// `subscribeTokenTrade` is metered (0.01 SOL per 10 000 events) and must never be sent here.
@@ -35,8 +35,6 @@ pub const SUBSCRIBE_NEW_TOKEN: &str = r#"{"method":"subscribeNewToken"}"#;
 /// Longest websocket message read (the default of the library is 64 MiB: far too generous
 /// for a one-token JSON event).
 const MAX_MESSAGE_BYTES: usize = 256 * 1024;
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 /// Longest a single token write may take before it is abandoned, retries included. With the
 /// driver's 5 s server selection, a dead database is usually cut here, before the last attempt.
 pub const SINK_TIMEOUT: Duration = Duration::from_secs(10);
@@ -44,8 +42,6 @@ pub const SINK_TIMEOUT: Duration = Duration::from_secs(10);
 /// that blinks (failover, dropped connection) must not lose a token, but the read loop must
 /// not wait long either. After the last failure the token is dropped, by decision.
 pub const SINK_ATTEMPTS: usize = 3;
-const SINK_RETRY_MIN: Duration = Duration::from_millis(100);
-const SINK_RETRY_MAX: Duration = Duration::from_secs(1);
 
 /// Everything the loop needs. The URL is a [`Secret`]: it can carry an API key.
 #[derive(Debug, Clone)]
@@ -64,25 +60,6 @@ pub struct IngestConfig {
     pub sink_breaker: BreakerConfig,
     /// Longest one token write may take, retries included ([`SINK_TIMEOUT`] in production).
     pub sink_timeout: Duration,
-}
-
-/// How a session ended (the reason is a plain string: it is only logged).
-#[derive(Debug)]
-enum SessionEnd {
-    Cancelled,
-    Closed,
-    Failed(String),
-}
-
-impl SessionEnd {
-    /// Short reason for the log line.
-    fn reason(&self) -> &str {
-        match self {
-            SessionEnd::Cancelled => "cancelled",
-            SessionEnd::Closed => "closed by the server",
-            SessionEnd::Failed(why) => why,
-        }
-    }
 }
 
 /// Runs until `cancel` is triggered. Never returns an error: every failure is retried.
@@ -131,12 +108,6 @@ fn new_backoff(config: &IngestConfig) -> impl Iterator<Item = Duration> + use<> 
         .build()
 }
 
-fn socket_limits() -> WebSocketConfig {
-    WebSocketConfig::default()
-        .max_message_size(Some(MAX_MESSAGE_BYTES))
-        .max_frame_size(Some(MAX_MESSAGE_BYTES))
-}
-
 /// One connection, from connect to the end. `select!` waits for several futures at once and
 /// continues with the first one that completes; here it is always "the thing I wait for" versus
 /// "the cancellation token".
@@ -146,17 +117,9 @@ async fn run_session<S: TokenSink>(
     breaker: &mut SinkBreaker,
     cancel: &CancellationToken,
 ) -> SessionEnd {
-    let connecting = timeout(
-        CONNECT_TIMEOUT,
-        connect_async_with_config(config.url.expose(), Some(socket_limits()), false),
-    );
-    let mut ws = tokio::select! {
-        () = cancel.cancelled() => return SessionEnd::Cancelled,
-        result = connecting => match result {
-            Ok(Ok((ws, _response))) => ws,
-            Ok(Err(e)) => return SessionEnd::Failed(format!("connect: {e}")),
-            Err(_) => return SessionEnd::Failed("connect: timeout".to_owned()),
-        },
+    let mut ws: Socket = match connect(&config.url, MAX_MESSAGE_BYTES, cancel).await {
+        Ok(ws) => ws,
+        Err(end) => return end,
     };
 
     if let Err(e) = ws.send(Message::text(SUBSCRIBE_NEW_TOKEN)).await {
@@ -174,7 +137,7 @@ async fn run_session<S: TokenSink>(
             biased;
             () = cancel.cancelled() => {
                 // Say goodbye politely, but never wait long for an answer.
-                let _ = timeout(CLOSE_TIMEOUT, ws.close(None)).await;
+                close_politely(&mut ws).await;
                 return SessionEnd::Cancelled;
             }
             next = timeout_at(last_text + config.idle_timeout, ws.next()) => next,
@@ -193,7 +156,7 @@ async fn run_session<S: TokenSink>(
                 tokio::select! {
                     biased;
                     () = cancel.cancelled() => {
-                        let _ = timeout(CLOSE_TIMEOUT, ws.close(None)).await;
+                        close_politely(&mut ws).await;
                         return SessionEnd::Cancelled;
                     }
                     outcome = timeout(config.sink_timeout, handle_text(text.as_str(), sink, breaker, received_at)) => {
@@ -222,11 +185,7 @@ async fn record_with_retry<S: TokenSink>(
     event: &NewTokenEvent,
     received_at: DateTime<Utc>,
 ) -> Result<RecordOutcome, SinkError> {
-    let mut waits: ExponentialBackoff = ExponentialBuilder::default()
-        .with_min_delay(SINK_RETRY_MIN)
-        .with_max_delay(SINK_RETRY_MAX)
-        .with_max_times(SINK_ATTEMPTS - 1)
-        .build();
+    let mut waits: ExponentialBackoff = write_retry_waits(SINK_ATTEMPTS);
     loop {
         match sink.record(event, received_at).await {
             // A refused document gets the same answer every time: no retry.

@@ -18,7 +18,7 @@ use memecoin_core::CurveState;
 use mongodb::bson::{Document, doc, oid::ObjectId};
 use mongodb::{Collection, Database};
 
-use super::{SNAPSHOTS_COLLECTION, TOKENS_COLLECTION};
+use super::{SNAPSHOTS_COLLECTION, SnapshotSink, TOKENS_COLLECTION};
 use crate::models::CurveSnapshotDoc;
 use crate::utils::mongo::is_duplicate_key;
 
@@ -110,6 +110,18 @@ impl MongoSnapshotWriter {
     fn remember_id(&self, mint: &str, id: ObjectId) {
         let mut cache = self.token_ids.lock().unwrap_or_else(|p| p.into_inner());
         cache.insert(mint, id);
+    }
+}
+
+impl SnapshotSink for MongoSnapshotWriter {
+    async fn write(
+        &self,
+        mint: &str,
+        captured_at: DateTime<Utc>,
+        state: &CurveState,
+    ) -> Result<WriteOutcome, WriteError> {
+        // The inherent method of the same name (inherent methods win over trait methods).
+        MongoSnapshotWriter::write(self, mint, captured_at, state).await
     }
 }
 
