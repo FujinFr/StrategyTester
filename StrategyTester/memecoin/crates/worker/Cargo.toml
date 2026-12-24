@@ -26,6 +26,7 @@ backon.workspace = true
 html-escape.workspace = true
 solana-address.workspace = true
 reqwest.workspace = true
+rustls.workspace = true
 config.workspace = true
 
 [dev-dependencies]

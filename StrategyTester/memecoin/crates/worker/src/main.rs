@@ -12,6 +12,7 @@ use memecoin_worker::handlers::{
     SignalSink, analysis_channel, ingest_and_follow, run_analysis, run_ingestion, run_paper,
     run_performance, run_tweet_verifications, run_wallet_events, run_webhook_sync, signal_channel,
 };
+use memecoin_worker::integrations::choose_tls_provider;
 use memecoin_worker::integrations::helius_webhooks::{HELIUS_WEBHOOKS_URL, HeliusWebhooks};
 use memecoin_worker::integrations::ipfs::IpfsClient;
 use memecoin_worker::integrations::oembed::{OEMBED_URL, OembedClient};
@@ -38,6 +39,7 @@ use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    choose_tls_provider();
     tracing_subscriber::fmt()
         .with_env_filter(without_secrets(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
