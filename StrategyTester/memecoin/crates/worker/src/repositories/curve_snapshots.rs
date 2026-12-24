@@ -102,14 +102,18 @@ impl MongoSnapshotWriter {
         let mut snapshot = CurveSnapshotDoc::new(token.id, captured_at, state);
         let minute: i64 = captured_at.timestamp().div_euclid(60);
         if token.kept_minute == Some(minute) && !state.complete {
-            snapshot = snapshot.erased_at(captured_at + self.raw_life);
+            snapshot = snapshot.expiring_at(captured_at + self.raw_life);
         }
         match self.snapshots.insert_one(&snapshot).await {
             Ok(_) => {
                 self.remember(mint, token.id, Some(minute)); // once stored: a failed write is tried again as it was
                 Ok(WriteOutcome::Inserted)
             }
-            Err(e) if is_duplicate_key(&e) => Ok(WriteOutcome::Duplicate),
+            Err(e) if is_duplicate_key(&e) => {
+                // stored by an earlier try whose answer was lost: its minute is covered too
+                self.remember(mint, token.id, Some(minute));
+                Ok(WriteOutcome::Duplicate)
+            }
             Err(e) => Err(write_error(&e)),
         }
     }

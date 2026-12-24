@@ -45,7 +45,7 @@ impl CurveSnapshotDoc {
     }
 
     #[must_use]
-    pub fn erased_at(self, at: DateTime<Utc>) -> Self {
+    pub fn expiring_at(self, at: DateTime<Utc>) -> Self {
         Self {
             expires_at: Some(date(at)),
             ..self
@@ -128,7 +128,7 @@ mod tests {
         );
         assert!(doc.get_bool("isCurveComplete").unwrap());
 
-        let erased = CurveSnapshotDoc::new(token, at, &state()).erased_at(at);
+        let erased = CurveSnapshotDoc::new(token, at, &state()).expiring_at(at);
         let doc = bson::to_document(&erased).unwrap();
         assert_eq!(doc.get_datetime("expiresAt").unwrap(), &date(at));
     }
