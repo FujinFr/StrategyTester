@@ -6,15 +6,18 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { Model, QueryFilter, Types } from 'mongoose';
 import { POSITION_STATUSES, type PositionStatus } from '../../../interfaces/memecoin.types';
 import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
+import { descendingAfter } from '../../../common/pagination/utils/cursor.utils';
+import { ALL_POSITIONS_REPORT, PaperPerformance } from '../entities/paper-performance.entity';
 import { PaperPosition } from '../entities/paper-position.entity';
 import { PaperTrade } from '../entities/paper-trade.entity';
-import type { IClosedAmounts, IPositionRecord, IStatusCounts, ITradeRecord } from '../interfaces/paper-records.interface';
+import type { IClosedAmounts, IPerformanceRecord, IPositionRecord, IStatusCounts, ITradeRecord } from '../interfaces/paper-records.interface';
 
 @Injectable()
 export class PaperRepository {
   constructor(
     @InjectModel(PaperPosition.name) private readonly positionModel: Model<IPositionRecord>,
     @InjectModel(PaperTrade.name) private readonly tradeModel: Model<ITradeRecord>,
+    @InjectModel(PaperPerformance.name) private readonly performanceModel: Model<IPerformanceRecord>,
   ) {}
 
   async list(status: PositionStatus | undefined, after: ICursor | undefined, take: number): Promise<IPositionRecord[]> {
@@ -23,7 +26,7 @@ export class PaperRepository {
       filter.status = status;
     }
     if (after !== undefined) {
-      filter.$or = [{ openedAt: { $lt: after.at } }, { openedAt: after.at, _id: { $lt: after.id } }];
+      Object.assign(filter, descendingAfter('openedAt', after));
     }
     return this.positionModel.find(filter).sort({ openedAt: -1, _id: -1 }).limit(take).lean<IPositionRecord[]>().exec();
   }
@@ -60,7 +63,8 @@ export class PaperRepository {
       .cursor();
   }
 
-  /** Strategy vs random baseline, with the "sample too small" flag (spec §12). */
-  async performance(): Promise<unknown> { throw new Error('TODO'); }
-  async setMode(mode: 'observation' | 'paper_manual' | 'paper_auto'): Promise<void> { throw new Error('TODO'); }
+  /** The worker's report on every position; null until its first one. */
+  async performance(): Promise<IPerformanceRecord | null> {
+    return this.performanceModel.findById(ALL_POSITIONS_REPORT).lean<IPerformanceRecord>().exec();
+  }
 }
