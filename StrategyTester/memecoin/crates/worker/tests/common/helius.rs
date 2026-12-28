@@ -18,10 +18,10 @@ use memecoin_worker::config::Secret;
 use memecoin_worker::handlers::{FeedConfig, StartRequest, WRITE_QUEUE, WRITE_TIMEOUT};
 use memecoin_worker::integrations::pumpfun::{DecodedCurve, PUMP_PROGRAM_ID, decode_bonding_curve};
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
-use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::{WebSocketStream, accept_async};
 
 use super::{address, wait_until};
 
@@ -84,6 +84,8 @@ pub struct HeliusOptions {
 
 #[derive(Default)]
 struct Recorded {
+    connections: usize,
+    pings: usize,
     received: Vec<String>,
     /// address → subscription id given.
     subscriptions: HashMap<String, u64>,
@@ -91,7 +93,8 @@ struct Recorded {
     refused: usize,
 }
 
-/// A local websocket server on 127.0.0.1 that accepts ONE connection and lives until it closes.
+/// A local websocket server on 127.0.0.1. It serves one connection at a time and accepts the next
+/// one when the client comes back; subscription ids keep growing from one to the next.
 pub struct FakeHelius {
     pub addr: SocketAddr,
     recorded: Arc<Mutex<Recorded>>,
@@ -103,50 +106,33 @@ enum Command {
     Send(String),
     /// Close the connection with a Close frame.
     Close,
+    /// Stop reading and answering, but keep the TCP connection open: a cut nobody announced.
+    Freeze,
 }
 
 impl FakeHelius {
     pub async fn start(options: HeliusOptions) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        Self::on(listener, options)
+    }
+
+    /// Same, on a listener the test already holds.
+    pub fn on(listener: TcpListener, options: HeliusOptions) -> Self {
         let addr = listener.local_addr().unwrap();
         let recorded = Arc::new(Mutex::new(Recorded::default()));
         let (commands, mut to_do) = mpsc::unbounded_channel::<Command>();
         let state = Arc::clone(&recorded);
         tokio::spawn(async move {
-            let Ok((stream, _)) = listener.accept().await else {
-                return;
-            };
-            let Ok(mut ws) = accept_async(stream).await else {
-                return;
-            };
             let mut next_subscription = FIRST_SUBSCRIPTION;
-            loop {
-                tokio::select! {
-                    frame = ws.next() => match frame {
-                        Some(Ok(Message::Text(text))) => {
-                            let answer = answer_to(text.as_str(), &options, &state, &mut next_subscription);
-                            if let Some(answer) = answer
-                                && ws.send(Message::text(answer)).await.is_err()
-                            {
-                                return;
-                            }
-                        }
-                        Some(Ok(_)) => {}
-                        _ => return,
-                    },
-                    command = to_do.recv() => match command {
-                        Some(Command::Send(frame)) => {
-                            if ws.send(Message::text(frame)).await.is_err() {
-                                return;
-                            }
-                        }
-                        Some(Command::Close) => {
-                            let _ = ws.close(None).await;
-                            return;
-                        }
-                        None => return,
-                    },
-                }
+            // Held, not dropped: dropping a frozen socket would close it.
+            let mut frozen = Vec::new();
+            while let Ok((stream, _)) = listener.accept().await {
+                let Ok(ws) = accept_async(stream).await else {
+                    continue;
+                };
+                state.lock().unwrap().connections += 1;
+                frozen
+                    .extend(serve(ws, &options, &state, &mut to_do, &mut next_subscription).await);
             }
         });
         Self {
@@ -168,6 +154,35 @@ impl FakeHelius {
     /// Closes the connection, like a server that goes away.
     pub fn close(&self) {
         let _ = self.commands.send(Command::Close);
+    }
+
+    /// Goes silent without closing, like a network that vanished.
+    pub fn freeze(&self) {
+        let _ = self.commands.send(Command::Freeze);
+    }
+
+    /// Connections accepted so far.
+    pub fn connections(&self) -> usize {
+        self.recorded.lock().unwrap().connections
+    }
+
+    /// Pings received so far.
+    pub fn pings(&self) -> usize {
+        self.recorded.lock().unwrap().pings
+    }
+
+    /// Waits until `address` is subscribed again, under another id than `previous`.
+    pub async fn wait_resubscription(&self, address: &str, previous: u64) -> u64 {
+        let current = || {
+            self.recorded
+                .lock()
+                .unwrap()
+                .subscriptions
+                .get(address)
+                .copied()
+        };
+        wait_until(|| current().is_some_and(|id| id != previous)).await;
+        current().unwrap()
     }
 
     /// Every text frame the client sent, in order.
@@ -212,6 +227,46 @@ impl FakeHelius {
     /// How many subscriptions were answered with an error so far.
     pub fn refused(&self) -> usize {
         self.recorded.lock().unwrap().refused
+    }
+}
+
+/// One connection, until the client leaves or the test closes or freezes it (then it is returned).
+async fn serve(
+    mut ws: WebSocketStream<TcpStream>,
+    options: &HeliusOptions,
+    state: &Mutex<Recorded>,
+    to_do: &mut mpsc::UnboundedReceiver<Command>,
+    next_subscription: &mut u64,
+) -> Option<WebSocketStream<TcpStream>> {
+    loop {
+        tokio::select! {
+            frame = ws.next() => match frame {
+                Some(Ok(Message::Text(text))) => {
+                    let answer = answer_to(text.as_str(), options, state, next_subscription);
+                    if let Some(answer) = answer
+                        && ws.send(Message::text(answer)).await.is_err()
+                    {
+                        return None;
+                    }
+                }
+                // The library answers it with a pong.
+                Some(Ok(Message::Ping(_))) => state.lock().unwrap().pings += 1,
+                Some(Ok(_)) => {}
+                _ => return None,
+            },
+            command = to_do.recv() => match command {
+                Some(Command::Send(frame)) => {
+                    if ws.send(Message::text(frame)).await.is_err() {
+                        return None;
+                    }
+                }
+                Some(Command::Freeze) => return Some(ws),
+                Some(Command::Close) | None => {
+                    let _ = ws.close(None).await;
+                    return None;
+                }
+            },
+        }
     }
 }
 
@@ -267,7 +322,17 @@ pub fn feed_config(url: String) -> FeedConfig {
     FeedConfig {
         url: Secret::new(url),
         window: Duration::from_secs(60),
+        degraded_window: Duration::from_secs(30),
+        monthly_credits: 1_000_000,
+        budget_percent: 80,
         max_live: 10,
+        reconnect_min: Duration::from_millis(20),
+        reconnect_max: Duration::from_millis(80),
+        healthy_after: Duration::from_secs(30),
+        // Out of the way unless a test is about them.
+        ping_every: Duration::from_secs(30),
+        pong_timeout: Duration::from_secs(30),
+        summary_every: Duration::from_secs(60),
         write_queue: WRITE_QUEUE,
         write_timeout: WRITE_TIMEOUT,
         drain_timeout: Duration::from_secs(2),
