@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
 import * as api from '../api/memecoin.api';
 import type { CurveSnapshotDto, SnapshotPageDto, TokenDetailDto } from '../types';
+import { PROLIFIC } from '../utils/creator.fixtures';
 import TokenDetailPage from './TokenDetailPage';
 
 // lightweight-charts needs a canvas, which jsdom does not have: the chart is replaced by a probe of its points.
@@ -17,6 +18,7 @@ vi.mock('@/common/components/charts/TimeSeriesChart/TimeSeriesChart', () => ({
 vi.mock('../api/memecoin.api');
 const fetchToken = vi.mocked(api.fetchToken);
 const fetchTokenHistory = vi.mocked(api.fetchTokenHistory);
+const fetchTokenCreator = vi.mocked(api.fetchTokenCreator);
 const fetchTweetVerifications = vi.mocked(api.fetchTweetVerifications);
 
 const snapshot = (capturedAt: string, realSolReserves: string): CurveSnapshotDto => ({
@@ -52,6 +54,8 @@ function renderPage(mint = 'MINT1', state?: unknown) {
 beforeEach(() => {
   fetchToken.mockReset();
   fetchTokenHistory.mockReset();
+  fetchTokenCreator.mockReset();
+  fetchTokenCreator.mockResolvedValue(PROLIFIC);
   fetchTweetVerifications.mockReset();
   fetchTweetVerifications.mockResolvedValue({ items: [] });
 });
@@ -191,6 +195,20 @@ describe('TokenDetailPage', () => {
     unmount();
 
     fetchTweetVerifications.mockRejectedValue(new HttpError(500, 'boom'));
+    renderPage();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByText('Pepe Two (PEPE2)')).toBeInTheDocument();
+  });
+
+  it('shows the past of the creator, and keeps the rest when it cannot be read', async () => {
+    fetchToken.mockResolvedValue(detail(null));
+    fetchTokenHistory.mockResolvedValue(history([]));
+    const { unmount } = renderPage();
+    expect(await screen.findByText('14 tokens connus')).toBeInTheDocument();
+    expect(fetchTokenCreator).toHaveBeenCalledWith('MINT1');
+    unmount();
+
+    fetchTokenCreator.mockRejectedValue(new HttpError(500, 'boom'));
     renderPage();
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getByText('Pepe Two (PEPE2)')).toBeInTheDocument();

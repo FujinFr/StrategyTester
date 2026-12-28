@@ -3,7 +3,7 @@ import { getJson, postJson } from '@/common/api/http';
 import { queryString } from '@/common/api/query-string';
 import type {
   HistoryOrder, HypeDto, OpportunityPageDto, PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto,
-  TokenDetailDto, TokenPageDto, TokenStatus, TweetVerificationDto, TweetVerificationListDto, WalletTradePageDto,
+  TokenCreatorDto, TokenDetailDto, TokenPageDto, TokenStatus, TweetVerificationDto, TweetVerificationListDto, WalletTradePageDto,
   WatchedWalletPageDto,
 } from '../types';
 
@@ -21,6 +21,11 @@ export function fetchTokens(request: PageRequest & { status?: TokenStatus } = {}
 
 export function fetchToken(mint: string): Promise<TokenDetailDto> {
   return getJson<TokenDetailDto>(`${BASE}/tokens/${encodeURIComponent(mint)}`);
+}
+
+/** The creator of a token and what became of their other tokens. */
+export function fetchTokenCreator(mint: string): Promise<TokenCreatorDto> {
+  return getJson<TokenCreatorDto>(`${BASE}/tokens/${encodeURIComponent(mint)}/creator`);
 }
 
 /** The tokens that passed the filters, latest verdict first. */
