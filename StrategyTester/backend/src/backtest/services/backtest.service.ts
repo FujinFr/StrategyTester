@@ -1,9 +1,12 @@
-// The computation: candles of the window (market-data) → engine → result.
+// The computation: candles of the window (market-data) → engine → result, for one coin or several.
 import { Injectable } from '@nestjs/common';
 import { EngineService } from '../../engine/services/engine.service';
 import type { IBacktestResult } from '../../engine/interfaces/engine.interface';
+import { MarketDataUnavailableError } from '../../market-data/errors/market-data.errors';
 import { MarketDataService } from '../../market-data/services/market-data.service';
 import type { IBacktestRequest, IRuleBacktestRequest } from '../interfaces/backtest.interface';
+import { MAX_COMPARISON_MS, type ICoinResult, type IComparison, type IComparisonRequest } from '../interfaces/comparison.interface';
+import { isAboutThisCoin, summarizeComparison } from '../utils/comparison.utils';
 
 @Injectable()
 export class BacktestService {
@@ -21,5 +24,29 @@ export class BacktestService {
   async runRule(request: IRuleBacktestRequest): Promise<IBacktestResult> {
     const candles: Float64Array = await this.marketDataService.findFlatCandles(request.window);
     return this.engineService.runRule(candles, request);
+  }
+
+  /** The same rule on every coin, one by one: neither Hyperliquid nor the engine is asked in parallel. */
+  async compareRule({ coins, window, ...rule }: IComparisonRequest): Promise<IComparison> {
+    const deadline: number = Date.now() + MAX_COMPARISON_MS;
+    const results: ICoinResult[] = [];
+    for (const coin of coins) {
+      if (Date.now() > deadline) {
+        throw new MarketDataUnavailableError(`comparison stopped after ${results.length} coins: too slow, ask for fewer coins or a shorter window`);
+      }
+      results.push(await this.runRuleOnCoin({ ...rule, window: { ...window, coin } }));
+    }
+    return summarizeComparison(results);
+  }
+
+  private async runRuleOnCoin(request: IRuleBacktestRequest): Promise<ICoinResult> {
+    const { coin }: { coin: string } = request.window;
+    try {
+      const { metrics }: IBacktestResult = await this.runRule(request);
+      return { coin, metrics, error: null };
+    } catch (error) {
+      if (!isAboutThisCoin(error)) throw error;
+      return { coin, metrics: null, error: error.message };
+    }
   }
 }
