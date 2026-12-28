@@ -10,7 +10,7 @@ import ComparisonPanel from '../components/ComparisonPanel';
 import MarketFields from '../components/MarketFields';
 import RulePreview from '../components/RulePreview';
 import type { MarketFieldsValue, Rule } from '../types';
-import { BREAKOUT_RULE, defaultComparisonFields, MIN_COINS } from '../utils/comparison';
+import { BREAKOUT_RULE, coinsError, defaultComparisonFields } from '../utils/comparison';
 import { describeBacktestError } from '../utils/describe-backtest-error';
 import { toRunRequest, type MarketFieldErrors, type RunResult } from '../utils/market';
 
@@ -27,9 +27,9 @@ function ComparePage() {
 
   const handleCompare = () => {
     const run: RunResult = toRunRequest(market);
-    const coinsError: string | undefined = coins.length < MIN_COINS ? `Choisissez au moins ${MIN_COINS} actifs.` : undefined;
-    setErrors({ ...(run.ok ? {} : run.errors), coins: coinsError });
-    if (run.ok && coinsError === undefined) comparison.mutate({ ...run.request, coins, ruleJson: JSON.stringify(rule) });
+    const wrongCoins: string | undefined = coinsError(coins);
+    setErrors({ ...(run.ok ? {} : run.errors), coins: wrongCoins });
+    if (run.ok && wrongCoins === undefined) comparison.mutate({ ...run.request, coins, ruleJson: JSON.stringify(rule) });
   };
 
   const error: ErrorDescription | null = comparison.error && describeBacktestError(comparison.error);

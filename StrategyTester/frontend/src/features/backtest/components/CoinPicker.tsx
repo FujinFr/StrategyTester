@@ -2,7 +2,7 @@
 import { Autocomplete, Stack, TextField } from '@mui/material';
 import { Button } from '@/common/components';
 import type { CoinDto } from '../types';
-import { MAX_COINS, mostTraded, toCoinList } from '../utils/comparison';
+import { MAX_COINS, MIN_COINS, mostTraded, toCoinList } from '../utils/comparison';
 
 type Props = {
   /** Most traded first; empty while it loads or when it cannot be read. */
@@ -37,7 +37,7 @@ export default function CoinPicker({ available, value, onChange, error, disabled
             {...params}
             label="Actifs (perps Hyperliquid)"
             error={Boolean(error)}
-            helperText={error ?? `De 2 à ${MAX_COINS}, triés par volume sur 24 h.`}
+            helperText={error ?? `De ${MIN_COINS} à ${MAX_COINS}, triés par volume sur 24 h.`}
           />
         )}
       />

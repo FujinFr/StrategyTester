@@ -27,10 +27,15 @@ export const BREAKOUT_RULE: Rule = {
   },
 };
 
-/** Names as typed or picked → trimmed, each once, `MAX_COINS` at most. Case matters: Hyperliquid has both kinds (kPEPE). */
+/** Names as typed or picked → trimmed, each once. Case matters: Hyperliquid has both kinds (kPEPE). */
 export function toCoinList(names: string[]): string[] {
   const kept: string[] = names.map((name) => name.trim()).filter((name) => name !== '');
-  return [...new Set(kept)].slice(0, MAX_COINS);
+  return [...new Set(kept)];
+}
+
+/** The message of the coins field, or undefined when their number is right. */
+export function coinsError(coins: string[]): string | undefined {
+  return coins.length < MIN_COINS || coins.length > MAX_COINS ? `Choisissez entre ${MIN_COINS} et ${MAX_COINS} actifs.` : undefined;
 }
 
 /** The first `MAX_COINS` of a list ranked by volume. */

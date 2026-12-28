@@ -38,6 +38,20 @@ describe('DataTable', () => {
     expect(screen.getByText('Alpha').tagName).toBe('STRONG');
   });
 
+  it('sorts by a click on a sortable header, and says so to assistive technologies', async () => {
+    renderTable({ columns: [columns[0]!, { ...columns[1]!, sortValue: (row) => row.value }] });
+    const names = () => screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0]!.textContent);
+    const header = () => screen.getByRole('columnheader', { name: 'Valeur' });
+    expect(within(screen.getByRole('columnheader', { name: 'Nom' })).queryByRole('button')).not.toBeInTheDocument();
+    expect(names()).toEqual(['Alpha', 'Beta']);
+    await userEvent.click(within(header()).getByRole('button'));
+    expect(names()).toEqual(['Beta', 'Alpha']);
+    expect(header()).toHaveAttribute('aria-sort', 'descending');
+    await userEvent.click(within(header()).getByRole('button'));
+    expect(names()).toEqual(['Alpha', 'Beta']);
+    expect(header()).toHaveAttribute('aria-sort', 'ascending');
+  });
+
   it('shows the empty message instead of a table, the default one when none is given', () => {
     const { rerender } = renderTable({ rows: [], empty: 'Aucun trade' });
     expect(screen.getByText('Aucun trade')).toBeInTheDocument();

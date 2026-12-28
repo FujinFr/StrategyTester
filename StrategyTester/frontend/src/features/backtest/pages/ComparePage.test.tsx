@@ -80,13 +80,16 @@ describe('ComparePage', () => {
     await vi.waitFor(() => expect(compareRule).toHaveBeenCalled());
     expect(compareRule.mock.calls[0]![0].coins).toEqual(['BTC', 'kPEPE']);
     expect(JSON.parse(compareRule.mock.calls[0]![0].ruleJson)).toEqual(rule);
+    // nothing could be tested: no made-up figure
+    expect(await screen.findByText('0 sur 0')).toBeInTheDocument();
+    expect(screen.getAllByText('—')).toHaveLength(2);
   });
 
   it('sends nothing with a single coin or an empty capital, and says why on the fields', async () => {
     const user = renderPage();
     await typeCoins(user, 'BTC');
     await user.click(screen.getByRole('button', { name: 'Comparer' }));
-    expect(screen.getByText(/au moins 2 actifs/i)).toBeInTheDocument();
+    expect(screen.getByText(/entre 2 et 10 actifs/i)).toBeInTheDocument();
     expect(screen.getByText(/capital strictement positif/i)).toBeInTheDocument();
     expect(compareRule).not.toHaveBeenCalled();
   });
