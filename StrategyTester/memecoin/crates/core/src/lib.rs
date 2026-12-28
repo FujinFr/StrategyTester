@@ -5,6 +5,7 @@ pub mod activity;
 pub mod curve;
 pub mod error;
 pub mod filters;
+pub mod hype;
 pub mod paper;
 pub mod performance;
 pub mod purchases;
@@ -19,6 +20,7 @@ pub use filters::{
     Authorities, Bps, ConfigError, Criterion, FilterConfig, FilterReport, FreshnessError, Measured,
     Reason, Status, TokenObservation, ValidConfig, evaluate,
 };
+pub use hype::{HypeInput, HypeMeasure, HypeOutcome, HypePart, HypeReport, Series, hype};
 pub use paper::{
     CurvePoint, ExitReason, Fill, Leg, Mark, PaperConfig, PaperOutcome, Unevaluable,
     ValidPaperConfig, simulate,
