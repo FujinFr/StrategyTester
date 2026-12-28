@@ -85,10 +85,11 @@ impl MongoReputationStore {
             .await?;
         let mut creators: Vec<CreatorPast> = Vec::new();
         while let Some(row) = rows.try_next().await? {
+            let creator: String = row.get_str("_id").unwrap_or_default().to_owned();
             // one unreadable document must not stop every other creator, round after round
             match bson::from_document::<CreatorRow>(row) {
                 Ok(row) => creators.push(row.into()),
-                Err(e) => warn!(error = %e, "past of a creator unreadable: skipped"),
+                Err(e) => warn!(creator, error = %e, "past of a creator unreadable: skipped"),
             }
         }
         Ok(creators)

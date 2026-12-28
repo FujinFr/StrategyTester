@@ -123,7 +123,11 @@ async fn the_latest_tokens_are_kept_when_there_are_too_many() {
     let count = MAX_PAST_TOKENS as i64 + 5;
     let tokens = (0..count).map(|n| token(&format!("m{n}"), "dev", n));
     let verdicts = (0..count).map(|n| {
-        let status = if n < 100 { "watched" } else { "rejected" };
+        let status = if n < MAX_PAST_TOKENS as i64 {
+            "watched"
+        } else {
+            "rejected"
+        };
         verdict(&format!("m{n}"), n, status, None, Bson::Null)
     });
     fill(&db, tokens.collect(), verdicts.collect()).await;

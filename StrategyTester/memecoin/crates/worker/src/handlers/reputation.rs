@@ -39,14 +39,17 @@ pub async fn run_reputations(store: MongoReputationStore, cancel: &CancellationT
             _ = cancel.cancelled() => return,
             refreshed = refresh_reputations(&store, since, now) => refreshed,
         };
+        since = next_since(since, now, refreshed.is_ok());
         match refreshed {
-            Ok(creators) => {
-                since = now - OVERLAP;
-                debug!(creators, "creators' reputations updated");
-            }
+            Ok(creators) => debug!(creators, "creators' reputations updated"),
             Err(e) => warn!(error = %e, "creators' reputations not updated"),
         }
     }
+}
+
+/// Where the next round starts: a round that failed is taken again whole.
+fn next_since(since: DateTime<Utc>, round: DateTime<Utc>, succeeded: bool) -> DateTime<Utc> {
+    if succeeded { round - OVERLAP } else { since }
 }
 
 /// Replaces the reputation of every creator with a token judged after `since`; returns how many.
@@ -70,4 +73,19 @@ pub async fn refresh_reputations(
         }
     }
     Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::TimeZone;
+
+    use super::*;
+
+    #[test]
+    fn a_failed_round_is_taken_again_and_a_good_one_overlaps_the_next() {
+        let round = Utc.timestamp_opt(1_800_000_000, 0).unwrap();
+        let since = round - FIRST_LOOK_BACK;
+        assert_eq!(next_since(since, round, false), since);
+        assert_eq!(next_since(since, round, true), round - OVERLAP);
+    }
 }
