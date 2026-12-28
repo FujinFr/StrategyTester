@@ -1,4 +1,5 @@
-// POST /api/backtest (Voie A), POST /api/backtest/rule (Voie B) and /rule/compare (the same rule on several coins).
+// POST /api/backtest (Voie A), POST /api/backtest/rule (Voie B), /rule/compare (the same rule on several coins)
+// and /rule/portfolio (several rules on the same coin).
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiInternalServerErrorResponse, ApiOkResponse, ApiServiceUnavailableResponse, ApiTags,
@@ -13,7 +14,10 @@ import { CompareRuleDto } from '../dto/compare-rule.dto';
 import { ComparisonResponseDto } from '../dto/comparison-response.dto';
 import { CreateBacktestDto } from '../dto/create-backtest.dto';
 import { CreateRuleBacktestDto } from '../dto/create-rule-backtest.dto';
+import { PortfolioResponseDto } from '../dto/portfolio-response.dto';
+import { PortfolioRuleDto } from '../dto/portfolio-rule.dto';
 import type { IComparison } from '../interfaces/comparison.interface';
+import type { IPortfolio } from '../interfaces/portfolio.interface';
 
 @ApiTags('Backtest')
 @ApiTooManyRequestsResponse({ description: 'Per-IP backtest limit reached (BACKTEST_RATE_LIMIT_PER_MIN), see Retry-After' })
@@ -54,5 +58,17 @@ export class BacktestController {
   compareRule(@Body() body: CompareRuleDto): Promise<IComparison> {
     const { interval, beginTime, endTime, ...rule } = body;
     return this.backtestService.compareRule({ ...rule, window: { interval, begin: beginTime, end: endTime } });
+  }
+
+  @ApiOkResponse({ type: PortfolioResponseDto, description: 'One result or one error per rule: 200 even when every rule has an error' })
+  @ApiBadRequestResponse({ description: 'Invalid body, unknown coin or window without candles (engineCode -1)' })
+  @ApiInternalServerErrorResponse({ description: 'Engine error (engineCode 2, 4)' })
+  @ApiServiceUnavailableResponse({ description: 'Market data provider (Hyperliquid) unavailable' })
+  @HttpCode(HttpStatus.OK)
+  @ComparisonRoute()
+  @Post('rule/portfolio')
+  runPortfolio(@Body() body: PortfolioRuleDto): Promise<IPortfolio> {
+    const { coin, interval, beginTime, endTime, ...portfolio } = body;
+    return this.backtestService.runPortfolio({ ...portfolio, window: { coin, interval, begin: beginTime, end: endTime } });
   }
 }
