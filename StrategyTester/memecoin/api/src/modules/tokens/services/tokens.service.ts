@@ -2,13 +2,17 @@ import { Injectable } from '@nestjs/common';
 import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
 import { decodeCursor, encodeCursor, splitPage } from '../../../common/pagination/utils/cursor.utils';
 import type { HistoryQueryDto, ListTokensQueryDto } from '../dto/tokens.dto';
+import type { TokenCreatorDto } from '../dto/creator-response.dto';
 import type { SnapshotPageDto, TokenDetailDto, TokenPageDto } from '../dto/tokens-response.dto';
 import { TokenNotFoundError } from '../errors/tokens.errors';
 import type { IAssessmentRecord } from '../interfaces/assessment-records.interface';
+import type { IReputationRecord } from '../interfaces/reputation-records.interface';
 import type { ISnapshotRecord, ITimeRange, ITokenRecord } from '../interfaces/token-records.interface';
 import { AssessmentsRepository } from '../repositories/assessments.repository';
+import { ReputationsRepository } from '../repositories/reputations.repository';
 import { TokensRepository } from '../repositories/tokens.repository';
 import { toAssessmentDto } from '../utils/assessment-mapper.utils';
+import { toTokenCreatorDto } from '../utils/creator-mapper.utils';
 import { toSnapshotDto, toTokenDetailDto, toTokenDto } from '../utils/token-mapper.utils';
 import { toRange } from '../utils/token-range.utils';
 
@@ -17,6 +21,7 @@ export class TokensService {
   constructor(
     private readonly tokensRepository: TokensRepository,
     private readonly assessmentsRepository: AssessmentsRepository,
+    private readonly reputationsRepository: ReputationsRepository,
   ) {}
 
   /** A page of tokens, newest first. 400 on a cursor that does not decode. */
@@ -36,6 +41,17 @@ export class TokensService {
       this.assessmentsRepository.findByMint(mint),
     ]);
     return toTokenDetailDto(token, snapshot, assessment === null ? null : toAssessmentDto(assessment));
+  }
+
+  /** Who created the token and what became of their other tokens, as far as the database goes back. 404 when the mint is unknown. */
+  async creator(mint: string): Promise<TokenCreatorDto> {
+    const token: ITokenRecord = await this.requireToken(mint);
+    const [knownTokens, oldest, reputation]: [number, Date | null, IReputationRecord | null] = await Promise.all([
+      this.tokensRepository.countByCreator(token.creator),
+      this.tokensRepository.oldestCreation(),
+      this.reputationsRepository.findByCreator(token.creator),
+    ]);
+    return toTokenCreatorDto(token.creator, knownTokens, oldest ?? token.createdAt, reputation);
   }
 
   /** The curve snapshots of a token, oldest first (`order=asc`, default) or newest first, within the optional [from, to]. 404 on an unknown mint, 400 on from > to or on a cursor of the other order. */

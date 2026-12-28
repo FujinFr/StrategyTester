@@ -36,3 +36,7 @@ export type TradeSide = (typeof TRADE_SIDES)[number];
 /** What the hype of the market is made of: price of SOL, tokens created per hour, average volume of an analysed token. */
 export const HYPE_MEASURES = ['solPrice', 'creations', 'tokenVolume'] as const;
 export type HypeMeasure = (typeof HYPE_MEASURES)[number];
+
+/** What is measured on the past tokens of a creator: share rejected by the filters, average score, share they sold early. */
+export const REPUTATION_MEASURES = ['rejected', 'averageScore', 'earlySales'] as const;
+export type ReputationMeasure = (typeof REPUTATION_MEASURES)[number];

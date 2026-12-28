@@ -40,6 +40,17 @@ export class TokensRepository {
     return this.tokenModel.find({ mint: { $in: mints } }).lean<ITokenRecord[]>().exec();
   }
 
+  async countByCreator(creator: string): Promise<number> {
+    return this.tokenModel.countDocuments({ creator }).exec();
+  }
+
+  /** Since when the database observes the market: nothing is known of what came before. Null without any token. */
+  async oldestCreation(): Promise<Date | null> {
+    const oldest: Pick<ITokenRecord, 'createdAt'> | null = await this.tokenModel
+      .findOne({}, { createdAt: 1 }).sort({ createdAt: 1, _id: 1 }).lean<Pick<ITokenRecord, 'createdAt'>>().exec();
+    return oldest?.createdAt ?? null;
+  }
+
   async latestSnapshot(token: Types.ObjectId): Promise<ISnapshotRecord | null> {
     return this.snapshotModel.findOne({ token }).sort({ capturedAt: -1 }).lean<ISnapshotRecord>().exec();
   }

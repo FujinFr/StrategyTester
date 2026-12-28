@@ -1,7 +1,8 @@
-// GET /tokens, /tokens/:mint, /tokens/:mint/history (spec §14): one line each, delegated to TokensService.
+// GET /tokens, /tokens/:mint, /tokens/:mint/creator, /tokens/:mint/history (spec §14): one line each, delegated to TokensService.
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { HistoryQueryDto, ListTokensQueryDto, MintParamsDto } from '../dto/tokens.dto';
+import { TokenCreatorDto } from '../dto/creator-response.dto';
 import { SnapshotPageDto, TokenDetailDto, TokenPageDto } from '../dto/tokens-response.dto';
 import { TokensService } from '../services/tokens.service';
 
@@ -25,6 +26,15 @@ export class TokensController {
   @Get(':mint')
   get(@Param() params: MintParamsDto): Promise<TokenDetailDto> {
     return this.tokensService.get(params.mint);
+  }
+
+  @ApiOperation({ summary: 'The creator of a token: how many tokens they launched, and what became of them' })
+  @ApiOkResponse({ type: TokenCreatorDto })
+  @ApiBadRequestResponse({ description: 'The mint is not a Solana address' })
+  @ApiNotFoundResponse({ description: 'Unknown mint' })
+  @Get(':mint/creator')
+  creator(@Param() params: MintParamsDto): Promise<TokenCreatorDto> {
+    return this.tokensService.creator(params.mint);
   }
 
   @ApiOperation({ summary: 'Curve snapshots of a token, oldest first by default (order=desc: newest first), paginated by cursor' })
