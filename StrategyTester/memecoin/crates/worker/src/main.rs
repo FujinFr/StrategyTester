@@ -3,21 +3,25 @@
 
 use anyhow::{Context, Result};
 use memecoin_worker::config::{
-    PaperSettings, Settings, TweetSettings, without_secrets, ws_host_for_logs,
+    AnalysisSettings, FIRST_VERDICT_SECS, PaperSettings, Settings, SnapshotSettings, TweetSettings,
+    without_secrets, ws_host_for_logs,
 };
 use memecoin_worker::handlers::{
-    FeedConfig, IngestConfig, PaperStats, SIGNAL_QUEUE, SINK_TIMEOUT, SignalSender, SignalSink,
-    ingest_and_follow, run_ingestion, run_paper, run_performance, run_tweet_verifications,
-    signal_channel,
+    ANALYSIS_QUEUE, AnalysedCurves, AnalysedTokens, AnalysisConfig, AnalysisSender, FeedConfig,
+    IngestConfig, PaperStats, SIGNAL_QUEUE, SINK_TIMEOUT, SignalSender, SignalSink,
+    analysis_channel, ingest_and_follow, run_analysis, run_ingestion, run_paper, run_performance,
+    run_tweet_verifications, signal_channel,
 };
 use memecoin_worker::integrations::ipfs::IpfsClient;
 use memecoin_worker::integrations::oembed::{OEMBED_URL, OembedClient};
+use memecoin_worker::integrations::solana_rpc::RpcClient;
 use memecoin_worker::repositories::{
-    MongoPaperStore, MongoPerformanceStore, MongoSnapshotWriter, MongoTokenSink, MongoTweetStore,
-    Readiness, WaitSchedule, unique_mint_index_exists, unique_paper_indexes_exist,
-    unique_snapshot_index_exists, wait_until_ready,
+    MongoAssessmentStore, MongoPaperStore, MongoPerformanceStore, MongoSnapshotWriter,
+    MongoTokenSink, MongoTweetStore, Readiness, WaitSchedule, unique_assessment_index_exists,
+    unique_mint_index_exists, unique_paper_indexes_exist, unique_snapshot_index_exists,
+    wait_until_ready,
 };
-use memecoin_worker::services::BreakerConfig;
+use memecoin_worker::services::{BreakerConfig, Rules, Schedule};
 use mongodb::Client;
 use mongodb::Database;
 use mongodb::bson::doc;
@@ -79,6 +83,12 @@ async fn main() -> Result<()> {
     {
         return Ok(());
     }
+    let assessment_index = || unique_assessment_index_exists(&database);
+    if settings.analysis.is_some()
+        && !wait_for_index("tokenassessments.mint", assessment_index, &cancel).await?
+    {
+        return Ok(());
+    }
     let paper_indexes = || unique_paper_indexes_exist(&database);
     if settings.paper.is_some()
         && !wait_for_index(
@@ -94,6 +104,7 @@ async fn main() -> Result<()> {
         database = %settings.mongodb_database,
         ws_host = %ws_host_for_logs(&settings.pumpportal_ws_url),
         curve_snapshots = settings.snapshots.is_some(),
+        token_analysis = settings.analysis.is_some(),
         paper_trading = settings.paper.is_some(),
         tweet_verification = settings.tweets.is_some(),
         trusted_x_accounts = settings.tweets.as_ref().map_or(0, |tweets| tweets.known_accounts.len()),
@@ -120,7 +131,15 @@ async fn main() -> Result<()> {
         .tweets
         .map(|tweets| start_tweets(&database, tweets, &cancel))
         .transpose()?;
+    let (analysis_events, analysis) = match (settings.analysis, &settings.snapshots) {
+        (Some(analysis), Some(snapshots)) => {
+            let (events, task) = start_analysis(&database, analysis, snapshots, &cancel)?;
+            (Some(events), Some(task))
+        }
+        _ => (None, None),
+    };
     let tokens = SignalSink::new(MongoTokenSink::new(&database), signals);
+    let tokens = AnalysedTokens::new(tokens, analysis_events.clone());
     match &settings.snapshots {
         None => run_ingestion(&config, &tokens, &cancel).await,
         Some(snapshots) => {
@@ -129,9 +148,12 @@ async fn main() -> Result<()> {
                 settings.reconnect_min,
                 settings.reconnect_max,
             );
-            let snapshots: Arc<MongoSnapshotWriter> = Arc::new(MongoSnapshotWriter::new(&database));
-            ingest_and_follow(&config, tokens, feed, snapshots, &cancel).await;
+            let curves = AnalysedCurves::new(MongoSnapshotWriter::new(&database), analysis_events);
+            ingest_and_follow(&config, tokens, feed, Arc::new(curves), &cancel).await;
         }
+    }
+    if let Some(task) = analysis {
+        let _ = task.await; // its failure is already logged
     }
     if let Some(task) = paper {
         let _ = task.await; // its failure is already logged
@@ -175,6 +197,39 @@ fn start_paper(
         tokio::join!(simulation, reporting);
     });
     (sender, task)
+}
+
+/// Starts the analysis of the new tokens in its own task: if it dies, they are still stored.
+fn start_analysis(
+    database: &Database,
+    settings: AnalysisSettings,
+    snapshots: &SnapshotSettings,
+    cancel: &CancellationToken,
+) -> Result<(AnalysisSender, JoinHandle<()>)> {
+    let (sender, events) = analysis_channel(ANALYSIS_QUEUE);
+    let store = MongoAssessmentStore::new(database);
+    let chain =
+        RpcClient::new(settings.helius_http_url).context("cannot create the HTTP client")?;
+    let config = AnalysisConfig {
+        schedule: Schedule {
+            first: FIRST_VERDICT_SECS,
+            every: settings.every.as_secs(),
+            window: snapshots.window.as_secs(),
+        },
+        max_tokens: snapshots.max_live,
+        rules: Rules::default(),
+        monthly_credits: settings.monthly_credits,
+    };
+    let stop: CancellationToken = cancel.clone();
+    let verdicts: JoinHandle<()> =
+        tokio::spawn(async move { run_analysis(config, chain, store, events, &stop).await });
+    // Watched by another task, so that a crash is logged when it happens and not at the stop.
+    let task = tokio::spawn(async move {
+        if let Err(e) = verdicts.await {
+            error!(error = %e, "the analysis died: tokens and curves are still stored");
+        }
+    });
+    Ok((sender, task))
 }
 
 /// Starts the tweet verification in its own task: if it dies, the ingestion goes on.

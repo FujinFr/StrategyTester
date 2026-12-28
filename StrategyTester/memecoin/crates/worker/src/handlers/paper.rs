@@ -12,7 +12,6 @@
 
 use std::time::Duration;
 
-use chrono::Utc;
 use memecoin_core::{CurvePoint, PaperOutcome, ValidPaperConfig, simulate};
 use tokio::sync::mpsc;
 use tokio::time::MissedTickBehavior;
@@ -20,6 +19,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 
 use crate::repositories::{PaperSignal, PaperStorage, PaperStoreError, SaveOutcome};
+use crate::utils::time::unix_now;
 
 /// Time between two passes over the signals.
 pub const PAPER_TICK: Duration = Duration::from_secs(5);
@@ -48,7 +48,7 @@ pub async fn run_paper<S: PaperStorage>(
             desk.add(signal);
         }
         // Before 1970 is not a clock to trade on: the pass sees nothing settled.
-        let now: u64 = u64::try_from(Utc::now().timestamp()).unwrap_or(0);
+        let now: u64 = unix_now();
         tokio::select! {
             _ = cancel.cancelled() => break,
             _ = desk.tick(now) => {}

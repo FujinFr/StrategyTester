@@ -44,6 +44,9 @@ pub struct NewTokenEvent {
     /// IPFS identifier of the metadata JSON (`uri`), never the address itself: the creator chooses
     /// it, and the worker must not call a server a stranger chose. `None` when it holds none.
     pub metadata_cid: Option<String>,
+    /// Launched in Pump.fun's "mayhem" mode, where an agent of Pump.fun trades the token during its
+    /// first day: part of the activity is not made by people. `None` when the event does not say.
+    pub is_mayhem: Option<bool>,
 }
 
 /// Why a message was not turned into a token. None of these is fatal: the loop logs and moves on.
@@ -124,6 +127,7 @@ pub fn parse_new_token(text: &str) -> Result<NewTokenEvent, ParseError> {
             .and_then(Value::as_str)
             .and_then(ipfs_cid)
             .map(str::to_owned),
+        is_mayhem: object.get("is_mayhem_mode").and_then(Value::as_bool),
     })
 }
 
@@ -229,6 +233,7 @@ mod tests {
                 creator: CREATOR.into(),
                 bonding_curve: Some(CURVE.into()),
                 metadata_cid: Some("QmPRr4EMmAqukrEYhm2o3yoaBLtHTugdRk17HpWEY32vCK".into()),
+                is_mayhem: None,
             }
         );
     }

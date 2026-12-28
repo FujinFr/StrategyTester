@@ -4,16 +4,19 @@
 //! ```text
 //!  token.rs           TokenDoc          ◄─ mirror of token.entity.ts           (`tokens`)
 //!  curve_snapshot.rs  CurveSnapshotDoc  ◄─ mirror of curve-snapshot.entity.ts  (`curvesnapshots`)
+//!  assessment.rs      TokenAssessmentDoc  ◄─ mirror of token-assessment.entity.ts  (`tokenassessments`)
 //!  paper.rs           PaperPositionDoc, PaperTradeDoc  ◄─ paper-position / paper-trade.entity.ts
 //!  performance.rs     PaperPerformanceDoc  ◄─ mirror of paper-performance.entity.ts  (`paperperformances`)
 //!  tweet_verification.rs  TweetRequestDoc  ◄─ read side of tweet-verification.entity.ts  (`tweetverifications`)
 //! ```
+mod assessment;
 mod curve_snapshot;
 mod paper;
 mod performance;
 mod token;
 mod tweet_verification;
 
+pub use assessment::{MeasuresDoc, RiskDoc, ScoreDoc, SubScoreDoc, TokenAssessmentDoc};
 pub use curve_snapshot::CurveSnapshotDoc;
 pub(crate) use curve_snapshot::u64_to_decimal128;
 pub use paper::{PaperPositionDoc, PaperTradeDoc, TradeSide};

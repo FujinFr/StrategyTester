@@ -16,9 +16,14 @@
 //! which simulates a position on the stored curves, and `performance::run_performance` keeps their
 //! results up to date.
 //!
+//! `AnalysedTokens` and `AnalysedCurves` copy both flows to `analysis::run_analysis`, which reads the
+//! trades of the promising tokens and gives every token a verdict (filters, score).
+//!
 //! `tweets::run_tweet_verifications` answers the verifications asked through the API, on its own.
 //!
 //! `socket` holds what both share: opening a connection, reading it and the way a session ends.
+mod analysis;
+mod analysis_sink;
 mod curve_feed;
 mod follow;
 mod ingest;
@@ -32,6 +37,10 @@ mod tweets;
 #[cfg(test)]
 mod tweets_tests;
 
+pub use analysis::{AnalysisConfig, run_analysis};
+pub use analysis_sink::{
+    ANALYSIS_QUEUE, AnalysedCurves, AnalysedTokens, AnalysisEvent, AnalysisSender, analysis_channel,
+};
 pub use curve_feed::{
     FeedConfig, FeedReport, FeedStats, PING_EVERY, PONG_TIMEOUT, START_QUEUE, SUMMARY_EVERY,
     StartRequest, TrackerHandle, WRITE_QUEUE, run_curve_feed, start_channel,

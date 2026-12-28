@@ -11,7 +11,7 @@
 //! ```
 //!
 //! Price (Helius, free plan): a websocket subscription costs 2 credits per 100 000 bytes received,
-//! i.e. 20 µcredits per byte. Integer arithmetic only (`u128`): no rounding drift over a month.
+//! i.e. 20 µcredits per byte; an HTTP call has a fixed price. Integer arithmetic only (`u128`): no rounding drift over a month.
 //! The count lives in memory and restarts at zero with the process (decision v1, ADR-018).
 
 use chrono::{DateTime, Datelike, Months, NaiveTime, TimeZone, Utc};
@@ -70,11 +70,18 @@ impl CreditMeter {
 
     /// Adds the cost of `bytes` received at `now`. Returns the new mode when it changed.
     pub fn record_bytes(&mut self, bytes: u64, now: DateTime<Utc>) -> Option<BudgetMode> {
+        self.record_micro(u128::from(bytes) * MICRO_CREDITS_PER_BYTE, now)
+    }
+
+    /// Adds the price of a call. Returns the new mode when it changed.
+    pub fn record_credits(&mut self, credits: u64, now: DateTime<Utc>) -> Option<BudgetMode> {
+        self.record_micro(u128::from(credits) * MICRO_PER_CREDIT, now)
+    }
+
+    fn record_micro(&mut self, micro: u128, now: DateTime<Utc>) -> Option<BudgetMode> {
         let now = self.monotonic(now);
         self.roll_month(now);
-        self.used_micro = self
-            .used_micro
-            .saturating_add(u128::from(bytes) * MICRO_CREDITS_PER_BYTE);
+        self.used_micro = self.used_micro.saturating_add(micro);
         self.reassess(now)
     }
 

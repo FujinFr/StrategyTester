@@ -73,6 +73,9 @@ struct RawSettings {
     snapshot_max_live: u64,
     helius_monthly_credits: u64,
     helius_budget_percent: u64,
+    analysis_enabled: bool,
+    analysis_every_secs: u64,
+    analysis_monthly_credits: u64,
     paper_enabled: bool,
     paper_initial_capital_lamports: u64,
     tweet_lookup_provider: String,
@@ -95,10 +98,24 @@ pub struct Settings {
     pub idle_timeout: Duration,
     /// Curve snapshots (ADR-018); `None` when `HELIUS_WS_URL` is not set.
     pub snapshots: Option<SnapshotSettings>,
+    /// Filters and score of the new tokens; `None` without the curve snapshots, or when
+    /// `ANALYSIS_ENABLED` is `false`.
+    pub analysis: Option<AnalysisSettings>,
     /// Paper trading (simulated positions only); `None` unless `PAPER_ENABLED` is `true`.
     pub paper: Option<PaperSettings>,
     /// Tweet verification; `None` when `TWEET_LOOKUP_PROVIDER` is `none`.
     pub tweets: Option<TweetSettings>,
+}
+
+/// Settings of the analysis of the new tokens. It lasts as long as the curve is followed.
+#[derive(Debug, Clone)]
+pub struct AnalysisSettings {
+    /// `HELIUS_WS_URL` over HTTP: same host, same API key.
+    pub helius_http_url: Secret,
+    /// Between two verdicts on the same token.
+    pub every: Duration,
+    /// Taken from `HELIUS_MONTHLY_CREDITS`; the curves keep the rest.
+    pub monthly_credits: u64,
 }
 
 /// Settings of the tweet verification. No key: X's oEmbed endpoint is public.
@@ -138,6 +155,11 @@ pub struct SnapshotSettings {
 
 /// Longest observation window accepted: one day (the paid tier's "token of the day").
 const MAX_WINDOW_SECS: u64 = 24 * 60 * 60;
+/// Age of the first verdict, in seconds. The filters ask for 60 s of life, and call 10 % more "close
+/// to the limit".
+pub const FIRST_VERDICT_SECS: u64 = 70;
+/// Each verdict may read the chain, which is paid.
+const MIN_ANALYSIS_EVERY_SECS: u64 = 10;
 /// The variable naming the file of the trusted X accounts, and where it is otherwise: the worker is
 /// started from `memecoin/`.
 const ACCOUNTS_FILE: &str = "KNOWN_X_ACCOUNTS_FILE";
@@ -165,6 +187,9 @@ impl Settings {
             .set_default("snapshot_max_live", 900_i64)?
             .set_default("helius_monthly_credits", 1_000_000_i64)?
             .set_default("helius_budget_percent", 80_i64)?
+            .set_default("analysis_enabled", true)?
+            .set_default("analysis_every_secs", 60_i64)?
+            .set_default("analysis_monthly_credits", 400_000_i64)?
             .set_default("paper_enabled", false)?
             .set_default("paper_initial_capital_lamports", 10_000_000_000_i64)?
             .set_default("tweet_lookup_provider", "oembed")?
@@ -192,10 +217,12 @@ impl Settings {
             return Err(invalid("IDLE_TIMEOUT_SECS", "must be greater than zero"));
         }
         let snapshots = snapshot_settings(&raw)?;
+        let analysis = analysis_settings(&raw, snapshots.as_ref())?;
         let paper = paper_settings(&raw, snapshots.as_ref())?;
         Ok(Self {
             tweets: tweet_settings(&raw)?,
-            snapshots,
+            snapshots: snapshots.map(|snapshots| leave_credits_to(analysis.as_ref(), snapshots)),
+            analysis,
             paper,
             mongodb_uri: raw.mongodb_uri,
             mongodb_database,
@@ -267,6 +294,55 @@ fn snapshot_settings(raw: &RawSettings) -> Result<Option<SnapshotSettings>, Sett
         monthly_credits: raw.helius_monthly_credits,
         budget_percent,
     }))
+}
+
+/// Checked only with the curve snapshots, like them.
+fn analysis_settings(
+    raw: &RawSettings,
+    snapshots: Option<&SnapshotSettings>,
+) -> Result<Option<AnalysisSettings>, SettingsError> {
+    let Some(snapshots) = snapshots.filter(|_| raw.analysis_enabled) else {
+        return Ok(None);
+    };
+    if snapshots.window.as_secs() < FIRST_VERDICT_SECS {
+        return Err(invalid(
+            "SNAPSHOT_WINDOW_SECS",
+            "must be at least 70, the age of the first verdict (or set ANALYSIS_ENABLED=false)",
+        ));
+    }
+    if !(MIN_ANALYSIS_EVERY_SECS..=MAX_WINDOW_SECS).contains(&raw.analysis_every_secs) {
+        return Err(invalid(
+            "ANALYSIS_EVERY_SECS",
+            "must be between 10 and 86400 (one day)",
+        ));
+    }
+    if !(1..snapshots.monthly_credits).contains(&raw.analysis_monthly_credits) {
+        return Err(invalid(
+            "ANALYSIS_MONTHLY_CREDITS",
+            "must be at least 1 and below HELIUS_MONTHLY_CREDITS (or set ANALYSIS_ENABLED=false)",
+        ));
+    }
+    Ok(Some(AnalysisSettings {
+        helius_http_url: http_url(&snapshots.helius_ws_url),
+        every: Duration::from_secs(raw.analysis_every_secs),
+        monthly_credits: raw.analysis_monthly_credits,
+    }))
+}
+
+/// `wss://` → `https://`, `ws://` → `http://`: Helius answers both at the same address.
+fn http_url(ws_url: &Secret) -> Secret {
+    Secret::new(ws_url.expose().replacen("ws", "http", 1))
+}
+
+fn leave_credits_to(
+    analysis: Option<&AnalysisSettings>,
+    snapshots: SnapshotSettings,
+) -> SnapshotSettings {
+    let spent_elsewhere: u64 = analysis.map_or(0, |analysis| analysis.monthly_credits);
+    SnapshotSettings {
+        monthly_credits: snapshots.monthly_credits - spent_elsewhere, // checked to be lower
+        ..snapshots
+    }
 }
 
 /// The core's defaults, with the longest holding time cut to what the snapshots cover: a curve is
@@ -554,6 +630,7 @@ mod tests {
             let config = paper(&[
                 ("HELIUS_WS_URL", HELIUS),
                 ("PAPER_ENABLED", "true"),
+                ("ANALYSIS_ENABLED", "false"),
                 ("SNAPSHOT_WINDOW_SECS", window),
                 ("SNAPSHOT_DEGRADED_WINDOW_SECS", "10"),
             ]);
@@ -628,8 +705,54 @@ mod tests {
         assert_eq!(snap.window, Duration::from_secs(190));
         assert_eq!(snap.degraded_window, Duration::from_secs(60));
         assert_eq!(snap.max_live, 900);
-        assert_eq!(snap.monthly_credits, 1_000_000);
+        assert_eq!(snap.monthly_credits, 600_000, "the analysis has the rest");
         assert_eq!(snap.budget_percent, 80);
+    }
+
+    fn analysis(pairs: &[(&str, &str)]) -> Result<Settings, SettingsError> {
+        let mut all = vec![
+            ("MONGODB_URI", "mongodb://localhost/memecoin"),
+            ("HELIUS_WS_URL", "wss://ws.example/?api-key=KEY"),
+        ];
+        all.extend_from_slice(pairs);
+        Settings::from_environment(env(&all))
+    }
+
+    #[test]
+    fn the_analysis_takes_its_credits_from_the_curves() {
+        let settings = analysis(&[]).unwrap();
+        let found = settings.analysis.unwrap();
+        assert_eq!(
+            found.helius_http_url.expose(),
+            "https://ws.example/?api-key=KEY"
+        );
+        assert_eq!(found.every, Duration::from_secs(60));
+        assert_eq!(found.monthly_credits, 400_000);
+        assert_eq!(settings.snapshots.unwrap().monthly_credits, 600_000);
+        let off = analysis(&[("ANALYSIS_ENABLED", "false")]).unwrap();
+        assert!(off.analysis.is_none());
+        assert_eq!(off.snapshots.unwrap().monthly_credits, 1_000_000);
+    }
+
+    #[test]
+    fn refuses_a_bad_analysis_value_and_names_the_variable() {
+        for (variable, value) in [
+            ("ANALYSIS_EVERY_SECS", "9"),
+            ("ANALYSIS_EVERY_SECS", "86401"),
+            ("ANALYSIS_MONTHLY_CREDITS", "0"),
+            ("ANALYSIS_MONTHLY_CREDITS", "1000000"),
+        ] {
+            let error = analysis(&[(variable, value)]).unwrap_err().to_string();
+            assert!(error.starts_with(variable), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_window_that_ends_before_the_first_verdict_is_refused() {
+        let window = |secs: &str| analysis(&[("SNAPSHOT_WINDOW_SECS", secs)]);
+        let error = window("69").unwrap_err().to_string();
+        assert!(error.starts_with("SNAPSHOT_WINDOW_SECS"), "{error}");
+        assert!(window("70").is_ok());
     }
 
     #[test]
@@ -686,6 +809,7 @@ mod tests {
         let s = Settings::from_environment(env(&[
             ("MONGODB_URI", GOOD_URI),
             ("HELIUS_WS_URL", HELIUS),
+            ("ANALYSIS_ENABLED", "false"),
             ("SNAPSHOT_WINDOW_SECS", "1"),
             ("SNAPSHOT_DEGRADED_WINDOW_SECS", "1"),
             ("SNAPSHOT_MAX_LIVE", "1000"),

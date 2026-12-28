@@ -22,6 +22,8 @@ pub(crate) const PAPER_TRADES_COLLECTION: &str = "papertrades";
 pub(crate) const PAPER_PERFORMANCES_COLLECTION: &str = "paperperformances";
 /// Name of the collection Mongoose gives the `TweetVerification` model.
 pub(crate) const TWEET_VERIFICATIONS_COLLECTION: &str = "tweetverifications";
+/// Name of the collection Mongoose gives the `TokenAssessment` model.
+pub(crate) const ASSESSMENTS_COLLECTION: &str = "tokenassessments";
 /// MongoDB's "namespace not found" code: `listIndexes` on a collection that does not exist yet.
 const NAMESPACE_NOT_FOUND: i32 = 26;
 
@@ -37,6 +39,13 @@ pub async fn unique_snapshot_index_exists(
     database: &Database,
 ) -> Result<bool, mongodb::error::Error> {
     unique_index_exists(database, SNAPSHOTS_COLLECTION, &["token", "capturedAt"]).await
+}
+
+/// `true` when `tokenassessments` has a unique index on `mint` alone: one verdict per token.
+pub async fn unique_assessment_index_exists(
+    database: &Database,
+) -> Result<bool, mongodb::error::Error> {
+    unique_index_exists(database, ASSESSMENTS_COLLECTION, &["mint"]).await
 }
 
 /// `true` when both paper collections have the unique index that makes saving a position twice
