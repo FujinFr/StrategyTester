@@ -1,0 +1,10 @@
+# Comptes X de confiance : un par ligne, avec ou sans @. Relu au démarrage du worker.
+#   - un tweet de ces comptes peut être jugé « authentique » ;
+#   - un compte qui les imite (el0nmusk, elonmuskk…) est signalé.
+# Tout ce qui suit un # est ignoré. Un nom impossible (espace, plus de 15 caractères) empêche le démarrage.
+#
+# N'ajoute pas un compte qui poste chaque nouveau token : il répondrait pour tous.
+#
+# Exemple (retire le # du début) :
+# @compte_du_kol   # pourquoi il compte
+
