@@ -7,7 +7,7 @@
 //!  PumpPortal ws ─► handlers/ingest ─► integrations/pumpportal ─► services/breaker ─► repositories/tokens ─► `tokens`
 //!                                       (NewTokenEvent)            (Gate)             (TokenSink)
 //!
-//!  Helius ws ─────► handlers (W5, ⬜) ─► integrations/solana_pubsub ─► services/curve_tracker ─► repositories/curve_snapshots ─► `curvesnapshots`
+//!  Helius ws ─────► handlers/curve_feed ─► integrations/solana_pubsub ─► services/curve_tracker ─► repositories/curve_snapshots ─► `curvesnapshots`
 //!                                        (AccountUpdate)               │ decodes via integrations/pumpfun     (MongoSnapshotWriter)
 //!                                                                      └ services/credit_meter (bytes -> BudgetMode)
 //!
