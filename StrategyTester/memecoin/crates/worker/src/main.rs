@@ -2,14 +2,18 @@
 //! No business rule here: it only starts things and stops them.
 
 use anyhow::{Context, Result};
-use memecoin_worker::config::{PaperSettings, Settings, without_secrets, ws_host_for_logs};
+use memecoin_worker::config::{
+    PaperSettings, Settings, TweetSettings, without_secrets, ws_host_for_logs,
+};
 use memecoin_worker::handlers::{
     FeedConfig, IngestConfig, PaperStats, SIGNAL_QUEUE, SINK_TIMEOUT, SignalSender, SignalSink,
-    ingest_and_follow, run_ingestion, run_paper, run_performance, signal_channel,
+    ingest_and_follow, run_ingestion, run_paper, run_performance, run_tweet_verifications,
+    signal_channel,
 };
+use memecoin_worker::integrations::oembed::{OEMBED_URL, OembedClient};
 use memecoin_worker::repositories::{
-    MongoPaperStore, MongoPerformanceStore, MongoSnapshotWriter, MongoTokenSink, Readiness,
-    WaitSchedule, unique_mint_index_exists, unique_paper_indexes_exist,
+    MongoPaperStore, MongoPerformanceStore, MongoSnapshotWriter, MongoTokenSink, MongoTweetStore,
+    Readiness, WaitSchedule, unique_mint_index_exists, unique_paper_indexes_exist,
     unique_snapshot_index_exists, wait_until_ready,
 };
 use memecoin_worker::services::BreakerConfig;
@@ -90,6 +94,7 @@ async fn main() -> Result<()> {
         ws_host = %ws_host_for_logs(&settings.pumpportal_ws_url),
         curve_snapshots = settings.snapshots.is_some(),
         paper_trading = settings.paper.is_some(),
+        tweet_verification = settings.tweets.is_some(),
         "worker starting (read-only: it never signs nor sends a transaction)"
     );
 
@@ -109,6 +114,10 @@ async fn main() -> Result<()> {
             (Some(signals), Some(task))
         }
     };
+    let tweets: Option<JoinHandle<()>> = settings
+        .tweets
+        .map(|tweets| start_tweets(&database, tweets, &cancel))
+        .transpose()?;
     let tokens = SignalSink::new(MongoTokenSink::new(&database), signals);
     match &settings.snapshots {
         None => run_ingestion(&config, &tokens, &cancel).await,
@@ -124,6 +133,9 @@ async fn main() -> Result<()> {
     }
     if let Some(task) = paper {
         let _ = task.await; // its failure is already logged
+    }
+    if let Some(task) = tweets {
+        let _ = task.await; // same
     }
     info!("worker stopped");
     Ok(())
@@ -161,6 +173,26 @@ fn start_paper(
         tokio::join!(simulation, reporting);
     });
     (sender, task)
+}
+
+/// Starts the tweet verification in its own task: if it dies, the ingestion goes on.
+fn start_tweets(
+    database: &Database,
+    settings: TweetSettings,
+    cancel: &CancellationToken,
+) -> Result<JoinHandle<()>> {
+    let store = MongoTweetStore::new(database);
+    let lookup = OembedClient::new(OEMBED_URL).context("cannot create the HTTP client")?;
+    let stop: CancellationToken = cancel.clone();
+    let checks: JoinHandle<()> = tokio::spawn(async move {
+        run_tweet_verifications(store, lookup, settings.known_accounts, &stop).await;
+    });
+    // Watched by another task, so that a crash is logged when it happens and not at the stop.
+    Ok(tokio::spawn(async move {
+        if let Err(e) = checks.await {
+            error!(error = %e, "the tweet verification died: tokens are still stored");
+        }
+    }))
 }
 
 /// Waits for an index the API may still be creating. `false`: stopped meanwhile. An index still

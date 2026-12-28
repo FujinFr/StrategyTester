@@ -11,5 +11,6 @@ mod settings;
 
 pub use logging::without_secrets;
 pub use settings::{
-    PaperSettings, Secret, Settings, SettingsError, SnapshotSettings, ws_host_for_logs,
+    PaperSettings, Secret, Settings, SettingsError, SnapshotSettings, TweetSettings,
+    ws_host_for_logs,
 };
