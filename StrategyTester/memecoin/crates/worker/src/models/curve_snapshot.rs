@@ -6,6 +6,8 @@ use memecoin_core::{CurvePoint, CurveState};
 use mongodb::bson::{self, Decimal128, oid::ObjectId};
 use serde::{Deserialize, Serialize};
 
+use crate::utils::mongo::date;
+
 /// One document of `curvesnapshots`. `_id` is not here: MongoDB generates it.
 ///
 /// The four reserves are on-chain `u64`: stored as `Decimal128` with exponent 0, so even values
@@ -29,7 +31,7 @@ impl CurveSnapshotDoc {
     pub fn new(token: ObjectId, captured_at: DateTime<Utc>, state: &CurveState) -> Self {
         Self {
             token,
-            captured_at: bson::DateTime::from_millis(captured_at.timestamp_millis()),
+            captured_at: date(captured_at),
             virtual_sol_reserves: u64_to_decimal128(state.virtual_sol_reserves),
             virtual_token_reserves: u64_to_decimal128(state.virtual_token_reserves),
             real_sol_reserves: u64_to_decimal128(state.real_sol_reserves),

@@ -18,8 +18,14 @@ const event = (signature: string, amount: number = 1_000_000) => ({
   signature,
   feePayer: 'Wallet1111111111111111111111111111111111111',
   timestamp: 1_765_000_000,
-  nativeTransfers: [{ fromUserAccount: 'Wallet1', toUserAccount: 'Curve1', amount }],
-  tokenTransfers: [{ fromUserAccount: 'Curve1', toUserAccount: 'Wallet1', mint: 'Mint1', tokenAmount: 42.5 }],
+  fee: 5_000,
+  accountData: [
+    { account: 'Wallet1', nativeBalanceChange: -amount, tokenBalanceChanges: [] },
+    {
+      account: 'Ata1', nativeBalanceChange: 2_039_280,
+      tokenBalanceChanges: [{ userAccount: 'Wallet1', tokenAccount: 'Ata1', mint: 'Mint1', rawTokenAmount: { decimals: 6, tokenAmount: '42500000' } }],
+    },
+  ],
 });
 
 const docker: boolean = isDockerAvailable();
@@ -88,8 +94,9 @@ if (!docker) {
       ['an empty signature', [event('')]],
       ['a signature that is not a string', [{ ...event('x'), signature: 42 }]],
       ['a timestamp that is not a number', [{ ...event('x'), timestamp: 'now' }]],
-      ['nativeTransfers that is not an array', [{ ...event('x'), nativeTransfers: 'none' }]],
-      ['a malformed transfer', [{ ...event('x'), tokenTransfers: [{ mint: 'M' }] }]],
+      ['a timestamp with a fraction', [{ ...event('x'), timestamp: 1.5 }]],
+      ['accountData that is not an array', [{ ...event('x'), accountData: 'none' }]],
+      ['a change above what a JS number holds exactly', [event('x', 1e300)]],
       ['one valid event and one invalid', [event('good'), { ...event('bad'), feePayer: 7 }]],
     ])('%s → 400, nothing queued (even the valid ones)', async (_name, body) => {
       const res = await post(body);
@@ -126,15 +133,46 @@ if (!docker) {
     });
 
     it('fields Helius sends and we do not use are ignored, and not stored', async () => {
-      const res = await post([{ ...event('extra'), type: 'SWAP', source: 'PUMP_FUN', accountData: [{ account: 'A' }] }]);
+      const res = await post([{ ...event('extra'), type: 'SWAP', source: 'PUMP_FUN', nativeTransfers: [{ amount: 1 }], instructions: [{ programId: 'P' }] }]);
       expect(res.status).toBe(200);
       const job = await Jobs.findOne({ signature: 'extra' }).lean();
-      expect(job?.payload).not.toHaveProperty('accountData');
+      expect(job?.payload).not.toHaveProperty('instructions');
       expect(job?.payload).not.toHaveProperty('type');
     });
   });
 
+  describe('the net changes of the accounts, read by the worker', () => {
+    const accountData = [{
+      account: 'TokenAccount1', nativeBalanceChange: 2_039_280,
+      tokenBalanceChanges: [{ userAccount: 'Wallet1', tokenAccount: 'TokenAccount1', mint: 'Mint1', rawTokenAmount: { decimals: 6, tokenAmount: '18446744073709551615' } }],
+    }];
+
+    it('are stored as they came, exact', async () => {
+      expect((await post([{ ...event('net'), fee: 5_000, accountData }])).status).toBe(200);
+      expect((await Jobs.findOne().lean())?.payload).toMatchObject({ fee: 5_000, accountData });
+    });
+
+    it.each([
+      ['a fee below zero', { fee: -1 }],
+      ['a SOL change with decimals', { accountData: [{ ...accountData[0], nativeBalanceChange: 0.5 }] }],
+      ['a token amount that is not an integer', { accountData: [{ ...accountData[0], tokenBalanceChanges: [{ userAccount: 'W', tokenAccount: 'T', mint: 'M', rawTokenAmount: { decimals: 6, tokenAmount: '1e3' } }] }] }],
+    ])('%s → 400, nothing queued', async (_name, wrong) => {
+      expect((await post([{ ...event('net'), ...wrong }])).status).toBe(400);
+      expect(await Jobs.countDocuments()).toBe(0);
+    });
+  });
+
   describe('the queue', () => {
+    it('erases a finished job after 7 days, never a pending one, and finds the due ones by index', async () => {
+      const indexes = await Jobs.collection.indexes();
+      expect(indexes).toContainEqual(expect.objectContaining({ key: { finishedAt: 1 }, expireAfterSeconds: 604_800 }));
+      expect(indexes).toContainEqual(expect.objectContaining({ key: { status: 1, nextAttemptAt: 1 } }));
+      await post([event('sig-new')]);
+      const job = await Jobs.findOne().lean();
+      expect(job).toMatchObject({ finishedAt: null, error: null });
+      expect(job?.nextAttemptAt).toBeInstanceOf(Date);
+    });
+
     it('one valid event → 200 { accepted: 1, duplicates: 0 } and one pending job', async () => {
       const sent = event('sig-1');
       const res = await post([sent]);
@@ -153,7 +191,7 @@ if (!docker) {
       expect(second.status).toBe(200); // Helius must never be told to retry a duplicate
       expect(second.body).toEqual({ accepted: 0, duplicates: 1 });
       expect(await Jobs.countDocuments()).toBe(1);
-      expect((await Jobs.findOne().lean())?.payload).toMatchObject({ nativeTransfers: [{ amount: 1_000_000 }] }); // the first one wins
+      expect((await Jobs.findOne().lean())?.payload).toMatchObject({ accountData: [{ nativeBalanceChange: -1_000_000 }, {}] }); // the first one wins
     });
 
     it('two events of which one is a duplicate → two jobs in total', async () => {

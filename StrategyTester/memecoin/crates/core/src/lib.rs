@@ -7,6 +7,7 @@ pub mod error;
 pub mod filters;
 pub mod paper;
 pub mod performance;
+pub mod purchases;
 pub mod score;
 pub mod tweets;
 mod wording;
@@ -25,6 +26,9 @@ pub use paper::{
 pub use performance::{
     Drawdown, Execution, MIN_CLOSED_POSITIONS, OutcomeCounts, Performance, PositionResult,
     summarize,
+};
+pub use purchases::{
+    Doubt, MIN_PAID_LAMPORTS, Payment, TokenChange, WalletAction, WalletChanges, classify,
 };
 pub use score::{
     ConfidenceLevel, NotScored, Score, ScoreConfig, ScoreReport, SubScore, ValidScoreConfig, score,

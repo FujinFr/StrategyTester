@@ -37,6 +37,11 @@ export function decimalToString(amount: Types.Decimal128): string {
   return u64 === null ? amount.toString() : u64.toString();
 }
 
+/** The same, null for an absent amount (`lean()` applies no default). */
+export function decimalToStringOrNull(amount: Types.Decimal128 | null | undefined): string | null {
+  return amount == null ? null : decimalToString(amount);
+}
+
 /** digits × 10^exponent when that is an integer (a negative exponent may only drop zeros), null otherwise. */
 function scaleToInteger(digits: string, exponent: number): bigint | null {
   if (exponent >= 0) {

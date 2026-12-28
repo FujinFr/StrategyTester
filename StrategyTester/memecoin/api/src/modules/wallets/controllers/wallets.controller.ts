@@ -1,5 +1,5 @@
 // /watched-wallets (spec §10.6): the list and the detail are public, POST and DELETE need the admin token.
-// GET /wallet-trades has no route yet. One line per route, delegated to WalletsService.
+// One line per route, delegated to WalletsService.
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCreatedResponse, ApiNoContentResponse, ApiNotFoundResponse,

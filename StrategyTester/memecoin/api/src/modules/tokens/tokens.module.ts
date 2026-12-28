@@ -19,5 +19,6 @@ import { TokensService } from './services/tokens.service';
   ])],
   controllers: [TokensController, OpportunitiesController],
   providers: [TokensService, OpportunitiesService, TokensRepository, AssessmentsRepository],
+  exports: [TokensRepository, AssessmentsRepository],
 })
 export class TokensModule {}

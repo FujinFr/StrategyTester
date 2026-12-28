@@ -14,6 +14,12 @@ export interface ITweetVerificationKey extends ITweetRef {
   mint: string | null;
 }
 
+/** What a list of tokens shows of a finished check. */
+export interface ITweetVerdict {
+  mint: string;
+  verdict: TweetVerdict;
+}
+
 /** A request and its report (collection `tweetverifications`: the API asks, the worker answers). */
 export interface ITweetVerificationRecord extends ITweetVerificationKey {
   _id: Types.ObjectId;

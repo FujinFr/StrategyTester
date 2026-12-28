@@ -15,6 +15,11 @@ export class AssessmentsRepository {
     return this.assessmentModel.findOne({ mint }).lean<IAssessmentRecord>().exec();
   }
 
+  /** In no particular order. */
+  async findByMints(mints: string[]): Promise<IAssessmentRecord[]> {
+    return this.assessmentModel.find({ mint: { $in: mints } }).lean<IAssessmentRecord[]>().exec();
+  }
+
   /**
    * Always filtered on the score, 0 included: it leaves out the tokens without one, and the partial index needs it.
    * A new verdict moves its token to the top: judged again during a walk, a token not served yet is on the first page, not further on.
