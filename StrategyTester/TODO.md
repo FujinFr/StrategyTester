@@ -109,7 +109,7 @@ Vérification : `make test-backend` (17 tests : 10 portés de `EngineBridgeTest`
 
 ⚠️ **NestJS 11, pas 12** : Nest 12 est livré en ESM seul, et Jest le gère mal. Nest 11 est toujours
 maintenu ; passer en 12 = passer le backend en ESM (+ Vitest). Dependabot bloque les majeures `@nestjs/*`.
-`overrides` npm : `multer` et `js-yaml` forcés en versions corrigées (Nest 11 épingle des versions vulnérables).
+`overrides` (package.json) : `multer` et `js-yaml` forcés en versions corrigées (Nest 11 épingle des versions vulnérables).
 
 ---
 
@@ -154,7 +154,7 @@ make test-engine    # assertions + harnais C++
 make test-rules     # nœuds d'AST (Voie B)
 make run-backend    # API Node :8080 (recompile la lib C++ avant)
 make test-backend   # pont koffi + e2e HTTP (Jest)
-make run-frontend   # Vite :5173 (+ Storybook : cd frontend && npm run storybook)
+make run-frontend   # Vite :5173 (+ Storybook : cd frontend && bun run storybook)
 docker compose up --build
 ```
 

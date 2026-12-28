@@ -3,12 +3,14 @@ FROM node:22.24.0-alpine3.24 AS builder
 # Set the working directory inside the container
 WORKDIR /app
 # installe les dependances (en haut car pas besoin de le refaire a chaque fois)
-COPY frontend/package.json frontend/package-lock.json* ./
-RUN  --mount=type=cache,target=/root/.npm npm ci  --ignore-scripts
+# (Bun installe, Node execute)
+COPY --from=oven/bun:1.4.0-alpine /usr/local/bin/bun /usr/local/bin/bun
+COPY frontend/package.json frontend/bun.lock frontend/bunfig.toml ./
+RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile --ignore-scripts
 # copier le code (peut changer ==> plus bas dans le cache)
 COPY frontend/ .
 # build pour voir si ca compile bien
-RUN npm run build
+RUN bun run build
 
 
 # run l'env
