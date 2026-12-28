@@ -17,6 +17,17 @@ describe('CreatorPanel', () => {
     ]);
   });
 
+  it('says who else names the X account of the token', () => {
+    const { container, rerender } = render(<CreatorPanel creator={PROLIFIC} />);
+    expect(container).toHaveTextContent('Compte X annoncé : @lamiscope. Aussi annoncé par 3 autres créateurs (5 tokens)');
+    rerender(<CreatorPanel creator={{ ...PROLIFIC, xAccount: { handle: 'lamiscope', otherCreators: 1, otherTokens: 1 } }} />);
+    expect(container).toHaveTextContent('Aussi annoncé par 1 autre créateur (1 token)');
+    rerender(<CreatorPanel creator={{ ...PROLIFIC, xAccount: { handle: 'lamiscope', otherCreators: 0, otherTokens: 0 } }} />);
+    expect(container).toHaveTextContent("@lamiscope. Aucun autre créateur connu ne l'annonce.");
+    rerender(<CreatorPanel creator={NEWCOMER} />);
+    expect(container).toHaveTextContent('Aucun compte X connu pour ce token.');
+  });
+
   it('gives no judgement on a creator without a past', () => {
     render(<CreatorPanel creator={NEWCOMER} />);
     expect(screen.getByText('1 token connu')).toBeInTheDocument();
