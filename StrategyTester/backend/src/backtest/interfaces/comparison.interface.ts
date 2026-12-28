@@ -11,12 +11,13 @@ export interface IComparisonRequest extends Omit<IRuleBacktestRequest, 'window'>
   window: Omit<IRuleBacktestRequest['window'], 'coin'>;
 }
 
-/** Either `metrics` or `error` is null. */
-export interface ICoinResult {
-  coin: string;
-  metrics: IBacktestResult['metrics'] | null;
-  error: string | null;
-}
+/** Past this, no other coin is started: nobody waits longer for an answer. */
+export const MAX_COMPARISON_MS = 60_000;
+
+/** The figures of a coin, or why it has none. */
+export type ICoinResult =
+  | { coin: string; metrics: IBacktestResult['metrics']; error: null }
+  | { coin: string; metrics: null; error: string };
 
 export interface IComparison {
   coins: ICoinResult[];

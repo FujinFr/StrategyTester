@@ -4,7 +4,7 @@ import { MarketDataRequestError } from '../../market-data/errors/market-data.err
 import type { ICoinResult, IComparison } from '../interfaces/comparison.interface';
 
 export function summarizeComparison(coins: ICoinResult[]): IComparison {
-  const returns: number[] = coins.flatMap(({ metrics }) => (metrics === null ? [] : [metrics.totalReturnPct]));
+  const returns: number[] = coins.flatMap(({ metrics }) => (metrics ? [metrics.totalReturnPct] : []));
   if (returns.length === 0) return { coins, medianReturnPct: null, winningCoinsPct: null };
   const winners: number = returns.filter((value) => value > 0).length;
   return { coins, medianReturnPct: median(returns), winningCoinsPct: (100 * winners) / returns.length };

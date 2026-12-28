@@ -5,6 +5,7 @@ import {
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import type { IBacktestResult } from '../../engine/interfaces/engine.interface';
+import { ComparisonRoute } from '../../common/decorators/comparison-route.decorator';
 import { HeavyRoute } from '../../common/decorators/heavy-route.decorator';
 import { BacktestService } from '../services/backtest.service';
 import { BacktestResponseDto } from '../dto/backtest-response.dto';
@@ -43,11 +44,12 @@ export class BacktestController {
     return this.backtestService.runRule({ ...rule, window: { coin, interval, begin: beginTime, end: endTime } });
   }
 
-  @ApiOkResponse({ type: ComparisonResponseDto, description: 'One result or one error per coin' })
+  @ApiOkResponse({ type: ComparisonResponseDto, description: 'One result or one error per coin: 200 even when every coin has an error' })
   @ApiBadRequestResponse({ description: 'Invalid body (engineCode -1) or invalid rule, with its JSON path (engineCode 5)' })
   @ApiInternalServerErrorResponse({ description: 'Engine error (engineCode 2, 3, 4)' })
-  @ApiServiceUnavailableResponse({ description: 'Market data provider (Hyperliquid) unavailable' })
+  @ApiServiceUnavailableResponse({ description: 'Market data provider (Hyperliquid) unavailable, or too slow for this many coins' })
   @HttpCode(HttpStatus.OK)
+  @ComparisonRoute()
   @Post('rule/compare')
   compareRule(@Body() body: CompareRuleDto): Promise<IComparison> {
     const { interval, beginTime, endTime, ...rule } = body;

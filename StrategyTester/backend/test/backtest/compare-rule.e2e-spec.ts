@@ -2,6 +2,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { MarketDataRequestError, MarketDataUnavailableError } from '../../src/market-data/errors/market-data.errors';
+import { MAX_COMPARISON_MS } from '../../src/backtest/interfaces/comparison.interface';
 import type { ICandle, ICandleWindow } from '../../src/market-data/interfaces/candle.interface';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
 import { MARKET, createTestApp } from '../utils/test-app';
@@ -75,7 +76,7 @@ describe('POST /api/backtest/rule/compare', () => {
     expect(res.status).toBe(200);
     const [nope, short, up] = res.body.coins;
     expect(nope).toEqual({ coin: 'NOPE', metrics: null, error: 'unknown coin NOPE' });
-    expect(short).toEqual({ coin: 'SHORT', metrics: null, error: expect.any(String) }); // 5 candles for an average of 10
+    expect(short).toEqual({ coin: 'SHORT', metrics: null, error: expect.stringMatching(/\b5\b/) }); // 5 candles for an average of 10
     expect(up.error).toBeNull();
     expect(res.body.medianReturnPct).toBe(up.metrics.totalReturnPct);
     expect(res.body.winningCoinsPct).toBe(100);
@@ -102,6 +103,15 @@ describe('POST /api/backtest/rule/compare', () => {
     expect((await post(['UP', 'OFF'])).status).toBe(503);
   });
 
+  it('stops when it takes too long, instead of going through every coin', async () => {
+    const start: number = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockImplementation(() => start + windows.length * 2 * MAX_COMPARISON_MS);
+    const res = await post(['UP', 'DOWN', 'FAST']);
+    clock.mockRestore();
+    expect(res.status).toBe(503);
+    expect(windows).toHaveLength(1);
+  });
+
   it('answers 400 on a bad list of coins or a bad shared field', async () => {
     const eleven = Array.from({ length: 11 }, (_, k) => `C${k}`);
     for (const coins of [undefined, 'BTC', ['UP'], ['UP', 'UP'], ['UP', 42], ['UP', '../x'], eleven]) {
@@ -114,5 +124,18 @@ describe('POST /api/backtest/rule/compare', () => {
       expect((await post(['UP', 'DOWN'], more)).status).toBe(400);
     }
     expect(windows).toEqual([]);
+  });
+});
+
+describe('POST /api/backtest/rule/compare, rate limit', () => {
+  it('has its own limit, a quarter of the backtests, and leaves the backtests their budget', async () => {
+    const findCandles = async (): Promise<ICandle[]> => trend(1);
+    const app: INestApplication = await createTestApp({ ...testEnv, BACKTEST_RATE_LIMIT_PER_MIN: 8 }, undefined,
+      [{ provide: MarketDataRepository, useValue: { findCandles } }]);
+    const send = (path: string, body: object) => request(app.getHttpServer()).post(path).send({ ...MARKET, ruleJson: ALWAYS_LONG, ...body });
+    const compare = () => send('/api/backtest/rule/compare', { coin: undefined, coins: ['UP', 'DOWN'] });
+    expect([(await compare()).status, (await compare()).status, (await compare()).status]).toEqual([200, 200, 429]);
+    expect((await send('/api/backtest/rule', {})).status).toBe(200);
+    await app.close();
   });
 });

@@ -2,9 +2,10 @@
 import { Injectable } from '@nestjs/common';
 import { EngineService } from '../../engine/services/engine.service';
 import type { IBacktestResult } from '../../engine/interfaces/engine.interface';
+import { MarketDataUnavailableError } from '../../market-data/errors/market-data.errors';
 import { MarketDataService } from '../../market-data/services/market-data.service';
 import type { IBacktestRequest, IRuleBacktestRequest } from '../interfaces/backtest.interface';
-import type { ICoinResult, IComparison, IComparisonRequest } from '../interfaces/comparison.interface';
+import { MAX_COMPARISON_MS, type ICoinResult, type IComparison, type IComparisonRequest } from '../interfaces/comparison.interface';
 import { isAboutThisCoin, summarizeComparison } from '../utils/comparison.utils';
 
 @Injectable()
@@ -27,8 +28,12 @@ export class BacktestService {
 
   /** The same rule on every coin, one by one: neither Hyperliquid nor the engine is asked in parallel. */
   async compareRule({ coins, window, ...rule }: IComparisonRequest): Promise<IComparison> {
+    const deadline: number = Date.now() + MAX_COMPARISON_MS;
     const results: ICoinResult[] = [];
     for (const coin of coins) {
+      if (Date.now() > deadline) {
+        throw new MarketDataUnavailableError(`comparison stopped after ${results.length} coins: too slow, ask for fewer coins or a shorter window`);
+      }
       results.push(await this.runRuleOnCoin({ ...rule, window: { ...window, coin } }));
     }
     return summarizeComparison(results);
