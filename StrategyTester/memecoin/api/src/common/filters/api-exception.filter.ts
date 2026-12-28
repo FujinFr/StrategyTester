@@ -8,6 +8,7 @@ import type { HttpArgumentsHost } from '@nestjs/common/interfaces';
 import { STATUS_CODES } from 'node:http';
 import type { Request, Response } from 'express';
 import { CursorMismatchError, InvalidCursorError } from '../pagination/errors/pagination.errors';
+import { HypeNotFoundError } from '../../modules/market/errors/market.errors';
 import { PerformanceNotFoundError, PositionNotFoundError } from '../../modules/paper/errors/paper.errors';
 import { InvalidInstantError, InvalidTimeRangeError, TokenNotFoundError } from '../../modules/tokens/errors/tokens.errors';
 import { InvalidTweetUrlError, TweetVerificationNotFoundError } from '../../modules/tweets/errors/tweets.errors';
@@ -57,7 +58,7 @@ function domainErrorStatus(error: Error): number | undefined {
     return HttpStatus.BAD_REQUEST;
   }
   if (error instanceof TokenNotFoundError || error instanceof PositionNotFoundError || error instanceof PerformanceNotFoundError
-    || error instanceof WalletNotFoundError || error instanceof TweetVerificationNotFoundError) {
+    || error instanceof WalletNotFoundError || error instanceof TweetVerificationNotFoundError || error instanceof HypeNotFoundError) {
     return HttpStatus.NOT_FOUND;
   }
   if (error instanceof WalletAlreadyWatchedError) {

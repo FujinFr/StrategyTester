@@ -124,3 +124,6 @@ export const TokenAssessmentSchema = SchemaFactory.createForClass(TokenAssessmen
 
 // Keyset pagination of GET /opportunities: only the scored tokens (a small part of them) are in the index.
 TokenAssessmentSchema.index({ evaluatedAt: -1, _id: -1 }, { partialFilterExpression: { 'score.total': { $exists: true } } });
+
+// The worker averages the volume of the final verdicts of the last days, every few minutes (hype of the market).
+TokenAssessmentSchema.index({ evaluatedAt: -1 }, { partialFilterExpression: { isFinal: true } });
