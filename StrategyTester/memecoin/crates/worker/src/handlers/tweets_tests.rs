@@ -130,26 +130,24 @@ fn store_with_token(metadata_cid: Option<&str>) -> FakeStore {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_account_of_the_token_that_names_it_back_is_authentic() {
-    let jack = || Announced::Account(Handle::new("jack").unwrap());
-    let verdict = async |cid, x| {
+async fn the_account_announced_by_the_token_is_read_but_not_trusted() {
+    let jack = || Handle::new("jack").unwrap();
+    let first_check = async |cid| {
+        let announced = Announced::Account(jack());
+        let requests = vec![request(1)];
         let store = store_with_token(cid);
-        let checked = answers_with(store, vec![request(1)], x, jack()).await;
-        checked[0].report.verdict
+        answers_with(store, requests, found("jack", MINT), announced)
+            .await
+            .remove(0)
     };
-    assert_eq!(
-        verdict(Some("cid"), found("jack", MINT)).await,
-        Verdict::Authentic
-    );
-    assert_eq!(
-        verdict(Some("cid"), found("jack", "$PEPE")).await,
-        Verdict::Unverifiable
-    );
+    let checked = first_check(Some("cid")).await;
+    assert_eq!(checked.report.verdict, Verdict::Unverifiable);
+    let announced_only = Finding::AuthorAnnouncedOnly { author: jack() };
+    assert_eq!(checked.report.findings[0], announced_only);
     // no metadata stored: nobody is announced
-    assert_eq!(
-        verdict(None, found("jack", MINT)).await,
-        Verdict::Unverifiable
-    );
+    let checked = first_check(None).await;
+    let unknown = Finding::AuthorUnknown { author: jack() };
+    assert_eq!(checked.report.findings[0], unknown);
 }
 
 #[tokio::test(start_paused = true)]
