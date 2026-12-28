@@ -38,7 +38,7 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] 
 # the schema: the worker mirrors them with serde structs (no migration tool).
 mongodb = "3.11"
 # Decodes account data of Solana RPC notifications (`[<base64>, "base64"]`).
-base64 = "0.22"
+base64 = "0.23"
 chrono = { version = "0.4", features = ["serde"] }
 anyhow = "1"
 tracing = "0.1"
