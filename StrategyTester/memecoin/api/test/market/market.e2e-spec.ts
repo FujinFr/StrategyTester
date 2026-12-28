@@ -5,7 +5,6 @@ import { getModelToken } from '@nestjs/mongoose';
 import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
 import { mongo, type Model } from 'mongoose';
 import request from 'supertest';
-import { HYPE_MEASURES } from '../../src/interfaces/memecoin.types';
 import { MarketHype } from '../../src/modules/market/entities/market-hype.entity';
 import { TokenAssessment } from '../../src/modules/tokens/entities/token-assessment.entity';
 import { isDockerAvailable } from '../utils/docker';
@@ -41,6 +40,8 @@ if (!docker) {
     await container?.stop();
   });
 
+  afterEach(() => Hypes.collection.deleteMany({}));
+
   it('answers 404 problem+json before the first report', async () => {
     const res = await get();
     expect(res.status).toBe(404);
@@ -74,9 +75,9 @@ if (!docker) {
     expect(((await get()).body as { score: unknown }).score).toBe(0);
   });
 
-  it('names the measures the worker writes', () => {
-    // mirror of `HypePartDoc` (crates/worker/src/models/market_hype.rs)
-    expect(HYPE_MEASURES).toEqual(['solPrice', 'creations', 'tokenVolume']);
+  it('lives in the collection the worker writes to', () => {
+    // mirror of `MARKET_HYPES_COLLECTION` (crates/worker/src/repositories/indexes.rs)
+    expect(Hypes.collection.name).toBe('markethypes');
   });
 
   it('gives the worker an index on the final verdicts, newest first', async () => {

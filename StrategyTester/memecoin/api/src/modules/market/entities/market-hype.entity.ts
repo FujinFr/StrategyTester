@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document } from 'mongoose';
+import { Document, type Schema as MongooseSchema } from 'mongoose';
 import { HYPE_MEASURES, type HypeMeasure } from '../../../interfaces/memecoin.types';
 
 /** `_id` of the only report. */
@@ -24,7 +24,7 @@ export class HypePart {
   text: string;
 }
 
-export const HypePartSchema = SchemaFactory.createForClass(HypePart);
+export const HypePartSchema: MongooseSchema<HypePart> = SchemaFactory.createForClass(HypePart);
 
 /** Hype of the memecoin market: one document, computed and replaced by the Rust worker. */
 @Schema()
@@ -42,4 +42,4 @@ export class MarketHype extends Document<any> {
   parts: HypePart[];
 }
 
-export const MarketHypeSchema = SchemaFactory.createForClass(MarketHype);
+export const MarketHypeSchema: MongooseSchema<MarketHype> = SchemaFactory.createForClass(MarketHype);
