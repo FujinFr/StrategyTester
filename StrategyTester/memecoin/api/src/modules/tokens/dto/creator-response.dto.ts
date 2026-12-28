@@ -24,6 +24,17 @@ export class ReputationDto {
   parts: ReputationPartDto[];
 }
 
+export class AnnouncedXAccountDto {
+  @ApiProperty({ example: 'lamiscope', description: 'Account name, lower case, without @. Written by the creator: it proves no link with the account' })
+  handle: string;
+
+  @ApiProperty({ example: 3, description: 'Other creators known to have launched a token naming this account' })
+  otherCreators: number;
+
+  @ApiProperty({ example: 5, description: 'Tokens of those creators naming this account' })
+  otherTokens: number;
+}
+
 export class TokenCreatorDto {
   @ApiProperty({ description: 'Base58 address of the wallet that created the token' })
   creator: string;
@@ -36,4 +47,7 @@ export class TokenCreatorDto {
 
   @ApiProperty({ type: () => ReputationDto, nullable: true, description: 'What became of their tokens; null under 3 known tokens, or until it is computed' })
   reputation: ReputationDto | null;
+
+  @ApiProperty({ type: () => AnnouncedXAccountDto, nullable: true, description: 'X account named by the metadata of this token; null when they name none, or were not read' })
+  xAccount: AnnouncedXAccountDto | null;
 }

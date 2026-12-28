@@ -12,6 +12,14 @@ export interface ITokenRecord {
   status: TokenStatus;
   /** Absent from the tokens stored before the field existed. */
   isMayhem?: boolean | null;
+  /** Lower case, without @. Null: the metadata name nobody. Absent: not read yet. */
+  xAccount?: string | null;
+}
+
+/** What the other creators launched under one X account. */
+export interface IAccountUse {
+  creators: number;
+  tokens: number;
 }
 
 export interface ISnapshotRecord {
