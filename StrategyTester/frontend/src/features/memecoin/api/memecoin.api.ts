@@ -2,8 +2,9 @@
 import { getJson, postJson } from '@/common/api/http';
 import { queryString } from '@/common/api/query-string';
 import type {
-  HistoryOrder, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto, TokenDetailDto,
-  TokenPageDto, TokenStatus,
+  HistoryOrder, OpportunityPageDto, PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto,
+  TokenDetailDto, TokenPageDto, TokenStatus, TweetVerificationDto, TweetVerificationListDto, WalletTradePageDto,
+  WatchedWalletPageDto,
 } from '../types';
 
 const BASE = '/api/memecoin';
@@ -22,6 +23,11 @@ export function fetchToken(mint: string): Promise<TokenDetailDto> {
   return getJson<TokenDetailDto>(`${BASE}/tokens/${encodeURIComponent(mint)}`);
 }
 
+/** The tokens that passed the filters, latest verdict first. */
+export function fetchOpportunities(request: PageRequest & { minScore?: number } = {}): Promise<OpportunityPageDto> {
+  return getJson<OpportunityPageDto>(`${BASE}/opportunities${queryString({ minScore: request.minScore, cursor: request.cursor })}`);
+}
+
 /** Curve snapshots of a token, a page of 200, oldest first unless `order: 'desc'` (the API default is asc). */
 export function fetchTokenHistory(mint: string, request: PageRequest & { order?: HistoryOrder } = {}): Promise<SnapshotPageDto> {
   return getJson<SnapshotPageDto>(
@@ -29,7 +35,23 @@ export function fetchTokenHistory(mint: string, request: PageRequest & { order?:
   );
 }
 
-export function verifyTweet(url: string, mint?: string): Promise<{ jobId: string }> {
+/** The tweets verified for a token, last requested first. */
+export function fetchTweetVerifications(mint: string): Promise<TweetVerificationListDto> {
+  return getJson<TweetVerificationListDto>(`${BASE}/tokens/${encodeURIComponent(mint)}/tweet-verifications`);
+}
+
+/** Watched wallets, newest first, removed ones included. */
+export function fetchWatchedWallets(request: PageRequest = {}): Promise<WatchedWalletPageDto> {
+  return getJson<WatchedWalletPageDto>(`${BASE}/watched-wallets${queryString({ cursor: request.cursor })}`);
+}
+
+/** What the watched wallets bought, newest first. */
+export function fetchWalletTrades(request: PageRequest = {}): Promise<WalletTradePageDto> {
+  return getJson<WalletTradePageDto>(`${BASE}/wallet-trades${queryString({ cursor: request.cursor })}`);
+}
+
+// POST /tweets/verify needs the admin token, which must never reach the browser: how a user is recognised is still to decide.
+export function verifyTweet(url: string, mint?: string): Promise<TweetVerificationDto> {
   void [postJson, url, mint];
   throw new Error('TODO verifyTweet');
 }
@@ -49,6 +71,7 @@ export function fetchPortfolio(): Promise<PortfolioDto> {
   return getJson<PortfolioDto>(`${BASE}/portfolio`);
 }
 
-export function fetchPerformance(): Promise<unknown> {
-  throw new Error('TODO fetchPerformance');
+/** Results of the closed paper positions; 404 until the worker computed them once. */
+export function fetchPerformance(): Promise<PerformanceDto> {
+  return getJson<PerformanceDto>(`${BASE}/performance`);
 }

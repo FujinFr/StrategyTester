@@ -12,6 +12,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const base = {
+  unevaluableReason: null,
   id: 'p1', mint: 'So11111111111111111111111111111111111111112', entrySolLamports: '100000000', tokensQty: '3500000000',
   openedAt: '2026-12-01T10:00:05.000Z', trades: [], decisionReasons: ['score 82', 'courbe saine'],
 };
@@ -22,5 +23,5 @@ export const Open: Story = {
   args: { position: { ...base, status: 'open', closedAt: null, exitSolLamports: null, exitReason: null } },
 };
 export const Unevaluable: Story = {
-  args: { position: { ...base, status: 'unevaluable', closedAt: null, exitSolLamports: null, exitReason: 'unevaluable', decisionReasons: [] } },
+  args: { position: { ...base, status: 'unevaluable', closedAt: null, exitSolLamports: null, exitReason: 'unevaluable', unevaluableReason: 'staleCurve', decisionReasons: [] } },
 };

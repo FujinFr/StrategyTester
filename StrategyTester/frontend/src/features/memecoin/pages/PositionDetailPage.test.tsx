@@ -14,7 +14,7 @@ const fetchPosition = vi.mocked(api.fetchPosition);
 const detail: PositionDetailDto = {
   id: 'p1', mint: 'MintAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', status: 'closed', openedAt: '2026-12-01T10:00:05.000Z',
   closedAt: '2026-12-01T10:20:05.000Z', entrySolLamports: '100000000', tokensQty: '3500000000', exitSolLamports: '150000000',
-  exitReason: 'takeProfit', decisionReasons: ['score 82', 'liquidité suffisante'],
+  exitReason: 'takeProfit', unevaluableReason: null, decisionReasons: ['score 82', 'liquidité suffisante'],
   trades: [
     { id: 't1', side: 'buy', at: '2026-12-01T10:00:05.000Z', solLamports: '100000000', tokens: '3500000000', curveSnapshotAt: '2026-12-01T10:00:03.000Z', reasons: ['signal'] },
     { id: 't2', side: 'sell', at: '2026-12-01T10:20:05.000Z', solLamports: '150000000', tokens: '3500000000', curveSnapshotAt: '2026-12-01T10:20:01.000Z', reasons: [] },

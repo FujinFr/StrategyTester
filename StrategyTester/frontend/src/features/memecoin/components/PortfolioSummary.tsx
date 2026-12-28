@@ -1,7 +1,8 @@
 // PortfolioSummary — the paper portfolio in stat tiles: capital, realised / latent PnL, drawdown, counts.
 import { Box } from '@mui/material';
 import { StatTile } from '@/common/components';
-import { formatPercent, formatSol } from '@/common/utils/format';
+import { formatPercent } from '@/common/utils/format';
+import { formatSol } from '../utils/amounts';
 import type { PortfolioDto } from '../types';
 import { formatSignedSol, signOfLamports } from '../utils/paper';
 
@@ -27,7 +28,7 @@ export function PortfolioSummary({ portfolio }: { portfolio: PortfolioDto }) {
       <StatTile
         label="Drawdown max"
         value={portfolio.maxDrawdownPct === null ? '—' : formatPercent(portfolio.maxDrawdownPct)}
-        hint={portfolio.maxDrawdownPct === null ? NO_PRICE_YET : undefined}
+        hint={portfolio.maxDrawdownPct === null ? 'drawdown réalisé : voir Résultats' : undefined}
       />
       <StatTile
         label="Positions"

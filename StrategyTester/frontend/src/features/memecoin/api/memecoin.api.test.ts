@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
-import { fetchPortfolio, fetchPosition, fetchPositions, fetchToken, fetchTokenHistory, fetchTokens } from './memecoin.api';
+import { fetchPerformance, fetchPortfolio, fetchPosition, fetchPositions, fetchToken, fetchTokenHistory, fetchTokens, fetchTweetVerifications, fetchWalletTrades, fetchWatchedWallets } from './memecoin.api';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const page = { items: [], nextCursor: null };
@@ -74,5 +74,31 @@ describe('memecoin api client (relative URLs through the shared http client)', (
     const spy = spyFetch(json(200, { openPositions: 0 }));
     await expect(fetchPortfolio()).resolves.toEqual({ openPositions: 0 });
     expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/portfolio');
+  });
+
+  it('fetchPerformance: GET /performance', async () => {
+    const spy = spyFetch(json(200, { wins: 0 }));
+    await expect(fetchPerformance()).resolves.toEqual({ wins: 0 });
+    expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/performance');
+  });
+
+  it('fetchTweetVerifications: under the token, the mint cannot escape its path segment', async () => {
+    const spy = spyFetch(json(200, { items: [] }));
+    await fetchTweetVerifications('../x');
+    expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/tokens/..%2Fx/tweet-verifications');
+  });
+
+  it('fetchWatchedWallets: bare route, then the cursor', async () => {
+    const spy = spyFetch(json(200, page));
+    await fetchWatchedWallets();
+    await fetchWatchedWallets({ cursor: 'a+b' });
+    expect(spy.mock.calls.map((call) => call[0])).toEqual(['/api/memecoin/watched-wallets', '/api/memecoin/watched-wallets?cursor=a%2Bb']);
+  });
+
+  it('fetchWalletTrades: bare route, then the cursor', async () => {
+    const spy = spyFetch(json(200, page));
+    await fetchWalletTrades();
+    await fetchWalletTrades({ cursor: 'a+b' });
+    expect(spy.mock.calls.map((call) => call[0])).toEqual(['/api/memecoin/wallet-trades', '/api/memecoin/wallet-trades?cursor=a%2Bb']);
   });
 });

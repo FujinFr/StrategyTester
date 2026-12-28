@@ -3,7 +3,7 @@ import { Stack } from '@mui/material';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { NavigateFunction } from 'react-router-dom';
-import { Card, HttpErrorMessage, Loader, PageHeader } from '@/common/components';
+import { Button, Card, HttpErrorMessage, Loader, PageHeader } from '@/common/components';
 import { LoadMoreButton } from '../components/LoadMoreButton';
 import { PortfolioSummary } from '../components/PortfolioSummary';
 import { PositionTable } from '../components/PositionTable';
@@ -11,7 +11,7 @@ import { StatusFilter } from '../components/StatusFilter';
 import { usePortfolio, usePositions } from '../hooks/usePaper';
 import { useStatusParam } from '../hooks/useStatusParam';
 import { POSITION_STATUSES, type PositionDto, type PositionStatus } from '../types';
-import { mergePositionPages, parsePositionStatus, POSITION_STATUS_LABELS, type PositionLocationState } from '../utils/paper';
+import { mergePositionPages, parsePositionStatus, PERFORMANCE_PATH, POSITION_STATUS_LABELS, type PositionLocationState } from '../utils/paper';
 
 export default function PortfolioPage() {
   const navigate: NavigateFunction = useNavigate();
@@ -29,7 +29,8 @@ export default function PortfolioPage() {
   return (
     <Stack spacing={3}>
       <PageHeader overline="Memecoins" title="Portefeuille paper"
-        subtitle="Positions simulées : aucun ordre réel n'est jamais envoyé." />
+        subtitle="Positions simulées : aucun ordre réel n'est jamais envoyé."
+        actions={<Button variant="ghost" onClick={() => void navigate(PERFORMANCE_PATH)}>Résultats →</Button>} />
       <Loader active={portfolio.isPending} label="Chargement du portefeuille" />
       {portfolio.isError && <HttpErrorMessage error={portfolio.error} />}
       {portfolio.data && <PortfolioSummary portfolio={portfolio.data} />}

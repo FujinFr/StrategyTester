@@ -1,9 +1,11 @@
 // Pure helpers of the tokens pages: status filter ⇄ URL, page merging, chart series, address display.
 import type { UTCTimestamp } from 'lightweight-charts';
+import { HttpError } from '@/common/api/http';
 import type { TimeSeriesPoint } from '@/common/components';
-import { SOL_DECIMALS } from '@/common/utils/format';
+import { priceInLamports, SOL_DECIMALS } from './amounts';
+import { OPPORTUNITIES_PATH, parseMinScore, type MinScore } from './assessment';
 import { isNotFound, mergePages } from './pages';
-import { TOKEN_STATUSES, type CurveSnapshotDto, type TokenDto, type TokenStatus } from '../types';
+import { TOKEN_STATUSES, type CurveSnapshotDto, type TokenDetailDto, type TokenDto, type TokenStatus } from '../types';
 
 /** Label of each status, shown by the badge and the filter. */
 export const STATUS_LABELS: Record<TokenStatus, string> = {
@@ -35,19 +37,58 @@ export function lamportsToSolNumber(lamports: string): number {
   return Number(`${digits.slice(0, -SOL_DECIMALS)}.${digits.slice(-SOL_DECIMALS)}`);
 }
 
-/** Real SOL held by the curve over time, in chronological order whatever the order of the input (the history is served newest first). Times are whole seconds, strictly increasing (the chart needs it): when two snapshots fall in the same second, the most recent one wins, whatever their order in the array. */
+/** Real SOL held by the curve over time (see `toSeries`). */
 export function toSolReservesSeries(snapshots: readonly CurveSnapshotDto[]): TimeSeriesPoint[] {
-  const bySecond = new Map<number, { ms: number; sol: number }>();
+  return toSeries(snapshots, (snapshot) => lamportsToSolNumber(snapshot.realSolReserves));
+}
+
+/** Price of one token over time, in lamports (see `toSeries`). */
+export function toPriceSeries(snapshots: readonly CurveSnapshotDto[]): TimeSeriesPoint[] {
+  return toSeries(snapshots, priceInLamports);
+}
+
+/** One value per snapshot, in chronological order whatever the order of the input (the history is served newest first). Times are whole seconds, strictly increasing (the chart needs it): when two snapshots fall in the same second, the most recent one wins, whatever their order in the array. */
+function toSeries(snapshots: readonly CurveSnapshotDto[], valueOf: (snapshot: CurveSnapshotDto) => number): TimeSeriesPoint[] {
+  const bySecond = new Map<number, { ms: number; value: number }>();
   for (const snapshot of snapshots) {
     const ms = Date.parse(snapshot.capturedAt);
-    const sol = lamportsToSolNumber(snapshot.realSolReserves);
-    if (Number.isNaN(ms) || Number.isNaN(sol)) continue; // the chart rejects NaN
+    const value: number = valueOf(snapshot);
+    if (Number.isNaN(ms) || Number.isNaN(value)) continue; // the chart rejects NaN
     const second = Math.floor(ms / 1000);
-    if (ms > (bySecond.get(second)?.ms ?? -Infinity)) bySecond.set(second, { ms, sol });
+    if (ms > (bySecond.get(second)?.ms ?? -Infinity)) bySecond.set(second, { ms, value });
   }
   return [...bySecond.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([time, { sol }]) => ({ time: time as UTCTimestamp, value: sol }));
+    .map(([time, { value }]) => ({ time: time as UTCTimestamp, value }));
+}
+
+/** Change between the first and the last point, in percent; fewer than two points, or a first value of 0 → null. */
+export function changePercent(points: readonly TimeSeriesPoint[]): number | null {
+  if (points.length < 2 || points[0].value === 0) return null;
+  return (points[points.length - 1].value / points[0].value - 1) * 100;
+}
+
+/** Same limit as the paper trading (`max_curve_age_secs`): past it, a curve state no longer gives a price. */
+const MAX_SNAPSHOT_AGE_MS = 60_000;
+
+/** Was the snapshot already too old at `nowMs`? An unreadable date is stale: never a fresh-looking unknown. */
+export function isStale(capturedAt: string, nowMs: number): boolean {
+  return !(nowMs - Date.parse(capturedAt) <= MAX_SNAPSHOT_AGE_MS);
+}
+
+export const LIVE_REFRESH_MS = 5_000;
+export const IDLE_REFRESH_MS = 30_000;
+
+/** How often a token page asks again: often while its curve moves (or it was just created), slowly afterwards, never stopping. */
+export function refreshInterval(token: TokenDetailDto | undefined, nowMs: number): number {
+  const lastNews: string | undefined = token?.latestSnapshot?.capturedAt ?? token?.createdAt;
+  return lastNews !== undefined && !isStale(lastNews, nowMs) ? LIVE_REFRESH_MS : IDLE_REFRESH_MS;
+}
+
+/** The pace of the next request after `error`: an API that limits us says how long to stay quiet. */
+export function waitAtLeast(error: unknown, intervalMs: number): number {
+  const askedSeconds: number = error instanceof HttpError ? (error.retryAfterSeconds ?? 0) : 0;
+  return Math.max(intervalMs, askedSeconds * 1000);
 }
 
 /** The pages answer 404 for an unknown mint and 400 for a string that is not an address: both mean "no such token". */
@@ -55,14 +96,34 @@ export function isTokenNotFound(error: unknown): boolean {
   return isNotFound(error);
 }
 
-/** What the list page tells the detail page through the router state: the filter of the list the user came from. */
-export interface DetailLocationState {
-  status?: TokenStatus;
+export const TOKENS_PATH = '/memecoin';
+/** The page of the watched wallets and their purchases, opened from the token list. */
+export const MY_BUYS_PATH = `${TOKENS_PATH}/my-buys`;
+
+/** The detail page of a token. */
+export function tokenPath(mint: string): string {
+  return `${TOKENS_PATH}/tokens/${encodeURIComponent(mint)}`;
 }
 
-/** The list URL "back" goes to: with the status filter the user came from, or the bare list for a direct visit or a state that is not ours. */
-export function listPath(state: unknown): string {
-  const raw: unknown = typeof state === 'object' && state !== null ? (state as Partial<DetailLocationState>).status : undefined;
-  const status: TokenStatus | undefined = parseStatus(typeof raw === 'string' ? raw : null);
-  return status === undefined ? '/memecoin' : `/memecoin?status=${status}`;
+/** What a list tells the detail page through the router state: which list the user came from, and its filter. */
+export interface DetailLocationState {
+  from?: 'opportunities' | 'my-buys';
+  status?: TokenStatus;
+  minScore?: MinScore;
+}
+
+/** Where "back" goes: the list the user came from with its filter, or the bare token list for a direct visit or a state that is not ours. */
+export function backLink(state: unknown): { path: string; label: string } {
+  const { from, status, minScore }: Record<string, unknown> = typeof state === 'object' && state !== null ? { ...state } : {};
+  if (from === 'opportunities') {
+    const known: MinScore | undefined = parseMinScore(textOrNull(minScore));
+    return { path: known === undefined ? OPPORTUNITIES_PATH : `${OPPORTUNITIES_PATH}?minScore=${known}`, label: '← Opportunités' };
+  }
+  if (from === 'my-buys') return { path: MY_BUYS_PATH, label: '← Mes achats' };
+  const known: TokenStatus | undefined = parseStatus(textOrNull(status));
+  return { path: known === undefined ? TOKENS_PATH : `${TOKENS_PATH}?status=${known}`, label: '← Tous les tokens' };
+}
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
 }
