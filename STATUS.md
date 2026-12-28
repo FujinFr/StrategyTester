@@ -41,7 +41,7 @@ Exemple : « Long quand la SMA 10 croise au-dessus de la SMA 30 et que le RSI(14
 - **De la logique** : ET, OU, NON.
 - **Deux sens** : achat (long) et, si on le souhaite, vente à découvert (short).
 
-Le dossier `StrategyTester/schema/examples/` contient cinq exemples : croisement de moyennes, retour à la moyenne avec le RSI, MACD filtré par la tendance, Bollinger avec volume, stochastique avec filtre de volatilité.
+Le dossier `StrategyTester/schema/examples/` contient six exemples : croisement de moyennes, retour à la moyenne avec le RSI, MACD filtré par la tendance, Bollinger avec volume, stochastique avec filtre de volatilité, cassure d'un plus haut confirmée par le volume.
 
 La stratégie prédéfinie est un croisement de deux moyennes mobiles, dont on règle les périodes.
 
@@ -65,6 +65,12 @@ Capital final, courbe du capital, liste des trades, et sept chiffres :
 | Profit factor | total gagné divisé par total perdu |
 | Trades | nombre de trades |
 
+### Comparer plusieurs actifs
+
+Une même règle peut être testée sur 2 à 10 actifs à la fois. L'écran « Comparer » affiche un tableau triable, le rendement médian et la part d'actifs gagnants. Un actif impossible à tester est signalé avec la raison, sans bloquer les autres.
+
+L'écran rappelle un piège : choisir des actifs parce qu'ils sont très échangés aujourd'hui embellit le résultat.
+
 ### Ce qui rend le calcul sérieux
 
 - **Pas de triche avec le futur** : une décision n'utilise que les bougies déjà connues, et elle est exécutée à l'ouverture de la bougie suivante.
@@ -76,7 +82,7 @@ Capital final, courbe du capital, liste des trades, et sept chiffres :
 
 - Tout le capital est engagé à chaque position, une position à la fois, sans levier.
 - Le glissement de prix et le *funding* des perpétuels ne sont pas comptés.
-- Un seul actif par test.
+- Chaque actif est testé séparément : pas de portefeuille qui répartit le capital entre plusieurs actifs.
 
 ## 3. L'outil memecoins
 
@@ -85,7 +91,7 @@ Il observe les nouveaux tokens de **Pump.fun** (Solana), en lecture seule.
 | Écran | Ce qu'on y voit |
 |---|---|
 | **Tokens** | les nouveaux tokens détectés, du plus récent au plus ancien |
-| **Page d'un token** | sa courbe de prix et son évolution, l'analyse, les tweets vérifiés |
+| **Page d'un token** | sa courbe de prix et son évolution, l'analyse, le passé de son créateur, les tweets vérifiés |
 | **Opportunités** | les tokens qui ont passé les filtres, avec leur score, et la hype du marché |
 | **Mes achats** | les achats des portefeuilles publics suivis, avec la dernière analyse de chaque token |
 | **Paper** | des positions **simulées**, ouvertes et fermées par l'application |
@@ -114,6 +120,10 @@ Le résultat est un statut : éligible à la simulation, surveillé, en quaranta
 
 Une note sur 100 compare le moment présent à son propre passé : prix du SOL (40 points), nouveaux tokens par heure (30), volume moyen des tokens analysés (30). 50 correspond à un marché habituel. S'il manque de l'historique, aucune note n'est affichée.
 
+### Le passé du créateur
+
+Pour les autres tokens du même créateur, la page montre la part rejetée par les filtres, le score moyen et la part où il a vendu tôt. Sous 3 tokens connus, l'outil répond qu'il n'a pas assez de recul. Il ne connaît que ce qu'il a observé depuis sa mise en route, et ce passé ne change pas le score du token.
+
 ### La vérification de tweets
 
 Pour un tweet associé à un token, l'outil regarde s'il existe, qui l'a écrit, s'il cite l'adresse exacte du token et si le compte en imite un autre. Le verdict est « authentique », « invérifiable », « douteux » ou « faux ou supprimé ». Seul un compte présent dans la liste de confiance de l'utilisateur peut donner « authentique ».
@@ -128,7 +138,7 @@ Pour un tweet associé à un token, l'outil regarde s'il existe, qui l'a écrit,
 | Profil | Usage concret | À savoir |
 |---|---|---|
 | **Débutant en trading** | tester une idée sans argent réel et comprendre le drawdown ou le poids des frais | il faut installer l'application |
-| **Trader crypto actif** | vérifier une règle sur plusieurs périodes, long et short, frais compris | pas de levier ni de funding dans le calcul |
+| **Trader crypto actif** | vérifier une règle sur plusieurs périodes et plusieurs actifs, long et short, frais compris | pas de levier ni de funding dans le calcul |
 | **Amateur d'analyse technique** | combiner 41 indicateurs sans écrire de code | relire la règle proposée par l'IA |
 | **Trader de memecoins** | voir les signaux d'alerte d'un nouveau token et la raison de chacun | un bon score n'est pas une garantie |
 | **Personne qui suit des portefeuilles** | retrouver les achats d'adresses publiques avec l'analyse du token | lecture seule, aucune copie automatique |
@@ -145,7 +155,7 @@ L'application ne convient pas à qui cherche un robot qui trade à sa place, des
 | Le backtester | Node.js, un compilateur C++ avec CMake et vcpkg, une connexion internet |
 | Décrire une stratégie en français | en plus : Ollama et un modèle installés sur la machine |
 | La liste des nouveaux tokens | Node.js, Bun, Rust et une base MongoDB |
-| Filtres, scores, simulation, suivi de portefeuilles, note de hype | en plus : une clé du service Helius (il existe un palier gratuit, avec des limites) |
+| Filtres, scores, passé des créateurs, simulation, suivi de portefeuilles, note de hype | en plus : une clé du service Helius (il existe un palier gratuit, avec des limites) |
 
 L'installation demande d'être à l'aise avec un terminal. Lancement du backtester : `make run-backend` et `make run-frontend` dans `StrategyTester/`, après configuration. Pour les memecoins : [`StrategyTester/memecoin/README.md`](StrategyTester/memecoin/README.md).
 
