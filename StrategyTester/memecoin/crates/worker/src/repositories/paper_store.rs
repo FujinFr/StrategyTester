@@ -24,7 +24,7 @@ use tracing::error;
 
 use super::{MongoCurveReader, PAPER_POSITIONS_COLLECTION, PAPER_TRADES_COLLECTION, PaperStorage};
 use crate::models::{
-    PaperPositionDoc, PaperTradeDoc, TradeSide, date_from_secs, exit_reason_name,
+    PaperPositionDoc, PaperTradeDoc, TradeSide, date_from_secs, exit_reason_name, secs_from_date,
     u64_to_decimal128, unevaluable_name,
 };
 use crate::utils::mongo::{is_duplicate_key, is_rejection_of_this_document};
@@ -224,7 +224,7 @@ fn signal_of(document: Document) -> Option<PaperSignal> {
     let position: PaperPositionDoc = bson::from_document(document)
         .inspect_err(|e| error!(error = %e, ?id, "unreadable open position: not resumed"))
         .ok()?;
-    let Ok(at) = u64::try_from(position.signal_at.timestamp_millis() / 1_000) else {
+    let Some(at) = secs_from_date(position.signal_at) else {
         error!(?id, "open position dated before 1970: not resumed");
         return None;
     };

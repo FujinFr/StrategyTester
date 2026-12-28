@@ -10,4 +10,6 @@ mod logging;
 mod settings;
 
 pub use logging::without_secrets;
-pub use settings::{Secret, Settings, SettingsError, SnapshotSettings, ws_host_for_logs};
+pub use settings::{
+    PaperSettings, Secret, Settings, SettingsError, SnapshotSettings, ws_host_for_logs,
+};

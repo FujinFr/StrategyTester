@@ -13,13 +13,15 @@
 //! ```
 //!
 //! With `PAPER_ENABLED=true`, `SignalSink` turns every new token into a signal for `paper::run_paper`,
-//! which simulates a position on the stored curves.
+//! which simulates a position on the stored curves, and `performance::run_performance` keeps their
+//! results up to date.
 //!
 //! `socket` holds what both share: opening a connection, reading it and the way a session ends.
 mod curve_feed;
 mod follow;
 mod ingest;
 mod paper;
+mod performance;
 mod signal_sink;
 mod snapshot_writer;
 mod socket;
@@ -32,5 +34,6 @@ pub use curve_feed::{
 pub use follow::ingest_and_follow;
 pub use ingest::{IngestConfig, SINK_ATTEMPTS, SINK_TIMEOUT, SUBSCRIBE_NEW_TOKEN, run_ingestion};
 pub use paper::{PAPER_TICK, PaperDesk, PaperStats, run_paper};
+pub use performance::{PERFORMANCE_EVERY, run_performance};
 pub use signal_sink::{BASELINE_REASON, SIGNAL_QUEUE, SignalSender, SignalSink, signal_channel};
 pub use snapshot_writer::{DRAIN_TIMEOUT, WRITE_ATTEMPTS, WRITE_TIMEOUT, WriterStats};
