@@ -66,6 +66,15 @@ pub async fn unique_paper_indexes_exist(
     )
 }
 
+/// `true` when `tweetverifications` has a unique index on `tweetId, account, mint`: a tweet asked by the
+/// API and by the worker is checked once.
+pub async fn unique_tweet_request_index_exists(
+    database: &Database,
+) -> Result<bool, mongodb::error::Error> {
+    let key = ["tweetId", "account", "mint"];
+    unique_index_exists(database, TWEET_VERIFICATIONS_COLLECTION, &key).await
+}
+
 /// `true` when `wallettrades` has a unique index on `signature, wallet`: an event processed twice
 /// gives one trade.
 pub async fn unique_wallet_trade_index_exists(

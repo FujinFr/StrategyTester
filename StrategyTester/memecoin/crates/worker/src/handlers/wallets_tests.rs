@@ -2,13 +2,15 @@ use std::collections::{BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
+use memecoin_core::TweetRef;
 use mongodb::bson::{self, Bson, Document, doc, oid::ObjectId};
 use mongodb::error::{Error, ErrorKind, WriteFailure};
 use tokio_util::sync::CancellationToken;
 
 use super::wallets::*;
-use crate::models::{WalletJobDoc, WalletTradeDoc};
-use crate::repositories::{JobOutcome, WalletJobs};
+use crate::integrations::ipfs::{LinkedTweet, LinkedTweets};
+use crate::models::{TweetRequestDoc, WalletJobDoc, WalletTradeDoc};
+use crate::repositories::{CheckedTweet, JobOutcome, TokenIdentity, TweetStorage, WalletJobs};
 
 const WALLET: &str = "Wallet";
 const MEME: &str = "Meme";
@@ -53,6 +55,60 @@ impl WalletJobs for FakeQueue {
     }
 }
 
+#[derive(Clone)]
+struct FakeTweets {
+    metadata_cid: Option<&'static str>,
+    asked: Arc<Mutex<Vec<(u64, String)>>>,
+}
+
+impl TweetStorage for FakeTweets {
+    async fn take_due(&self, _: DateTime<Utc>) -> Result<Option<TweetRequestDoc>, Error> {
+        unreachable!()
+    }
+    async fn save(&self, _: &TweetRequestDoc, _: &CheckedTweet) -> Result<(), Error> {
+        unreachable!()
+    }
+    async fn token(&self, _: &str) -> Result<Option<TokenIdentity>, Error> {
+        Ok(self.metadata_cid.map(|cid| TokenIdentity {
+            symbol: "PEPE".into(),
+            created_at: bson::DateTime::from_millis(0),
+            metadata_cid: Some(cid.into()),
+        }))
+    }
+    async fn request(&self, tweet: &TweetRef, mint: &str, _: DateTime<Utc>) -> Result<(), Error> {
+        self.asked.lock().unwrap().push((tweet.id, mint.to_owned()));
+        Ok(())
+    }
+}
+
+struct FakeLinks(LinkedTweet);
+
+impl LinkedTweets for FakeLinks {
+    async fn linked_tweet(&self, _: &str) -> LinkedTweet {
+        self.0.clone()
+    }
+}
+
+/// The tweets asked after `jobs`, for a token whose metadata answers `link`.
+async fn asked_tweets(
+    queue: &FakeQueue,
+    jobs: Vec<WalletJobDoc>,
+    metadata_cid: Option<&'static str>,
+    link: LinkedTweet,
+) -> Vec<(u64, String)> {
+    let asked = Arc::default();
+    let linked = LinkedTweetRequests {
+        tweets: FakeTweets {
+            metadata_cid,
+            asked: Arc::clone(&asked),
+        },
+        links: FakeLinks(link),
+    };
+    run_with(queue, jobs, Some(linked)).await;
+    let asked = asked.lock().unwrap();
+    asked.clone()
+}
+
 fn job(attempts: i64, payload: Document) -> WalletJobDoc {
     WalletJobDoc {
         id: ObjectId::new(),
@@ -79,10 +135,19 @@ fn payload(signature: &str, payer: &str, buyers: &[&str]) -> Document {
     doc! { "signature": signature, "feePayer": payer, "timestamp": 1_800_000_000_i64, "fee": 5_000, "accountData": accounts }
 }
 
+/// Without the tweet verification.
 async fn run(queue: &FakeQueue, jobs: Vec<WalletJobDoc>) {
+    run_with(queue, jobs, None).await;
+}
+
+async fn run_with(
+    queue: &FakeQueue,
+    jobs: Vec<WalletJobDoc>,
+    linked: Option<LinkedTweetRequests<FakeTweets, FakeLinks>>,
+) {
     queue.due.lock().unwrap().extend(jobs);
     let cancel = CancellationToken::new();
-    tokio::join!(run_wallet_events(queue.clone(), &cancel), async {
+    tokio::join!(run_wallet_events(queue.clone(), linked, &cancel), async {
         tokio::time::sleep(WALLET_TICK * 3).await;
         cancel.cancel();
     });
@@ -177,4 +242,48 @@ async fn a_job_is_given_up_when_its_trade_is_refused_not_when_the_database_is_un
         Some(JobOutcome::Failed(_))
     ));
     assert_eq!(end_of_bad_job(189).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_tweet_linked_by_a_bought_token_is_asked() {
+    let tweet = || {
+        LinkedTweet::Tweet(TweetRef {
+            id: 7,
+            handle: None,
+        })
+    };
+    let buy = || vec![job(1, payload("sig", WALLET, &[WALLET]))];
+    let nobody = vec![job(1, payload("sig", "Stranger", &["Stranger"]))];
+    let queue = FakeQueue::default();
+    let expected = [(7, MEME.to_owned())];
+    assert_eq!(
+        asked_tweets(&queue, buy(), Some("cid"), tweet()).await,
+        expected
+    );
+    // a token the ingestion never saw, a token without tweet, a purchase of nobody watched
+    assert_eq!(asked_tweets(&queue, buy(), None, tweet()).await, []);
+    assert_eq!(
+        asked_tweets(&queue, buy(), Some("cid"), LinkedTweet::None).await,
+        []
+    );
+    assert_eq!(asked_tweets(&queue, nobody, Some("cid"), tweet()).await, []);
+    let closed = queue.closed.lock().unwrap();
+    assert_eq!(closed.len(), 4);
+    assert!(
+        closed
+            .iter()
+            .all(|(_, outcome)| *outcome == JobOutcome::Done)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn unread_metadata_leaves_the_job_for_later_but_never_the_trade() {
+    let queue = FakeQueue::default();
+    let buy = |attempts| job(attempts, payload("sig", WALLET, &[WALLET]));
+    let jobs = vec![buy(1), buy(MAX_JOB_ATTEMPTS)];
+    let last = jobs[1].id;
+    asked_tweets(&queue, jobs, Some("cid"), LinkedTweet::Unavailable).await;
+    assert_eq!(queue.trades.lock().unwrap().len(), 2);
+    let closed = queue.closed.lock().unwrap();
+    assert!(matches!(closed.as_slice(), [(id, JobOutcome::Failed(_))] if *id == last));
 }

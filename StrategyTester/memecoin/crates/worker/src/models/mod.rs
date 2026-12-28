@@ -29,5 +29,5 @@ pub(crate) use paper::{date_from_secs, exit_reason_name, secs_from_date, unevalu
 pub use performance::{ALL_POSITIONS, PaperPerformanceDoc, PositionResultDoc};
 pub use token::{TokenDoc, TokenStatus};
 pub use tweet_verification::TweetRequestDoc;
-pub(crate) use tweet_verification::verdict_name;
+pub(crate) use tweet_verification::{new_request, verdict_name};
 pub use wallet_trade::WalletTradeDoc;
