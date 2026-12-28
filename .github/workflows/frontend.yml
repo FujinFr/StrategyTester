@@ -29,25 +29,28 @@ jobs:
         with:
           persist-credentials: false
 
+      # Node execute les tests et le build ; Bun installe et lance les scripts.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: "22" # = version locale (v22.16.0)
-          cache: npm
-          cache-dependency-path: StrategyTester/frontend/package-lock.json
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: StrategyTester/frontend/package.json
 
-          #`npm ci` (jamais `npm install`) : rejoue le package-lock.json à
-          #    l'identique et ÉCHOUE si le lock a divergé du package.json.
+      # Échoue si le lock a divergé du package.json.
       - name: Install (lock verrouillé, scripts désactivés)
-        run: npm ci --ignore-scripts
-      - name: Vérifier les signatures npm
-        run: npm audit signatures
+        run: bun install --frozen-lockfile --ignore-scripts
+      # Remplace les alertes de sécurité que Dependabot ne donne pas pour un bun.lock.
+      - name: Failles connues
+        run: bun audit --audit-level=high
 
       - name: Lint
-        run: npm run lint
+        run: bun run lint
 
+      # `bun run test`, never `bun test`: that one runs another tool than Vitest.
       # `publish` calls this workflow: no front image is built while a test is red.
       - name: Tests
-        run: npm test
+        run: bun run test
 
       - name: Build
-        run: npm run build
+        run: bun run build
