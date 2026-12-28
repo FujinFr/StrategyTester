@@ -32,3 +32,7 @@ export const UNEVALUABLE_REASONS = ['noCurve', 'staleCurve', 'curveComplete', 'u
 export type UnevaluableReason = (typeof UNEVALUABLE_REASONS)[number];
 export const TRADE_SIDES = ['buy', 'sell'] as const;
 export type TradeSide = (typeof TRADE_SIDES)[number];
+
+/** What the hype of the market is made of: price of SOL, tokens created per hour, average volume of an analysed token. */
+export const HYPE_MEASURES = ['solPrice', 'creations', 'tokenVolume'] as const;
+export type HypeMeasure = (typeof HYPE_MEASURES)[number];
