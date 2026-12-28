@@ -25,3 +25,11 @@ export interface IHyperliquidCandle {
   v: string;
   n: number;
 }
+
+/** One perp of `metaAndAssetCtxs`: its name and what is kept of its live figures. */
+export interface IHyperliquidPerp {
+  name: string;
+  isDelisted: boolean;
+  /** Notional volume of the last 24 hours, in USD, as a decimal string. */
+  dayNtlVlm: string;
+}
