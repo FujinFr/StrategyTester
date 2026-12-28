@@ -1,13 +1,15 @@
 //! The reasons of a verdict as sentences, in French like the application that shows them.
 //!
 //! ```text
-//!  Reason, Risk, Positive, MissingData, Doubt ──► "part du créateur : 25 % (10 % au plus)"
+//!  Reason, Risk, Positive, MissingData, Doubt, HypePart ──► "part du créateur : 25 % (10 % au plus)"
 //! ```
 
+use std::cmp::Ordering;
 use std::fmt;
 
 use crate::curve::LAMPORTS_PER_SOL;
-use crate::filters::{Criterion, Reason};
+use crate::filters::{Criterion, FULL_BPS, Reason};
+use crate::hype::{HypeMeasure, HypeOutcome, HypePart};
 use crate::purchases::Doubt;
 use crate::score::{Absence, Factor, MissingData, Positive, Risk};
 
@@ -122,6 +124,43 @@ impl fmt::Display for Doubt {
             }
             Doubt::AmountTooLarge => f.write_str("montant impossible"),
         }
+    }
+}
+
+impl fmt::Display for HypePart {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let measure = self.measure;
+        match self.outcome {
+            HypeOutcome::Graded { ratio_bps, .. } => {
+                let usual = u64::from(FULL_BPS);
+                let gap = Unit::Share.of(ratio_bps.abs_diff(usual));
+                match ratio_bps.cmp(&usual) {
+                    Ordering::Equal => write!(f, "{measure} : à sa moyenne"),
+                    Ordering::Greater => write!(f, "{measure} : {gap} au-dessus de sa moyenne"),
+                    Ordering::Less => write!(f, "{measure} : {gap} au-dessous de sa moyenne"),
+                }
+            }
+            HypeOutcome::NotMeasured => write!(f, "{measure} : non mesuré"),
+            HypeOutcome::ShortHistory { points, needed } => {
+                write!(
+                    f,
+                    "{measure} : historique trop court ({points} sur {needed})"
+                )
+            }
+            HypeOutcome::EmptyHistory => {
+                write!(f, "{measure} : aucun repère, l'historique est vide")
+            }
+        }
+    }
+}
+
+impl fmt::Display for HypeMeasure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            HypeMeasure::SolPrice => "prix du SOL",
+            HypeMeasure::Creations => "tokens créés par heure",
+            HypeMeasure::TokenVolume => "volume moyen d'un token",
+        })
     }
 }
 
