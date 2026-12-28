@@ -27,7 +27,7 @@ set -a; . ./.env; set +a        # le worker ne lit pas le fichier lui-même
 
 (cd api && bun install --frozen-lockfile --ignore-scripts && bun run dev)   # http://localhost:3001/api/memecoin/docs
 cargo run -p memecoin-worker                         # dans un autre terminal, .env chargé aussi
-(cd ../frontend && npm run dev)                      # http://localhost:5173/memecoin
+(cd ../frontend && bun run dev)                      # http://localhost:5173/memecoin
 ```
 
 ## Ce qui marche selon la configuration

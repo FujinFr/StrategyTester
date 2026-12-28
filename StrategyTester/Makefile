@@ -90,7 +90,7 @@ smoke-ollama: build-engine
 	cd backend && ENGINE_LIB_PATH=$(ENGINE_LIB) bun run smoke:ollama
 
 run-frontend:
-	cd frontend && npm run dev
+	cd frontend && bun run dev
 
 clean:
 	rm -rf $(ENGINE_BUILD) $(TESTS_BUILD)
