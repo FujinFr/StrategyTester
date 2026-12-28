@@ -24,18 +24,21 @@ RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
 #2 le TypeScript -> JavaScript
 FROM node:22.24.0-bookworm-slim AS build
 WORKDIR /src/backend
-COPY backend/package.json backend/package-lock.json ./
+# Bun installe, Node execute
+COPY --from=oven/bun:1.4.0-slim /usr/local/bin/bun /usr/local/bin/bun
+COPY backend/package.json backend/bun.lock backend/bunfig.toml ./
 # lock rejoue a l'identique, scripts d'installation desactives (koffi livre son binaire
 # via une dependance optionnelle par plateforme : aucun script n'est necessaire)
-RUN npm ci --ignore-scripts
+RUN bun install --frozen-lockfile --ignore-scripts
 COPY backend/ .
-RUN npm run build
+RUN bun run build
 
 #3 les dependances de production seulement
 FROM node:22.24.0-bookworm-slim AS deps
 WORKDIR /src/backend
-COPY backend/package.json backend/package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts
+COPY --from=oven/bun:1.4.0-slim /usr/local/bin/bun /usr/local/bin/bun
+COPY backend/package.json backend/bun.lock backend/bunfig.toml ./
+RUN bun install --frozen-lockfile --production --ignore-scripts
 
 #4 l'image finale
 FROM node:22.24.0-bookworm-slim

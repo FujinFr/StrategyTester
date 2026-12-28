@@ -152,7 +152,7 @@ L'application ne convient pas à qui cherche un robot qui trade à sa place, des
 
 | Pour | Il faut |
 |---|---|
-| Le backtester | Node.js, un compilateur C++ avec CMake et vcpkg, une connexion internet |
+| Le backtester | Node.js, Bun, un compilateur C++ avec CMake et vcpkg, une connexion internet |
 | Décrire une stratégie en français | en plus : Ollama et un modèle installés sur la machine |
 | La liste des nouveaux tokens | Node.js, Bun, Rust et une base MongoDB |
 | Filtres, scores, passé des créateurs, simulation, suivi de portefeuilles, note de hype | en plus : une clé du service Helius (il existe un palier gratuit, avec des limites) |
