@@ -4,22 +4,30 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ENV } from '../../config/config.constants';
 import type { Env } from '../../config/env';
 import { IntegrationRequestError } from '../../integrations/common/errors/integration.errors';
-import type { IHyperliquidCandle } from '../../integrations/hyperliquid/interfaces/hyperliquid.interface';
+import type { IHyperliquidCandle, IHyperliquidPerp } from '../../integrations/hyperliquid/interfaces/hyperliquid.interface';
 import { candleSnapshot } from '../../integrations/hyperliquid/POST/info/candle-snapshot';
 import { meta } from '../../integrations/hyperliquid/POST/info/meta';
+import { metaAndAssetCtxs } from '../../integrations/hyperliquid/POST/info/meta-and-asset-ctxs';
 import { MarketDataRequestError, MarketDataUnavailableError } from '../errors/market-data.errors';
 import { CANDLE_INTERVAL_MS, type ICandle, type ICandleWindow } from '../interfaces/candle.interface';
+import type { ICoin } from '../interfaces/coin.interface';
 import { toCandle, windowCoverageProblem } from '../utils/candles.utils';
+import { toCoins } from '../utils/coins.utils';
 
 /** Safety net: reaching it is an error, never a silently truncated history. */
 const MAX_PAGES = 50;
 /** How long the list of Hyperliquid coins is trusted before being fetched again. */
 const COIN_LIST_TTL_MS = 3_600_000;
+/** The volumes only rank the coins: a few minutes late changes nothing, and visitors do not use up the Hyperliquid quota. */
+const VOLUMES_TTL_MS = 300_000;
 
 @Injectable()
 export class MarketDataRepository {
   /** Cached coin list (null = never fetched); a failed fetch is not cached. */
   private coins: { names: Set<string>; expiresAt: number } | null = null;
+
+  /** Same for the volumes. */
+  private volumes: { coins: ICoin[]; expiresAt: number } | null = null;
 
   constructor(@Inject(ENV) private readonly env: Env) {}
 
@@ -40,6 +48,24 @@ export class MarketDataRepository {
     const problem: string | null = windowCoverageProblem(candles, window);
     if (problem !== null) throw new MarketDataRequestError(problem);
     return candles;
+  }
+
+  /** The coins that trade now, most traded first; source down → 503. */
+  async findCoins(): Promise<ICoin[]> {
+    if (this.volumes === null || Date.now() >= this.volumes.expiresAt) {
+      this.volumes = { coins: await this.fetchCoins(), expiresAt: Date.now() + VOLUMES_TTL_MS };
+    }
+    return this.volumes.coins;
+  }
+
+  private async fetchCoins(): Promise<ICoin[]> {
+    try {
+      const perps: IHyperliquidPerp[] = await metaAndAssetCtxs(this.env.HYPERLIQUID_INFO_URL);
+      return toCoins(perps);
+    } catch (error) {
+      if (error instanceof IntegrationRequestError) throw new MarketDataUnavailableError(error.message);
+      throw error;
+    }
   }
 
   /** Hyperliquid answers an unknown coin with HTTP 500 "null": check the listed coins first. */
