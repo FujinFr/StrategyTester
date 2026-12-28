@@ -5,8 +5,11 @@
     "nlohmann-json",
     "talib"
   ],
-  "builtin-baseline": "b94b6bdc326c0faea9070b4862e0e0d4e4ac5396",
+  "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
   "overrides": [
-    { "name": "talib", "version": "0.8.3" }
+    {
+      "name": "talib",
+      "version": "0.8.3"
+    }
   ]
 }
