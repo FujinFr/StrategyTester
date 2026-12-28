@@ -11,6 +11,7 @@ use tracing::{debug, warn};
 
 use crate::models::CreatorReputationDoc;
 use crate::repositories::{CreatorPast, MongoReputationStore};
+use crate::utils::mongo::is_rejection_of_this_document;
 
 /// Time between two rounds.
 pub const REPUTATION_EVERY: Duration = Duration::from_secs(60);
@@ -18,8 +19,9 @@ pub const REPUTATION_EVERY: Duration = Duration::from_secs(60);
 /// How far the first round looks back. Older creators are computed when their next token is judged.
 const FIRST_LOOK_BACK: TimeDelta = TimeDelta::hours(24);
 
-/// Two rounds overlap by this much: a verdict is stored a little after the instant it carries.
-const OVERLAP: TimeDelta = TimeDelta::minutes(2);
+/// Two rounds overlap by this much: a verdict is stored after the instant it carries,
+/// minutes later when the database was down.
+const OVERLAP: TimeDelta = TimeDelta::minutes(10);
 
 /// Computes, every [`REPUTATION_EVERY`] until `cancel`, the creators whose tokens were judged since the
 /// last round that succeeded. A failure is logged and its creators are taken again by the next round.
@@ -54,12 +56,18 @@ pub async fn refresh_reputations(
     now: DateTime<Utc>,
 ) -> Result<usize, Error> {
     let creators: Vec<CreatorPast> = store.judged_between(since, now).await?;
-    let count: usize = creators.len();
+    let mut count: usize = 0;
     for past in creators {
         let parts: Vec<ReputationPart> = reputation(&past.tokens);
-        store
-            .save(&CreatorReputationDoc::new(past.creator, &parts, now))
-            .await?;
+        let document = CreatorReputationDoc::new(past.creator, &parts, now);
+        match store.save(&document).await {
+            Ok(()) => count += 1,
+            // it would be refused again: it must not stop the creators after it, round after round
+            Err(e) if is_rejection_of_this_document(&e) => {
+                warn!(creator = %document.creator, error = %e, "reputation refused: skipped");
+            }
+            Err(e) => return Err(e),
+        }
     }
     Ok(count)
 }
