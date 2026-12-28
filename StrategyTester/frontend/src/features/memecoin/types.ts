@@ -7,19 +7,6 @@ export type HistoryOrder = 'asc' | 'desc';
 /** Mirror of memecoin/api TOKEN_STATUSES. */
 export const TOKEN_STATUSES = ['rejected', 'quarantined', 'watched', 'paper_eligible'] as const;
 export type TokenStatus = (typeof TOKEN_STATUSES)[number];
-export type TweetVerdict = 'authentic' | 'doubtful' | 'fake_or_deleted' | 'unverifiable';
-
-/** Spec §8: the explainable score. */
-export interface Score {
-  total: number;
-  safety: number;
-  exit: number;
-  activity: number;
-  distribution: number;
-  reasons: string[];
-  risks: string[];
-  missing_data: string[];
-}
 
 // Mirrors of the response DTOs of memecoin/api (src/modules/tokens/dto/tokens-response.dto.ts).
 // Every u64 amount is a decimal STRING: never convert it to a number to compute (see formatSol / formatTokens).
@@ -33,6 +20,8 @@ export interface TokenDto {
   /** ISO 8601 instant the token was created on-chain. */
   createdAt: string;
   status: TokenStatus;
+  /** Launched in Pump.fun's mayhem mode; null or absent when unknown. */
+  isMayhem?: boolean | null;
 }
 
 export interface CurveSnapshotDto {
@@ -52,6 +41,8 @@ export interface CurveSnapshotDto {
 /** GET /api/memecoin/tokens/:mint */
 export interface TokenDetailDto extends TokenDto {
   latestSnapshot: CurveSnapshotDto | null;
+  /** Latest verdict; null when none was given yet, absent from an API older than the verdicts. */
+  assessment?: AssessmentDto | null;
 }
 
 export interface TokenPageDto {
@@ -65,6 +56,79 @@ export interface SnapshotPageDto {
   nextCursor: string | null;
 }
 
+// Mirrors of the verdict DTOs of memecoin/api (src/modules/tokens/dto/assessment-response.dto.ts).
+// Bps = 1/100 of a percent. Sentences are in French, written by the Rust core. Null = not measured, never 0.
+
+/** Mirror of memecoin/api CONFIDENCE_LEVELS. */
+export type ConfidenceLevel = 'low' | 'medium' | 'high';
+
+/** Points earned out of the most this part of the score can give. */
+export interface SubScoreDto {
+  points: number;
+  max: number;
+}
+
+export interface RiskDto {
+  text: string;
+  /** Caps the whole score. */
+  isCritical: boolean;
+}
+
+/** Spec §8: the explainable score, out of 100. */
+export interface ScoreDto {
+  total: number;
+  /** Before the cap of a critical risk. */
+  uncappedTotal: number;
+  security: SubScoreDto;
+  exit: SubScoreDto;
+  activity: SubScoreDto;
+  distribution: SubScoreDto;
+  positives: string[];
+  risks: RiskDto[];
+  missing: string[];
+  confidence: ConfidenceLevel;
+  /** Share of the score that was measured. */
+  coverageBps: number;
+}
+
+/** The activity is that of the last 5 minutes. */
+export interface AssessmentMeasuresDto {
+  realSolLamports: string | null;
+  volumeLamports: string | null;
+  trades: number | null;
+  distinctBuyers: number | null;
+  distinctSellers: number | null;
+  creatorShareBps: number | null;
+  /** Share of their own tokens the creator already sold. */
+  creatorSoldBps: number | null;
+  earlyBuyShareBps: number | null;
+  top10ShareBps: number | null;
+  roundTripShareBps: number | null;
+}
+
+/** Latest verdict on a token. */
+export interface AssessmentDto {
+  evaluatedAt: string;
+  /** The token is not followed any more. */
+  isFinal: boolean;
+  status: TokenStatus;
+  /** Why this status. */
+  reasons: string[];
+  /** Null when the filters stopped the token. */
+  score: ScoreDto | null;
+  measures: AssessmentMeasuresDto;
+}
+
+/** One row of GET /api/memecoin/opportunities: a token that passed the filters. */
+export interface OpportunityDto extends TokenDto {
+  assessment: AssessmentDto;
+}
+
+export interface OpportunityPageDto {
+  items: OpportunityDto[];
+  nextCursor: string | null;
+}
+
 // Mirrors of the paper-trading DTOs of memecoin/api (src/modules/paper/dto/paper-response.dto.ts).
 // Lamport and token amounts are u64 decimal STRINGS; a PnL is a SIGNED decimal string.
 
@@ -73,6 +137,8 @@ export const POSITION_STATUSES = ['open', 'closed', 'unevaluable'] as const;
 export type PositionStatus = (typeof POSITION_STATUSES)[number];
 /** Mirror of memecoin/api EXIT_REASONS. */
 export type ExitReason = 'takeProfit' | 'stopLoss' | 'maxDuration' | 'manual' | 'unevaluable';
+/** Mirror of memecoin/api UNEVALUABLE_REASONS: why a sale has no price. */
+export type UnevaluableReason = 'noCurve' | 'staleCurve' | 'curveComplete' | 'unpriceable' | 'unsortedSnapshots';
 /** Mirror of memecoin/api TRADE_SIDES. */
 export type TradeSide = 'buy' | 'sell';
 
@@ -91,6 +157,8 @@ export interface PositionDto {
   /** Lamports received on the exit, after fees (u64 string); null while open or unevaluable. */
   exitSolLamports: string | null;
   exitReason: ExitReason | null;
+  /** Null unless the position is unevaluable. */
+  unevaluableReason: UnevaluableReason | null;
   decisionReasons: string[];
 }
 
@@ -129,4 +197,127 @@ export interface PortfolioDto {
   /** Null until current prices are known. */
   unrealizedPnlLamports: string | null;
   maxDrawdownPct: number | null;
+}
+
+/** GET /api/memecoin/performance: results of the closed positions, computed every few minutes by the worker. Bps = 1/100 of a percent. */
+export interface PerformanceDto {
+  /** ISO 8601 instant of the computation: the age of the figures. */
+  computedAt: string;
+  initialCapitalLamports: string;
+  openPositions: number;
+  closedPositions: number;
+  /** The curve graduated before the sale: no price. */
+  graduatedPositions: number;
+  /** The sale had no price for any other reason. */
+  unpricedPositions: number;
+  /** Stored positions nothing can be concluded from; expect 0. */
+  unreadablePositions: number;
+  wins: number;
+  losses: number;
+  /** Signed lamports (decimal string). */
+  netPnlLamports: string;
+  /** Null without a closed position. */
+  winRateBps: number | null;
+  /** Average signed lamports per closed position; null without one. */
+  expectancyLamports: string | null;
+  /** Total won over total lost (15000 = 1.5); null without a loss. */
+  profitFactorBps: number | null;
+  maxDrawdownLamports: string;
+  /** Can exceed 10000: losses above the capital. */
+  maxDrawdownBps: number;
+  peakExposureLamports: string;
+  /** Lamports spent on positions whose sale has no price: the results say nothing about them. */
+  unresolvedLamports: string;
+  /** Fewer closed positions than minClosedPositions: conclude nothing. */
+  isSampleTooSmall: boolean;
+  minClosedPositions: number;
+}
+
+// Mirrors of the tweet verification DTOs of memecoin/api (src/modules/tweets/dto/tweets-response.dto.ts).
+
+/** Mirror of memecoin/api TWEET_VERDICTS. */
+export type TweetVerdict = 'authentic' | 'doubtful' | 'fake_or_deleted' | 'unverifiable';
+/** Mirror of memecoin/api TWEET_VERIFICATION_STATUSES: `pending` while a check is still to come. */
+export type TweetVerificationStatus = 'pending' | 'done';
+
+/** One verification of a tweet: the request, then its report. */
+export interface TweetVerificationDto {
+  id: string;
+  /** Decimal text: a tweet id does not fit a JS number. */
+  tweetId: string;
+  /** Account written in the link, without @: a claim, not the author. */
+  account: string | null;
+  mint: string | null;
+  status: TweetVerificationStatus;
+  /** Null before the first check; a pending verification can hold the verdict of a former one. */
+  verdict: TweetVerdict | null;
+  /** French sentences written by the core. */
+  reasons: string[];
+  /** Real author given by X, without @. */
+  author: string | null;
+  postedAt: string | null;
+  requestedAt: string;
+  checkedAt: string | null;
+}
+
+/** GET /api/memecoin/tokens/:mint/tweet-verifications: the 50 last requested, newest first. */
+export interface TweetVerificationListDto {
+  items: TweetVerificationDto[];
+}
+
+// Mirrors of the watched-wallet DTOs of memecoin/api (src/modules/wallets/dto/wallet-response.dto.ts).
+
+/** One row of GET /api/memecoin/watched-wallets. */
+export interface WatchedWalletDto {
+  address: string;
+  /** False once the wallet was removed from the watch list. */
+  active: boolean;
+  createdAt: string;
+  deactivatedAt: string | null;
+}
+
+export interface WatchedWalletPageDto {
+  items: WatchedWalletDto[];
+  nextCursor: string | null;
+}
+
+// Mirrors of the purchase DTOs of memecoin/api (src/modules/wallets/dto/wallet-trade-response.dto.ts).
+
+/** Mirror of memecoin/api WALLET_TRADE_KINDS. */
+export type WalletTradeKind = 'buy' | 'unclassified';
+
+/** Latest verdict on the token bought, not the one of the instant of the purchase. */
+export interface TradeAssessmentDto {
+  status: TokenStatus;
+  /** Null when the filters stopped the token. */
+  score: number | null;
+  evaluatedAt: string;
+}
+
+/** One row of GET /api/memecoin/wallet-trades. Amounts are u64 decimal STRINGS, null when unknown. */
+export interface WalletTradeDto {
+  id: string;
+  wallet: string;
+  signature: string;
+  kind: WalletTradeKind;
+  /** French sentence; null for a purchase. */
+  reason: string | null;
+  /** Null when several tokens were received. */
+  mint: string | null;
+  /** Null when the system never stored this token. */
+  symbol: string | null;
+  tokenAmount: string | null;
+  tokenDecimals: number | null;
+  /** SOL given, network fee left out; null when paid in dollars. */
+  paidLamports: string | null;
+  /** USDC and USDT given, in millionths of a dollar; null when paid in SOL. */
+  paidStableUnits: string | null;
+  tradedAt: string;
+  assessment: TradeAssessmentDto | null;
+  tweetVerdicts: TweetVerdict[];
+}
+
+export interface WalletTradePageDto {
+  items: WalletTradeDto[];
+  nextCursor: string | null;
 }

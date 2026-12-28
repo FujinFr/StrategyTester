@@ -1,7 +1,8 @@
 // TanStack Query hooks of the paper-trading pages (same patterns as useTokens.ts).
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { fetchPortfolio, fetchPosition, fetchPositions } from '../api/memecoin.api';
+import { fetchPerformance, fetchPortfolio, fetchPosition, fetchPositions } from '../api/memecoin.api';
 import type { PositionStatus } from '../types';
+import { isNotFound } from '../utils/pages';
 import { CURSOR_PAGING } from './cursor-paging';
 
 export function usePortfolio() {
@@ -9,6 +10,16 @@ export function usePortfolio() {
     queryKey: ['memecoin', 'portfolio'],
     queryFn: fetchPortfolio,
     staleTime: 30_000,
+  });
+}
+
+/** Results of the closed positions. A 404 (nothing computed yet) is an answer, not a failure: it is not retried. */
+export function usePerformance() {
+  return useQuery({
+    queryKey: ['memecoin', 'performance'],
+    queryFn: fetchPerformance,
+    staleTime: 30_000,
+    retry: (failures, error) => !isNotFound(error) && failures < 3,
   });
 }
 

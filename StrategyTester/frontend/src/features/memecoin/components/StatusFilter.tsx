@@ -7,15 +7,17 @@ export interface StatusFilterProps<S extends string> {
   value: S | undefined;
   statuses: readonly S[];
   labels: Record<S, string>;
+  /** What is filtered. */
+  label?: string;
   onChange: (status: S | undefined) => void;
 }
 
-export function StatusFilter<S extends string>({ value, statuses, labels, onChange }: StatusFilterProps<S>) {
+export function StatusFilter<S extends string>({ value, statuses, labels, label = 'Statut', onChange }: StatusFilterProps<S>) {
   return (
     <TextField
       select
       size="small"
-      label="Statut"
+      label={label}
       value={value ?? ''}
       onChange={(event) => onChange(statuses.find((status) => status === event.target.value))}
       slotProps={{ select: { native: true } }}

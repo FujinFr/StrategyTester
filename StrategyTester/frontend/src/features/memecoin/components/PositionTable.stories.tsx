@@ -9,7 +9,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-const common = { tokensQty: '3500000000', decisionReasons: [], entrySolLamports: '100000000' };
+const common = { unevaluableReason: null, tokensQty: '3500000000', decisionReasons: [], entrySolLamports: '100000000' };
 export const Default: Story = {
   args: {
     positions: [
