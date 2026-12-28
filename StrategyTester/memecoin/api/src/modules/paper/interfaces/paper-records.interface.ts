@@ -1,6 +1,6 @@
 // What the repository hands back: plain objects (`lean()`), not Mongoose documents.
 import type { Types } from 'mongoose';
-import type { ExitReason, PositionStatus, TradeSide } from '../../../interfaces/memecoin.types';
+import type { ExitReason, PositionStatus, TradeSide, UnevaluableReason } from '../../../interfaces/memecoin.types';
 
 export interface IPositionRecord {
   _id: Types.ObjectId;
@@ -12,6 +12,7 @@ export interface IPositionRecord {
   tokensQty: Types.Decimal128;
   exitSolLamports?: Types.Decimal128;
   exitReason?: ExitReason;
+  unevaluableReason?: UnevaluableReason;
   decisionReasons: string[];
 }
 
@@ -24,6 +25,30 @@ export interface ITradeRecord {
   tokens: Types.Decimal128;
   curveSnapshotAt: Date;
   reasons: string[];
+}
+
+/** The report the worker writes; a ratio that does not exist is stored as null. */
+export interface IPerformanceRecord {
+  _id: string;
+  computedAt: Date;
+  initialCapitalLamports: Types.Decimal128;
+  openPositions: number;
+  closedPositions: number;
+  graduatedPositions: number;
+  unpricedPositions: number;
+  unreadablePositions: number;
+  wins: number;
+  losses: number;
+  netPnlLamports: Types.Decimal128;
+  winRateBps?: number | null;
+  expectancyLamports?: Types.Decimal128 | null;
+  profitFactorBps?: number | null;
+  maxDrawdownLamports: Types.Decimal128;
+  maxDrawdownBps: number;
+  peakExposureLamports: Types.Decimal128;
+  unresolvedLamports: Types.Decimal128;
+  isSampleTooSmall: boolean;
+  minClosedPositions: number;
 }
 
 /** The two amounts of a closed position that the realized PnL needs. */
