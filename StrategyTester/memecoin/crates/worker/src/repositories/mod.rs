@@ -7,6 +7,7 @@
 //!  PaperStorage (trait) ◄── MongoPaperStore      `paperpositions`, `papertrades`  one position per signal
 //!  MongoPerformanceStore                         `paperpositions` → `paperperformances`, one report
 //!  MongoHypeStore                                `tokens`, `tokenassessments` → `markethypes`, one report
+//!  MongoReputationStore                          `tokens`, `tokenassessments` → `creatorreputations`, one per creator
 //!  MongoCurveReader                              `curvesnapshots`  reads the points a simulation needs
 //!  AssessmentStorage (trait) ◄── MongoAssessmentStore  `tokenassessments`, `tokens.status`  one verdict per token
 //!  TweetStorage (trait) ◄── MongoTweetStore      `tweetverifications`  takes the requests, writes the reports
@@ -23,6 +24,7 @@ mod indexes;
 mod paper_storage;
 mod paper_store;
 mod performance_store;
+mod reputation_store;
 mod snapshot_sink;
 mod token_sink;
 mod tokens;
@@ -36,10 +38,10 @@ pub use curve_reader::MongoCurveReader;
 pub use curve_snapshots::{MongoSnapshotWriter, WriteError, WriteOutcome};
 pub use hype_store::MongoHypeStore;
 pub(crate) use indexes::{
-    ASSESSMENTS_COLLECTION, JOBS_COLLECTION, MARKET_HYPES_COLLECTION,
-    PAPER_PERFORMANCES_COLLECTION, PAPER_POSITIONS_COLLECTION, PAPER_TRADES_COLLECTION,
-    SNAPSHOTS_COLLECTION, TOKENS_COLLECTION, TWEET_VERIFICATIONS_COLLECTION,
-    WALLET_TRADES_COLLECTION, WATCHED_WALLETS_COLLECTION,
+    ASSESSMENTS_COLLECTION, CREATOR_REPUTATIONS_COLLECTION, JOBS_COLLECTION,
+    MARKET_HYPES_COLLECTION, PAPER_PERFORMANCES_COLLECTION, PAPER_POSITIONS_COLLECTION,
+    PAPER_TRADES_COLLECTION, SNAPSHOTS_COLLECTION, TOKENS_COLLECTION,
+    TWEET_VERIFICATIONS_COLLECTION, WALLET_TRADES_COLLECTION, WATCHED_WALLETS_COLLECTION,
 };
 pub use indexes::{
     unique_assessment_index_exists, unique_mint_index_exists, unique_paper_indexes_exist,
@@ -49,6 +51,7 @@ pub use indexes::{
 pub use paper_storage::PaperStorage;
 pub use paper_store::{MongoPaperStore, PaperSignal, PaperStoreError, SaveOutcome};
 pub use performance_store::MongoPerformanceStore;
+pub use reputation_store::{CreatorPast, MongoReputationStore};
 pub use snapshot_sink::SnapshotSink;
 pub use token_sink::{RecordOutcome, SinkError, TokenSink};
 pub use tokens::MongoTokenSink;
