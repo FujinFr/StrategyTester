@@ -28,12 +28,8 @@ fn sold(creator_sold_bps: u32) -> PastToken {
 
 /// The value of a measure and the number of tokens behind it.
 fn measured(recent: &[PastToken], measure: ReputationMeasure) -> (Option<u32>, usize) {
-    let report = reputation(&CreatorHistory {
-        launched: recent.len() as u64,
-        recent: recent.to_vec(),
-    });
-    let part = report.parts.iter().find(|part| part.measure == measure);
-    let part = part.unwrap();
+    let parts = reputation(recent);
+    let part = parts.iter().find(|part| part.measure == measure).unwrap();
     (part.value, part.sample)
 }
 
@@ -109,16 +105,11 @@ fn too_few_tokens_give_no_number_but_say_how_many() {
 }
 
 #[test]
-fn many_launches_without_any_analysis_say_nothing_but_their_number() {
-    let report = reputation(&CreatorHistory {
-        launched: 4_000,
-        recent: vec![PastToken::default(); MAX_PAST_TOKENS],
-    });
-    assert_eq!(report.launched, 4_000);
-    assert_eq!(report.parts.len(), ReputationMeasure::ALL.len());
+fn tokens_nobody_analysed_say_nothing() {
+    let parts = reputation(&[PastToken::default(); MAX_PAST_TOKENS]);
+    assert_eq!(parts.len(), ReputationMeasure::ALL.len());
     assert!(
-        report
-            .parts
+        parts
             .iter()
             .all(|part| part.value.is_none() && part.sample == 0)
     );
@@ -148,8 +139,7 @@ proptest! {
     fn a_number_stays_in_its_unit_and_is_there_from_the_third_token(
         recent in prop::collection::vec(any_token(), 0..=MAX_PAST_TOKENS),
     ) {
-        let report = reputation(&CreatorHistory { launched: recent.len() as u64, recent });
-        for part in report.parts {
+        for part in reputation(&recent) {
             let max = if part.measure == ReputationMeasure::AverageScore { 100 } else { 10_000 };
             prop_assert_eq!(part.value.is_some(), part.sample >= MIN_PAST_TOKENS);
             prop_assert!(part.value.is_none_or(|value| value <= max));

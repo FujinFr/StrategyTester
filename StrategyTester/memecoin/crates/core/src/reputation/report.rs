@@ -23,14 +23,6 @@ pub struct PastToken {
     pub creator_sold_bps: Option<Bps>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct CreatorHistory {
-    /// Every token of the creator the database knows.
-    pub launched: u64,
-    /// The latest ones, [`MAX_PAST_TOKENS`] at most. The order does not matter.
-    pub recent: Vec<PastToken>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReputationMeasure {
     /// Share of the judged tokens that were rejected, in bps. A quarantine is a lack of data, not a
@@ -58,11 +50,4 @@ pub struct ReputationPart {
     pub value: Option<u32>,
     /// Tokens the measure is known for.
     pub sample: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Reputation {
-    pub launched: u64,
-    /// One per measure, in the order of [`ReputationMeasure::ALL`].
-    pub parts: Vec<ReputationPart>,
 }

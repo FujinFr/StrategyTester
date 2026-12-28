@@ -1,20 +1,17 @@
 //! The computation: for each measure, keep the tokens it is known for, then average them.
 
 use super::report::{
-    CreatorHistory, EARLY_SALE_BPS, MIN_PAST_TOKENS, PastToken, Reputation, ReputationMeasure,
-    ReputationPart,
+    EARLY_SALE_BPS, MIN_PAST_TOKENS, PastToken, ReputationMeasure, ReputationPart,
 };
 use crate::filters::{FULL_BPS, Status};
 
-/// What the past tokens of a creator say of them.
-pub fn reputation(history: &CreatorHistory) -> Reputation {
-    Reputation {
-        launched: history.launched,
-        parts: ReputationMeasure::ALL
-            .iter()
-            .map(|&measure| summarize(measure, &history.recent))
-            .collect(),
-    }
+/// What the past tokens of a creator say of them: one part per measure, in the order of
+/// [`ReputationMeasure::ALL`]. The order of the tokens does not matter.
+pub fn reputation(tokens: &[PastToken]) -> Vec<ReputationPart> {
+    ReputationMeasure::ALL
+        .iter()
+        .map(|&measure| summarize(measure, tokens))
+        .collect()
 }
 
 fn summarize(measure: ReputationMeasure, tokens: &[PastToken]) -> ReputationPart {

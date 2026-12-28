@@ -19,6 +19,5 @@ mod tests;
 
 pub use compute::reputation;
 pub use report::{
-    CreatorHistory, EARLY_SALE_BPS, MAX_PAST_TOKENS, MIN_PAST_TOKENS, PastToken, Reputation,
-    ReputationMeasure, ReputationPart,
+    EARLY_SALE_BPS, MAX_PAST_TOKENS, MIN_PAST_TOKENS, PastToken, ReputationMeasure, ReputationPart,
 };
