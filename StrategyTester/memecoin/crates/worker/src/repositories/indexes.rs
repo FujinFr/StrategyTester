@@ -32,6 +32,8 @@ pub(crate) const WATCHED_WALLETS_COLLECTION: &str = "watchedwallets";
 pub(crate) const WALLET_TRADES_COLLECTION: &str = "wallettrades";
 /// Name of the collection Mongoose gives the `MarketHype` model.
 pub(crate) const MARKET_HYPES_COLLECTION: &str = "markethypes";
+/// Name of the collection Mongoose gives the `CreatorReputation` model.
+pub(crate) const CREATOR_REPUTATIONS_COLLECTION: &str = "creatorreputations";
 /// MongoDB's "namespace not found" code: `listIndexes` on a collection that does not exist yet.
 const NAMESPACE_NOT_FOUND: i32 = 26;
 

@@ -10,8 +10,8 @@ use memecoin_worker::handlers::{
     ANALYSIS_QUEUE, AnalysedCurves, AnalysedTokens, AnalysisConfig, AnalysisSender, FeedConfig,
     IngestConfig, LinkedTweetRequests, PaperStats, SIGNAL_QUEUE, SINK_TIMEOUT, SignalSender,
     SignalSink, analysis_channel, ingest_and_follow, run_analysis, run_ingestion, run_market_hype,
-    run_paper, run_performance, run_tweet_verifications, run_wallet_events, run_webhook_sync,
-    signal_channel,
+    run_paper, run_performance, run_reputations, run_tweet_verifications, run_wallet_events,
+    run_webhook_sync, signal_channel,
 };
 use memecoin_worker::integrations::choose_tls_provider;
 use memecoin_worker::integrations::helius_webhooks::{HELIUS_WEBHOOKS_URL, HeliusWebhooks};
@@ -21,10 +21,10 @@ use memecoin_worker::integrations::oembed::{OEMBED_URL, OembedClient};
 use memecoin_worker::integrations::solana_rpc::RpcClient;
 use memecoin_worker::repositories::{
     MongoAssessmentStore, MongoHypeStore, MongoPaperStore, MongoPerformanceStore,
-    MongoSnapshotWriter, MongoTokenSink, MongoTweetStore, MongoWalletJobs, MongoWatchedWallets,
-    Readiness, WaitSchedule, unique_assessment_index_exists, unique_mint_index_exists,
-    unique_paper_indexes_exist, unique_snapshot_index_exists, unique_tweet_request_index_exists,
-    unique_wallet_trade_index_exists, wait_until_ready,
+    MongoReputationStore, MongoSnapshotWriter, MongoTokenSink, MongoTweetStore, MongoWalletJobs,
+    MongoWatchedWallets, Readiness, WaitSchedule, unique_assessment_index_exists,
+    unique_mint_index_exists, unique_paper_indexes_exist, unique_snapshot_index_exists,
+    unique_tweet_request_index_exists, unique_wallet_trade_index_exists, wait_until_ready,
 };
 use memecoin_worker::services::{BreakerConfig, Rules, Schedule};
 use mongodb::Client;
@@ -152,6 +152,7 @@ async fn main() -> Result<()> {
     let wallets: JoinHandle<()> =
         start_wallet_events(&database, settings.tweets.as_ref(), &cancel)?;
     let market: JoinHandle<()> = start_market_hype(&database, &cancel)?;
+    let reputations: JoinHandle<()> = start_reputations(&database, &cancel);
     let webhook: Option<JoinHandle<()>> = settings
         .webhook
         .map(|webhook| start_webhook_sync(&database, webhook, &cancel))
@@ -196,6 +197,7 @@ async fn main() -> Result<()> {
     }
     let _ = wallets.await; // same
     let _ = market.await; // same
+    let _ = reputations.await; // same
     info!("worker stopped");
     Ok(())
 }
@@ -308,6 +310,19 @@ fn start_market_hype(database: &Database, cancel: &CancellationToken) -> Result<
             error!(error = %e, "the market hype died: the rest goes on");
         }
     }))
+}
+
+/// Sums up the past tokens of the creators, in its own task. Always on: it only reads the database.
+fn start_reputations(database: &Database, cancel: &CancellationToken) -> JoinHandle<()> {
+    let store: MongoReputationStore = MongoReputationStore::new(database);
+    let stop: CancellationToken = cancel.clone();
+    let rounds: JoinHandle<()> = tokio::spawn(async move { run_reputations(store, &stop).await });
+    // Watched by another task, so that a crash is logged when it happens and not at the stop.
+    tokio::spawn(async move {
+        if let Err(e) = rounds.await {
+            error!(error = %e, "the creators' reputations died: the rest goes on");
+        }
+    })
 }
 
 /// Keeps the Helius webhook in line with the watched wallets, in its own task.

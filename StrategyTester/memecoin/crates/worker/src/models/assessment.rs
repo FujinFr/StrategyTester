@@ -5,7 +5,7 @@
 //! apart, for the application to sort and draw.
 
 use memecoin_core::score::RiskLevel;
-use memecoin_core::{ConfidenceLevel, Measured, Score, ScoreReport, Status, SubScore};
+use memecoin_core::{ConfidenceLevel, Measured, Score, ScoreReport, SubScore};
 use mongodb::bson::{self, Decimal128};
 use serde::{Deserialize, Serialize};
 
@@ -81,7 +81,7 @@ impl TokenAssessmentDoc {
             mint: assessment.mint.clone(),
             evaluated_at: date_from_secs(assessment.at),
             is_final: assessment.is_final,
-            status: status_name(filters.status),
+            status: filters.status.into(),
             reasons: sentences(&filters.reasons),
             score: match &assessment.score {
                 ScoreReport::Scored(score) => Some(ScoreDoc::new(score)),
@@ -155,15 +155,6 @@ fn number(measure: Option<Measured<u32>>) -> Option<i64> {
 
 fn sentences(items: &[impl ToString]) -> Vec<String> {
     items.iter().map(ToString::to_string).collect()
-}
-
-fn status_name(status: Status) -> TokenStatus {
-    match status {
-        Status::EligiblePaper => TokenStatus::PaperEligible,
-        Status::Watched => TokenStatus::Watched,
-        Status::Quarantine => TokenStatus::Quarantined,
-        Status::Rejected => TokenStatus::Rejected,
-    }
 }
 
 fn confidence_name(level: ConfidenceLevel) -> &'static str {

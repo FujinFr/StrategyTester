@@ -1,6 +1,7 @@
 //! Mirror of `memecoin/api/src/modules/tokens/entities/token.entity.ts`.
 //! A field change there means a change here (and the other way round).
 
+use memecoin_core::Status;
 use mongodb::bson;
 use serde::{Deserialize, Serialize};
 
@@ -12,6 +13,28 @@ pub enum TokenStatus {
     Quarantined,
     Watched,
     PaperEligible,
+}
+
+impl From<Status> for TokenStatus {
+    fn from(status: Status) -> Self {
+        match status {
+            Status::EligiblePaper => TokenStatus::PaperEligible,
+            Status::Watched => TokenStatus::Watched,
+            Status::Quarantine => TokenStatus::Quarantined,
+            Status::Rejected => TokenStatus::Rejected,
+        }
+    }
+}
+
+impl From<TokenStatus> for Status {
+    fn from(status: TokenStatus) -> Self {
+        match status {
+            TokenStatus::PaperEligible => Status::EligiblePaper,
+            TokenStatus::Watched => Status::Watched,
+            TokenStatus::Quarantined => Status::Quarantine,
+            TokenStatus::Rejected => Status::Rejected,
+        }
+    }
 }
 
 /// One document of the `tokens` collection. `_id` is not here: MongoDB generates the ObjectId.
