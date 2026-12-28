@@ -51,23 +51,26 @@ jobs:
         with:
           persist-credentials: false
 
+      # Node execute les tests ; Bun installe et lance les scripts.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: StrategyTester/backend/package-lock.json
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: StrategyTester/backend/package.json
 
-      # `npm ci` rejoue le lock a l'identique ; aucun script d'installation (koffi livre
-      # son binaire natif via une dependance optionnelle par plateforme).
+      # Aucun script d'installation (koffi livre son binaire natif via une dependance
+      # optionnelle par plateforme).
       - name: Install (lock verrouille, scripts desactives)
-        run: npm ci --ignore-scripts
-      - name: Verifier les signatures npm
-        run: npm audit signatures
+        run: bun install --frozen-lockfile --ignore-scripts
+      # Remplace les alertes de securite que Dependabot ne donne pas pour un bun.lock.
+      - name: Failles connues
+        run: bun audit --audit-level=high
 
       - name: Typecheck
-        run: npm run typecheck
+        run: bun run typecheck
       - name: Lint
-        run: npm run lint
+        run: bun run lint
 
       # cmake/make/g++ sont deja sur le runner.
       - name: Setup vcpkg
