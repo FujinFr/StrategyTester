@@ -41,7 +41,7 @@ Exemple : « Long quand la SMA 10 croise au-dessus de la SMA 30 et que le RSI(14
 - **De la logique** : ET, OU, NON.
 - **Deux sens** : achat (long) et, si on le souhaite, vente à découvert (short).
 
-Le dossier `StrategyTester/schema/examples/` contient six exemples : croisement de moyennes, retour à la moyenne avec le RSI, MACD filtré par la tendance, Bollinger avec volume, stochastique avec filtre de volatilité, cassure d'un plus haut confirmée par le volume.
+Le dossier `StrategyTester/schema/examples/` contient dix exemples : croisement de moyennes, retour à la moyenne avec le RSI, MACD filtré par la tendance, Bollinger avec volume, stochastique avec filtre de volatilité, cassure d'un plus haut confirmée par le volume, tendance filtrée par l'ADX, momentum, accumulation lue dans le volume, hausse dans le calme.
 
 La stratégie prédéfinie est un croisement de deux moyennes mobiles, dont on règle les périodes.
 
