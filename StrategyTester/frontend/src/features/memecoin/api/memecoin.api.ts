@@ -2,7 +2,7 @@
 import { getJson, postJson } from '@/common/api/http';
 import { queryString } from '@/common/api/query-string';
 import type {
-  HistoryOrder, OpportunityPageDto, PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto,
+  HistoryOrder, HypeDto, OpportunityPageDto, PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto,
   TokenDetailDto, TokenPageDto, TokenStatus, TweetVerificationDto, TweetVerificationListDto, WalletTradePageDto,
   WatchedWalletPageDto,
 } from '../types';
@@ -69,6 +69,11 @@ export function fetchPosition(id: string): Promise<PositionDetailDto> {
 /** Paper capital, realised PnL and position counts. */
 export function fetchPortfolio(): Promise<PortfolioDto> {
   return getJson<PortfolioDto>(`${BASE}/portfolio`);
+}
+
+/** How hot the memecoin market is; 404 until the worker computed it once. */
+export function fetchMarketHype(): Promise<HypeDto> {
+  return getJson<HypeDto>(`${BASE}/market/hype`);
 }
 
 /** Results of the closed paper positions; 404 until the worker computed them once. */

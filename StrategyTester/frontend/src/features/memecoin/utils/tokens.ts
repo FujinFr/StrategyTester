@@ -71,9 +71,9 @@ export function changePercent(points: readonly TimeSeriesPoint[]): number | null
 /** Same limit as the paper trading (`max_curve_age_secs`): past it, a curve state no longer gives a price. */
 const MAX_SNAPSHOT_AGE_MS = 60_000;
 
-/** Was the snapshot already too old at `nowMs`? An unreadable date is stale: never a fresh-looking unknown. */
-export function isStale(capturedAt: string, nowMs: number): boolean {
-  return !(nowMs - Date.parse(capturedAt) <= MAX_SNAPSHOT_AGE_MS);
+/** Was the snapshot (or anything read at `capturedAt`) already too old at `nowMs`? An unreadable date is stale: never a fresh-looking unknown. */
+export function isStale(capturedAt: string, nowMs: number, maxAgeMs: number = MAX_SNAPSHOT_AGE_MS): boolean {
+  return !(nowMs - Date.parse(capturedAt) <= maxAgeMs);
 }
 
 export const LIVE_REFRESH_MS = 5_000;

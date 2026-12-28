@@ -6,11 +6,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
 import * as api from '../api/memecoin.api';
 import type { OpportunityDto } from '../types';
+import { HOT } from '../utils/hype.fixtures';
 import { SCORED } from '../utils/assessment.fixtures';
 import OpportunitiesPage from './OpportunitiesPage';
 
 vi.mock('../api/memecoin.api');
 const fetchOpportunities = vi.mocked(api.fetchOpportunities);
+const fetchMarketHype = vi.mocked(api.fetchMarketHype);
 
 const opportunity = (n: number): OpportunityDto => ({
   mint: `Mint${n}`, name: `Name ${n}`, symbol: `SYM${n}`, creator: 'creator', createdAt: '2026-12-24T10:00:00.000Z', status: 'watched', assessment: SCORED,
@@ -40,6 +42,7 @@ const rows = () => within(screen.getByRole('table', { name: 'Opportunités' })).
 
 beforeEach(() => {
   fetchOpportunities.mockReset();
+  fetchMarketHype.mockReset().mockResolvedValue(HOT);
 });
 
 describe('OpportunitiesPage', () => {
@@ -72,6 +75,35 @@ describe('OpportunitiesPage', () => {
     await userEvent.setup().click(await screen.findByRole('button', { name: /charger plus/i }));
     expect(await screen.findByRole('button', { name: 'SYM2' })).toBeInTheDocument();
     expect(fetchOpportunities).toHaveBeenLastCalledWith({ minScore: undefined, cursor: 'cursor-1' });
+  });
+
+  it('shows the hype of the market', async () => {
+    fetchOpportunities.mockResolvedValue({ items: [opportunity(1)], nextCursor: null });
+    renderPage();
+    expect(await screen.findByText('62 / 100')).toBeInTheDocument();
+  });
+
+  it('a hype never computed is said, without an error', async () => {
+    fetchOpportunities.mockResolvedValue({ items: [opportunity(1)], nextCursor: null });
+    fetchMarketHype.mockRejectedValue(new HttpError(404, '{}'));
+    renderPage();
+    expect(await screen.findByText(/pas encore mesurée/i)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('a hype that fails does not hide the opportunities', async () => {
+    fetchOpportunities.mockResolvedValue({ items: [opportunity(1)], nextCursor: null });
+    fetchMarketHype.mockRejectedValue(new HttpError(503, JSON.stringify({ detail: 'hype down' })));
+    renderPage();
+    expect(await screen.findByRole('button', { name: 'SYM1' })).toBeInTheDocument();
+    // after the three retries (1 + 2 + 4 s)
+    expect(await screen.findByRole('alert', {}, { timeout: 9_000 })).toHaveTextContent('hype down');
+  }, 12_000);
+
+  it('the score filter keeps its label above "Tous"', async () => {
+    fetchOpportunities.mockResolvedValue({ items: [], nextCursor: null });
+    renderPage();
+    expect(await screen.findByText('Score', { selector: 'label' })).toHaveAttribute('data-shrink', 'true');
   });
 
   it('shows the error of the API', async () => {
