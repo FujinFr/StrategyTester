@@ -141,39 +141,6 @@ boucle de réparation) passe de Java à **NestJS** : un module `strategy/` (cont
 3. ✅ Contrat v2 : la règle JSON traverse koffi, `POST /api/backtest/rule`.
 4. ✅ Chaîne IA : `POST /api/strategy/parse` (Ollama + boucle de réparation). ⬜ À essayer avec un vrai modèle.
 
-### 🔄 Revirement (04/11/2026) : un AGENT + un serveur MCP, au lieu d'un chatbot
-
-On abandonne le modèle « chatbot » (le texte part vers le backend, NestJS appelle Ollama
-et répare le JSON). À la place, un **agent** fait la traduction et pilote le backend
-lui-même, via un **serveur MCP** qui expose nos fonctions comme outils.
-
-```
- AVANT (chatbot)                            APRÈS (agent + MCP)
- React ─texte─► NestJS ─prompt─► Ollama     React (fenêtre agent, remplace le chat)
-                  │  ◄──JSON──┘               │ message
-                  │  boucle de réparation      ▼
-                  ▼                          AGENT ── traduit texte → JSON de règle
-               backtest                       │ appels d'outils MCP
-                                              ▼
-                                           serveur MCP ──► fonctions du backend
-                                              (validate_rule, run_backtest, get_candles…)
-                                              │
-                                           NestJS : reste le DOUANIER (valide), jamais constructeur
-```
-
-- **On pourra parler à l'agent depuis le front**, à la place du chat prévu.
-- **La traduction texte → JSON** passe de NestJS à l'agent. La **boucle de réparation**
-  devient naturelle : l'outil `validate_rule` renvoie l'erreur précise, et l'agent corrige
-  puis rappelle.
-- **NestJS reste douanier** : chaque outil MCP revalide le JSON (schéma, indicateurs connus,
-  périodes). L'agent peut halluciner, la validation ne change pas de place.
-- Ce qui change dans le plan : l'étape 4 ci-dessus (« Node ⇄ Ollama + boucle de réparation »)
-  et l'endpoint `/api/strategy/parse` sont **remplacés** par le serveur MCP et ses outils.
-  Le schéma, le parseur C++ et le contrat v2 sont **inchangés**.
-- ⬜ À trancher : quel agent/modèle (local via Ollama, ou autre) · où vit le serveur MCP (module
-  Nest, ou process à part qui appelle l'API REST) · liste exacte des outils exposés · comment le
-  front parle à l'agent (WebSocket/SSE, streaming des appels d'outils).
-
 Doc : nlohmann/json https://json.nlohmann.me/ · JSON Schema https://json-schema.org/learn ·
 API Ollama https://docs.ollama.com/api.
 
