@@ -112,7 +112,7 @@ void testExamples(const std::vector<st::Candle> &candles) {
     std::printf("\n[2] schema/examples\n");
     const std::string dir = SCHEMA_EXAMPLES_DIR;
     for (const char *name : {"01-sma-crossover.json", "02-rsi-mean-reversion.json", "03-macd-filtre-tendance.json",
-                             "04-bollinger-volume.json", "05-stoch-filtre-volatilite.json"}) {
+                             "04-bollinger-volume.json", "05-stoch-filtre-volatilite.json", "06-breakout-volume.json"}) {
         bool ran = false;
         st::Result result{};
         try {
@@ -496,6 +496,28 @@ void testExample05Runs(const std::vector<st::Candle> &candles) {
        "example 05: between(stoch k, 0, 25) alone is true on some bars");
 }
 
+// schema/examples/06: Long exactly on the bars that reach the 20-bar high with a volume well above its average
+void testExample06Fires() {
+    std::printf("\n[2c] example 06 (breakout) fires on the breakout bars only\n");
+    std::vector<st::Candle> candles;
+    for (int k = 0; k < 40; ++k) candles.push_back({1577836800 + k * 86400, 100, 100, 100, 100, 1000});
+    const auto bar = [&candles](int i, double close, double volume) {
+        candles[i].openPrice = candles[i].highest = candles[i].lowest = candles[i].closePrice = close;
+        candles[i].volume = volume;
+    };
+    bar(30, 110, 3000); // new high, high volume
+    bar(31, 111, 1000); // new high, usual volume
+    bar(32, 105, 5000); // high volume, below the high
+    bar(33, 111, 9000); // equals the high: max() includes the current bar, hence gte
+    st::ParsedRule rule = st::parseRule(readFile(std::string(SCHEMA_EXAMPLES_DIR) + "/06-breakout-volume.json"));
+    const st::RuleStrategy strat(std::move(rule.longRule), std::move(rule.shortRule), candles);
+    std::vector<int> longs;
+    for (int i = 0; i < static_cast<int>(candles.size()); ++i) {
+        if (strat.next(candles, i) == st::Signal::Long) longs.push_back(i);
+    }
+    ok(longs == std::vector<int>{30, 33}, "example 06: Long on bars 30 and 33 only");
+}
+
 void testMultiOutputWave2(const std::vector<st::Candle> &candles) {
     std::printf("\n[10] multi-output indicators, wave 2 (stoch, stochrsi, aroon): defaults, output, errors\n");
     // stoch: defaults 14/3/3 → lookback 13 + 2 + 2 = 17, for both outputs
@@ -875,6 +897,7 @@ int main() {
     const std::vector<st::Candle> candles = sineCandles(400);
     testOracle(candles);
     testExamples(candles);
+    testExample06Fires();
     testExample05Runs(candles);
     testDefaults(candles);
     testErrors();

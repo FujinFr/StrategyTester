@@ -121,12 +121,12 @@ Un croisement MACD s'écrit donc comme n'importe quel croisement (exemple 03).
 
 ## Les opérateurs, et pourquoi ceux-là
 
-Le jeu a été choisi en écrivant **cinq stratégies réelles** (dossier `examples/`) et en ne gardant que ce qu'elles exigent :
+Le jeu a été choisi en écrivant **cinq stratégies réelles** (dossier `examples/`, 01 à 05) et en ne gardant que ce qu'elles exigent :
 
 | Opérateur | Nécessité démontrée par |
 |---|---|
 | `crosses_above` / `crosses_below` | croisement SMA (ex. 01), croisement MACD (ex. 03), stochastique (ex. 05) |
-| `gt` `lt` `gte` `lte` | seuils RSI (ex. 02), cassure de bande (ex. 04) |
+| `gt` `lt` `gte` `lte` | seuils RSI (ex. 02), cassure de bande (ex. 04), plus haut de 20 bougies (ex. 06) |
 | `and` **n-aire** | filtre de tendance (ex. 03), 4 conditions simultanées (ex. 05) |
 | `not` | filtre de volatilité inversé (ex. 05) |
 | `between` | zone de survente bornée (ex. 05) |

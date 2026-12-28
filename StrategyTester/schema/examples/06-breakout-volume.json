@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "Cassure du plus haut de 20 bougies, confirmee par le volume",
+  "description": "La cloture atteint le plus haut des 20 dernieres clotures ET le volume depasse 1,5 fois sa moyenne. max() inclut la bougie courante : on ecrit donc gte, jamais gt. La position n'est tenue que tant que les deux conditions restent vraies.",
+  "long": {
+    "type": "and",
+    "operands": [
+      { "type": "gte",
+        "left":  { "type": "field", "name": "close" },
+        "right": { "type": "max", "period": 20 } },
+      { "type": "gt",
+        "left":  { "type": "field", "name": "volume" },
+        "right": { "type": "mul",
+                   "left":  { "type": "sma", "period": 20, "source": { "type": "field", "name": "volume" } },
+                   "right": { "type": "const", "value": 1.5 } } }
+    ]
+  }
+}
