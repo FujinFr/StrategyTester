@@ -3,7 +3,7 @@
 use proptest::prelude::*;
 
 use super::*;
-use crate::filters::Status;
+use crate::filters::{FULL_BPS, FilterConfig, Status};
 
 fn judged(status: Status) -> PastToken {
     PastToken {
@@ -102,6 +102,13 @@ fn too_few_tokens_give_no_number_but_say_how_many() {
     ] {
         assert_eq!(measured(&tokens, measure), (None, sample));
     }
+}
+
+/// The sentence says "plus de la moitié", and the filter rejects at the same level.
+#[test]
+fn an_early_sale_is_more_than_half_as_in_the_default_filter() {
+    assert_eq!(EARLY_SALE_BPS, FULL_BPS / 2);
+    assert_eq!(EARLY_SALE_BPS, FilterConfig::default().max_creator_sold_bps);
 }
 
 #[test]
