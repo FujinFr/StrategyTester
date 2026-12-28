@@ -49,7 +49,7 @@ export function useTokenCreator(mint: string, enabled = true) {
     queryFn: () => fetchTokenCreator(mint),
     staleTime: IDLE_REFRESH_MS,
     enabled: enabled && mint !== '',
-    refetchInterval: ({ state }) => waitAtLeast(state.error, 2 * IDLE_REFRESH_MS),
+    refetchInterval: ({ state }) => (isTokenNotFound(state.error) ? false : waitAtLeast(state.error, 2 * IDLE_REFRESH_MS)),
   });
 }
 

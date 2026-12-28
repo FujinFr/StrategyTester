@@ -360,6 +360,13 @@ export interface ReputationPartDto {
   text: string;
 }
 
+/** What became of the latest tokens of a creator. */
+export interface ReputationDto {
+  /** ISO 8601 instant of the computation. */
+  computedAt: string;
+  parts: ReputationPartDto[];
+}
+
 /** GET /api/memecoin/tokens/:mint/creator. */
 export interface TokenCreatorDto {
   creator: string;
@@ -368,5 +375,5 @@ export interface TokenCreatorDto {
   /** ISO 8601 instant of the oldest token of the database: what came before is unknown. */
   observedSince: string;
   /** null under 3 known tokens, or until it is computed. */
-  reputation: { computedAt: string; parts: ReputationPartDto[] } | null;
+  reputation: ReputationDto | null;
 }

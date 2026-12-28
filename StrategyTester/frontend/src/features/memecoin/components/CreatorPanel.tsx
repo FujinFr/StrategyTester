@@ -15,7 +15,7 @@ export function CreatorPanel({ creator }: { creator: TokenCreatorDto }) {
       </div>
       {reputation === null
         ? <p>Pas assez de recul pour juger ce créateur.</p>
-        : <SentenceList title="Ses derniers tokens" sentences={reputation.parts.map((part) => part.text)} />}
+        : <SentenceList title={`Ses derniers tokens, au ${formatInstant(reputation.computedAt)}`} sentences={reputation.parts.map((part) => part.text)} />}
       <p>Affiché à titre d'information : ne compte pas dans le score du token.</p>
     </Stack>
   );

@@ -9,6 +9,7 @@ describe('CreatorPanel', () => {
     render(<CreatorPanel creator={PROLIFIC} />);
     expect(screen.getByText('14 tokens connus')).toBeInTheDocument();
     expect(screen.getByText(formatInstant(PROLIFIC.observedSince))).toBeInTheDocument();
+    expect(screen.getByText(`Ses derniers tokens, au ${formatInstant('2026-12-28T10:00:00.000Z')}`)).toBeInTheDocument();
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'rejetés par les filtres : 75 % (12 tokens analysés)',
       'score moyen : 61 sur 100 (3 tokens notés)',
