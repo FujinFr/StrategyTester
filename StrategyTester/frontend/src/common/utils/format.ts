@@ -7,10 +7,11 @@ import { utc } from '@date-fns/utc';
 /** What every formatter of this file shows for a value it cannot read. */
 export const NOT_A_NUMBER = '—';
 
-/** 1234.5 → "1 234,50" (fr-FR); NaN/±Infinity → "—". */
+/** 1234.5 → "1 234,50" (fr-FR); -0.001 → "0,00", never "-0,00"; NaN/±Infinity → "—". */
 export function formatNumber(value: number, digits = 2): string {
   if (!Number.isFinite(value)) return NOT_A_NUMBER;
-  return value.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const shown: number = Number(value.toFixed(digits)) === 0 ? 0 : value;
+  return shown.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
 /** 39.988 → "39,99 %" (the value is already a percentage); NaN/±Infinity → "—". */

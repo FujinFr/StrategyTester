@@ -28,6 +28,11 @@ function PortfolioPage() {
     mutationFn: ({ market: request, rules: run }: Run) => runPortfolio({ ...request, rulesJson: run.map((rule) => JSON.stringify(rule)) }),
   });
 
+  const handlePick = (next: number[]) => {
+    setPicked(next);
+    setErrors({ ...errors, rules: undefined });
+  };
+
   const handleRun = () => {
     const check: MarketResult = toMarketRequest(market);
     const wrongRules: string | undefined = rulesError(picked.length);
@@ -44,13 +49,13 @@ function PortfolioPage() {
         subtitle="Des approches qui ne perdent pas au même moment lissent le risque : vérifiez-le sur le passé."
       />
       <Card title="Stratégies">
-        <RulePicker rules={rules} value={picked} onChange={setPicked} error={errors.rules} disabled={portfolio.isPending} />
+        <RulePicker rules={rules} value={picked} onChange={handlePick} error={errors.rules} disabled={portfolio.isPending} />
       </Card>
       <Card title="Marché">
         <Stack spacing={2} sx={{ maxWidth: 480 }}>
           <MarketFields value={market} onChange={setMarket} errors={errors} disabled={portfolio.isPending} />
           <div>
-            <Button onClick={handleRun} disabled={portfolio.isPending}>
+            <Button onClick={handleRun} busy={portfolio.isPending}>
               {portfolio.isPending ? 'Test en cours…' : 'Tester ensemble'}
             </Button>
           </div>
@@ -58,7 +63,7 @@ function PortfolioPage() {
       </Card>
       <Loader active={portfolio.isPending} label="Test en cours" />
       <ErrorMessage title={error?.title} message={error?.detail} />
-      {portfolio.data && <PortfolioPanel portfolio={portfolio.data} rules={portfolio.variables.rules} />}
+      {portfolio.data && <PortfolioPanel portfolio={portfolio.data} rules={portfolio.variables.rules} market={portfolio.variables.market} />}
     </div>
   );
 }

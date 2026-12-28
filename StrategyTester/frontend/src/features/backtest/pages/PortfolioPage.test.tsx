@@ -55,6 +55,10 @@ describe('PortfolioPage', () => {
     expect(sent).toMatchObject({ coin: 'BTC', interval: '1d', initialCapital: 10000, feeBps: 10 });
     expect(sent.rulesJson.map((text) => JSON.parse(text))).toEqual([EXAMPLE_RULES[0], EXAMPLE_RULES[6], EXAMPLE_RULES[8]]);
 
+    const tile = (label: string) => screen.getByText(label).parentElement;
+    expect(tile('Rendement ensemble')).toHaveTextContent('4,00 %');
+    expect(tile('Max drawdown ensemble')).toHaveTextContent('8,00 %');
+    expect(tile('Corrélation moyenne')).toHaveTextContent('-0,25');
     expect(screen.getByText('2 sur 3')).toBeInTheDocument();
     expect(screen.getByText('Seules, en moyenne : 20,00 %')).toBeInTheDocument();
     expect(screen.getByText(/chuter ensemble demain/)).toBeInTheDocument();
@@ -65,7 +69,9 @@ describe('PortfolioPage', () => {
       ['3. Accumulation (OBV)', '-0,25', '—', '1,00'],
     ]);
 
-    // the names shown are those of the run, not of the current ticks
+    // what is shown is the run, not the current form
+    await user.clear(screen.getByLabelText(/Actif \(perp/));
+    expect(screen.getByText(/Courbe du capital sur BTC/)).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: /Croisement de moyennes/ }));
     expect(cells('Résultat par stratégie')[0]![0]).toBe('1. Croisement de moyennes');
   });
@@ -101,6 +107,9 @@ describe('PortfolioPage', () => {
     expect(screen.getByText(/entre 2 et 10 stratégies/i)).toBeInTheDocument();
     expect(screen.getByText(/capital strictement positif/i)).toBeInTheDocument();
     expect(runPortfolio).not.toHaveBeenCalled();
+    // the message goes away with the next choice
+    await user.click(screen.getByRole('button', { name: 'Tout décocher' }));
+    expect(screen.queryByText(/entre 2 et 10 stratégies/i)).not.toBeInTheDocument();
   });
 
   it('shows a targeted message when the request fails', async () => {
@@ -108,6 +117,6 @@ describe('PortfolioPage', () => {
     const user = renderPage();
     await user.click(screen.getByRole('button', { name: /10 premières/ }));
     await fillAndRun(user);
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/indisponible/i);
   });
 });

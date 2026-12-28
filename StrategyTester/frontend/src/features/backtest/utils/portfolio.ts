@@ -7,9 +7,13 @@ export const MAX_RULES = 10;
 /** A rule from the AI may have no name. */
 export const UNNAMED_RULE = 'Ma règle';
 
-/** What can be picked: the rule the page was opened with, if any, then the ready-made ones. */
+/** What can be picked: the rule the page was opened with, if any, then the ready-made ones it does not repeat (the backend refuses twice the same). */
 export function availableRules(own: Rule | undefined): Rule[] {
-  return own === undefined ? EXAMPLE_RULES : [own, ...EXAMPLE_RULES];
+  return own === undefined ? EXAMPLE_RULES : [own, ...EXAMPLE_RULES.filter((rule) => conditions(rule) !== conditions(own))];
+}
+
+function conditions({ long, short }: Rule): string {
+  return JSON.stringify([long, short]);
 }
 
 /** The message of the list of rules, or undefined when their number is right. */

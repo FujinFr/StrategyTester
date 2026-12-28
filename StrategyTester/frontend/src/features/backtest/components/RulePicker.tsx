@@ -1,5 +1,5 @@
 // RulePicker — 2 to 10 rules to tick, each with its description. Controlled by the indexes of the ticked rules, MUI.
-import { Checkbox, FormControl, FormControlLabel, FormGroup, FormHelperText, Stack } from '@mui/material';
+import { Checkbox, FormControl, FormControlLabel, FormGroup, FormHelperText, FormLabel, Stack } from '@mui/material';
 import { Button } from '@/common/components';
 import type { Rule } from '../types';
 import { MAX_RULES, MIN_RULES, UNNAMED_RULE } from '../utils/portfolio';
@@ -19,7 +19,8 @@ export default function RulePicker({ rules, value, onChange, error, disabled = f
   return (
     <Stack spacing={1}>
       <FormControl component="fieldset" error={Boolean(error)} disabled={disabled}>
-        <FormGroup aria-label="Stratégies">
+        <FormLabel component="legend">À tester ensemble</FormLabel>
+        <FormGroup>
           {rules.map((rule, index) => (
             <FormControlLabel
               key={index}
@@ -34,6 +35,8 @@ export default function RulePicker({ rules, value, onChange, error, disabled = f
         <Button variant="ghost" onClick={() => onChange(rules.slice(0, MAX_RULES).map((_, index) => index))} disabled={disabled}>
           Choisir les {MAX_RULES} premières
         </Button>
+        {' '}
+        <Button variant="ghost" onClick={() => onChange([])} disabled={disabled || value.length === 0}>Tout décocher</Button>
       </div>
     </Stack>
   );

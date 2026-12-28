@@ -2,7 +2,7 @@
 import { Alert, Stack } from '@mui/material';
 import { Card, DataTable, StatTile, type DataTableColumn } from '@/common/components';
 import { formatNumber, formatPercent } from '@/common/utils/format';
-import type { PortfolioResponse, Rule, RuleResult, TradeDto } from '../types';
+import type { MarketRequest, PortfolioResponse, Rule, RuleResult, TradeDto } from '../types';
 import { averageCorrelation, averageDrawdown, UNNAMED_RULE } from '../utils/portfolio';
 import EquityChart from './EquityChart';
 import { metricColumns } from './metric-columns';
@@ -11,6 +11,8 @@ type Props = {
   portfolio: PortfolioResponse;
   /** The rules of the request, in its order: the answer has no names. */
   rules: Rule[];
+  /** The market of the request: the form may have changed since. */
+  market: MarketRequest;
 };
 
 /** `label` = "1. Name": the number is also the header of its correlation column. */
@@ -22,7 +24,7 @@ const rowKey = ({ label }: RuleRow): string => label;
 /** A portfolio has no trades of its own; constant, so that the chart does not redraw its markers. */
 const NO_TRADES: TradeDto[] = [];
 
-export default function PortfolioPanel({ portfolio, rules }: Props) {
+export default function PortfolioPanel({ portfolio, rules, market }: Props) {
   const { combined, correlations }: PortfolioResponse = portfolio;
   const rows: RuleRow[] = portfolio.rules.map((result, index) => ({
     ...result, label: `${index + 1}. ${rules[index]?.name ?? UNNAMED_RULE}`, correlations: correlations[index] ?? [],
@@ -39,15 +41,15 @@ export default function PortfolioPanel({ portfolio, rules }: Props) {
             <StatTile label="Corrélation moyenne" value={formatNumber(averageCorrelation(correlations))} hint="1 : elles bougent ensemble · 0 : sans lien · −1 : à l'opposé" />
             <StatTile label="Stratégies testées" value={`${rows.length - failed.length} sur ${rows.length}`} />
           </div>
-          <Card title="Courbe du capital, réparti à parts égales au départ">
+          <Card title={`Courbe du capital sur ${market.coin} (bougies ${market.interval}), réparti à parts égales au départ`}>
             <EquityChart equity={combined.equity} trades={NO_TRADES} />
           </Card>
+          <Alert severity="warning">
+            Des stratégies peu corrélées sur le passé peuvent chuter ensemble demain, surtout quand tout le marché tombe. Celles qui sont
+            rarement en position paraissent aussi moins liées qu'elles ne le sont.
+          </Alert>
         </>
       )}
-      <Alert severity="warning">
-        Des stratégies peu corrélées sur le passé peuvent chuter ensemble demain, surtout quand tout le marché tombe. Celles qui sont
-        rarement en position paraissent aussi moins liées qu'elles ne le sont.
-      </Alert>
       <Card title="Chaque stratégie seule">
         <DataTable rows={rows} columns={RESULT_COLUMNS} rowKey={rowKey} ariaLabel="Résultat par stratégie" />
       </Card>

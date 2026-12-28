@@ -7,6 +7,9 @@ it('availableRules puts the rule of the user first', () => {
   const own: Rule = { version: 1, long: { type: 'obv' } };
   expect(availableRules(own)).toEqual([own, ...EXAMPLE_RULES]);
   expect(availableRules(undefined)).toBe(EXAMPLE_RULES);
+  // the AI wrote one of the examples: offered once
+  const same: Rule = { version: 1, long: EXAMPLE_RULES[4]!.long };
+  expect(availableRules(same)).toEqual([same, ...EXAMPLE_RULES.filter((_, k) => k !== 4)]);
 });
 
 it('rulesError accepts 2 to 10 rules', () => {
