@@ -1,7 +1,7 @@
 //! The reasons of a verdict as sentences, in French like the application that shows them.
 //!
 //! ```text
-//!  Reason, Risk, Positive, MissingData, Doubt, HypePart ──► "part du créateur : 25 % (10 % au plus)"
+//!  Reason, Risk, Positive, MissingData, Doubt, HypePart, ReputationPart ──► "part du créateur : 25 % (10 % au plus)"
 //! ```
 
 use std::cmp::Ordering;
@@ -11,6 +11,7 @@ use crate::curve::LAMPORTS_PER_SOL;
 use crate::filters::{Criterion, FULL_BPS, Reason};
 use crate::hype::{HypeMeasure, HypeOutcome, HypePart};
 use crate::purchases::Doubt;
+use crate::reputation::{MIN_PAST_TOKENS, ReputationMeasure, ReputationPart};
 use crate::score::{Absence, Factor, MissingData, Positive, Risk};
 
 impl fmt::Display for Reason {
@@ -160,6 +161,39 @@ impl fmt::Display for HypeMeasure {
             HypeMeasure::SolPrice => "prix du SOL",
             HypeMeasure::Creations => "tokens créés par heure",
             HypeMeasure::TokenVolume => "volume moyen d'un token",
+        })
+    }
+}
+
+impl fmt::Display for ReputationPart {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            measure, sample, ..
+        } = *self;
+        let Some(value) = self.value else {
+            return write!(
+                f,
+                "{measure} : pas assez de recul ({sample} sur {MIN_PAST_TOKENS} tokens)"
+            );
+        };
+        match measure {
+            ReputationMeasure::AverageScore => {
+                write!(f, "{measure} : {value} sur 100 ({sample} tokens notés)")
+            }
+            ReputationMeasure::Rejected | ReputationMeasure::EarlySales => {
+                let share = Unit::Share.of(value.into());
+                write!(f, "{measure} : {share} ({sample} tokens analysés)")
+            }
+        }
+    }
+}
+
+impl fmt::Display for ReputationMeasure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            ReputationMeasure::Rejected => "rejetés par les filtres",
+            ReputationMeasure::AverageScore => "score moyen",
+            ReputationMeasure::EarlySales => "plus de la moitié revendue en quelques minutes",
         })
     }
 }
@@ -360,6 +394,30 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), Factor::ALL.len());
+    }
+
+    #[test]
+    fn a_reputation_says_its_number_and_how_many_tokens_are_behind() {
+        let text = |measure, value, sample| {
+            let part = ReputationPart {
+                measure,
+                value,
+                sample,
+            };
+            part.to_string()
+        };
+        assert_eq!(
+            text(ReputationMeasure::Rejected, Some(7_500), 4),
+            "rejetés par les filtres : 75 % (4 tokens analysés)"
+        );
+        assert_eq!(
+            text(ReputationMeasure::AverageScore, Some(60), 3),
+            "score moyen : 60 sur 100 (3 tokens notés)"
+        );
+        assert_eq!(
+            text(ReputationMeasure::EarlySales, None, 2),
+            "plus de la moitié revendue en quelques minutes : pas assez de recul (2 sur 3 tokens)"
+        );
     }
 
     #[test]

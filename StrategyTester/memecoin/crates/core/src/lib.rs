@@ -9,6 +9,7 @@ pub mod hype;
 pub mod paper;
 pub mod performance;
 pub mod purchases;
+pub mod reputation;
 pub mod score;
 pub mod tweets;
 mod wording;
@@ -31,6 +32,10 @@ pub use performance::{
 };
 pub use purchases::{
     Doubt, MIN_PAID_LAMPORTS, Payment, TokenChange, WalletAction, WalletChanges, classify,
+};
+pub use reputation::{
+    CreatorHistory, MAX_PAST_TOKENS, PastToken, Reputation, ReputationMeasure, ReputationPart,
+    reputation,
 };
 pub use score::{
     ConfidenceLevel, NotScored, Score, ScoreConfig, ScoreReport, SubScore, ValidScoreConfig, score,
