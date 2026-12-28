@@ -9,17 +9,17 @@ use common::helius::{FakeHelius, HeliusOptions, curve_account, feed_config, noti
 use common::snapshots::FakeSnapshotSink;
 use common::{FakeSink, Script, address, config_for, create_event, fake_server, wait_until};
 use memecoin_worker::handlers::{FeedReport, ingest_and_follow};
+use memecoin_worker::integrations::pumpfun::curve_address;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 /// The bonding curve of token `n`.
 fn curve(n: u32) -> String {
-    address(5_000 + n)
+    curve_address(&address(n)).unwrap()
 }
 
-fn event_with_curve(n: u32) -> String {
-    let key = format!(r#""bondingCurveKey":"{}","pool""#, curve(n));
-    create_event(n).replace(r#""pool""#, &key)
+fn event_without_curve(n: u32) -> String {
+    create_event(n).replace(r#""pool":"pump""#, r#""pool":"bonk""#)
 }
 
 struct Worker {
@@ -76,7 +76,7 @@ async fn store(tokens: &FakeSink, text: &str) {
 
 #[tokio::test]
 async fn a_new_token_is_stored_then_its_curve_is_followed_and_written() {
-    let worker = Worker::start(vec![event_with_curve(1)], &[]).await;
+    let worker = Worker::start(vec![create_event(1)], &[]).await;
 
     // Subscribed on the CURVE address; the snapshot is filed under the MINT.
     let subscription = worker.helius.wait_subscription(&curve(1)).await;
@@ -96,13 +96,13 @@ async fn a_new_token_is_stored_then_its_curve_is_followed_and_written() {
 #[tokio::test]
 async fn a_known_token_and_a_token_without_curve_are_not_followed() {
     let events = vec![
-        event_with_curve(1), // known before the start
-        create_event(2),     // no curve address: stored only
-        event_with_curve(3),
-        event_with_curve(3), // the same event again
-        event_with_curve(4), // sentinel: once followed, everything before it was handled
+        create_event(1),        // known before the start
+        event_without_curve(2), // another launchpad: stored only
+        create_event(3),
+        create_event(3), // the same event again
+        create_event(4), // sentinel: once followed, everything before it was handled
     ];
-    let worker = Worker::start(events, &[event_with_curve(1)]).await;
+    let worker = Worker::start(events, &[create_event(1)]).await;
 
     worker.helius.wait_subscription(&curve(3)).await;
     worker.helius.wait_subscription(&curve(4)).await;
@@ -119,7 +119,7 @@ async fn a_dead_helius_never_stops_the_storing_of_tokens() {
         .unwrap()
         .local_addr()
         .unwrap();
-    let events = (1..=3).map(event_with_curve).collect();
+    let events = (1..=3).map(create_event).collect();
     let (addr, _) = fake_server(vec![Script::SendAndHold(events)]).await;
     let (tokens, cancel) = (FakeSink::default(), CancellationToken::new());
     let task = {
