@@ -76,6 +76,12 @@ body {
 }
 .st-nav__link:hover { color: var(--st-text); }
 .st-nav__link.active { color: var(--st-accent); border-bottom-color: var(--st-accent); }
+/* narrow screens: the brand on its own line, the links wrap under it instead of widening the page */
+@media (max-width: 760px) {
+  .st-nav__inner { flex-wrap: wrap; gap: var(--st-space-1) var(--st-space-4); padding: var(--st-space-2) var(--st-space-4); }
+  .st-brand { flex-basis: 100%; }
+  .st-nav__link { white-space: nowrap; }
+}
 
 /* small uppercase mono label — section names, tile labels */
 .st-overline {
