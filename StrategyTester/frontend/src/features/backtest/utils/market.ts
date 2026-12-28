@@ -3,15 +3,21 @@
 import type { MarketFieldsValue, MarketRequest } from '../types';
 
 export type MarketFieldErrors = Partial<Record<keyof MarketFieldsValue, string>>;
-export type MarketResult =
-  | { ok: true; request: MarketRequest }
-  | { ok: false; errors: MarketFieldErrors };
+type Result<Request> = { ok: true; request: Request } | { ok: false; errors: MarketFieldErrors };
+export type MarketResult = Result<MarketRequest>;
+/** Everything but the coin. */
+export type RunResult = Result<Omit<MarketRequest, 'coin'>>;
 
 export function toMarketRequest(fields: MarketFieldsValue): MarketResult {
-  const errors: MarketFieldErrors = {};
-
+  const run: RunResult = toRunRequest(fields);
   const coin = fields.coin.trim();
-  if (!coin) errors.coin = 'Actif requis (ex. BTC).';
+  if (!coin) return { ok: false, errors: { ...(run.ok ? {} : run.errors), coin: 'Actif requis (ex. BTC).' } };
+  return run.ok ? { ok: true, request: { coin, ...run.request } } : run;
+}
+
+/** The same without the coin, for a request that names several. */
+export function toRunRequest(fields: Omit<MarketFieldsValue, 'coin'>): RunResult {
+  const errors: MarketFieldErrors = {};
 
   const initialCapital = parseNumber(fields.initialCapital);
   if (!(Number.isFinite(initialCapital) && initialCapital > 0)) errors.initialCapital = 'Capital strictement positif requis.';
@@ -26,7 +32,7 @@ export function toMarketRequest(fields: MarketFieldsValue): MarketResult {
   else if (beginTime >= endTime) errors.endDate = 'La fin doit être après le début.';
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, request: { coin, interval: fields.interval, initialCapital, feeBps, beginTime, endTime } };
+  return { ok: true, request: { interval: fields.interval, initialCapital, feeBps, beginTime, endTime } };
 }
 
 /** Default values: BTC, from the epoch to today in the user's zone (the backend clips to the history). */

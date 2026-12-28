@@ -14,6 +14,7 @@ function App() {
           </Link>
           <NavLink to="/backtest" end className="st-nav__link">Backtest</NavLink>
           <NavLink to="/backtest/rule" className="st-nav__link">Texte (IA)</NavLink>
+          <NavLink to="/backtest/compare" className="st-nav__link">Comparer</NavLink>
           <SectionLink to="/memecoin" active={section === 'tokens'}>Memecoins</SectionLink>
           <SectionLink to="/memecoin/portfolio" active={section === 'paper'}>Paper</SectionLink>
         </nav>

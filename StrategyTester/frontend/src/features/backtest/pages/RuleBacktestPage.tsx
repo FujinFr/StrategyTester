@@ -91,11 +91,14 @@ function RuleBacktestPage() {
           <Card title="Marché">
             <Stack spacing={2} sx={{ maxWidth: 480 }}>
               <MarketFields value={market} onChange={setMarket} errors={marketErrors} disabled={loading !== null} />
-              <div>
+              <Stack direction="row" spacing={1.5}>
                 <Button onClick={handleRun} disabled={loading !== null}>
                   {loading === 'run' ? 'Backtest en cours…' : 'Lancer le backtest'}
                 </Button>
-              </div>
+                <Button variant="ghost" onClick={() => navigate('/backtest/compare', { state: { rule: parsed.rule } })} disabled={loading !== null}>
+                  Comparer plusieurs actifs
+                </Button>
+              </Stack>
             </Stack>
           </Card>
         </>

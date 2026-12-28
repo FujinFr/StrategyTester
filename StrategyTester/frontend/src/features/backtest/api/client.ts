@@ -1,6 +1,6 @@
 // The backtester's REST calls, all through common/api/http.ts (relative URLs, typed HttpError).
-import { postJson } from '@/common/api/http';
-import type { BacktestRequest, BacktestResponse, ParsedRule, RuleBacktestRequest } from '../types';
+import { getJson, postJson } from '@/common/api/http';
+import type { BacktestRequest, BacktestResponse, CoinDto, CompareRuleRequest, ComparisonResponse, ParsedRule, RuleBacktestRequest } from '../types';
 
 /** Voie A: predefined strategy by id. */
 export function runBacktest(request: BacktestRequest): Promise<BacktestResponse> {
@@ -15,4 +15,14 @@ export function parseStrategy(text: string): Promise<ParsedRule> {
 /** Voie B: backtest of a rule (sent as JSON text; the C++ parses it). */
 export function runRuleBacktest(request: RuleBacktestRequest): Promise<BacktestResponse> {
   return postJson<BacktestResponse>('/api/backtest/rule', request);
+}
+
+/** The same rule on 2 to 10 coins. */
+export function compareRule(request: CompareRuleRequest): Promise<ComparisonResponse> {
+  return postJson<ComparisonResponse>('/api/backtest/rule/compare', request);
+}
+
+/** The coins that trade now, most traded first. */
+export function fetchCoins(): Promise<CoinDto[]> {
+  return getJson<CoinDto[]>('/api/market-data/coins');
 }

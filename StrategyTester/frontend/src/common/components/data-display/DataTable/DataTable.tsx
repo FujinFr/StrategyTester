@@ -1,8 +1,8 @@
 // DataTable — the shared table of the design system: typed columns, a stable row key and an empty state. MUI Table markup (white/brown theme through tokens.css), horizontal scroll on phones.
-// No sorting yet. When a table needs it: optional fields on DataTableColumn (a sort accessor) and TanStack Table
-// (already a dependency) driving the rows here; existing columns stay valid.
-import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
-import type { ReactNode } from 'react';
+// A column with a `sortValue` can be sorted by a click on its header; the others, and the order of the rows until then, are left alone.
+import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TableSortLabel } from '@mui/material';
+import { useState, type ReactNode } from 'react';
+import { nextSort, sortRows, type Sort } from './sort-rows';
 
 export interface DataTableColumn<T> {
   /** Stable key of the column. */
@@ -17,6 +17,8 @@ export interface DataTableColumn<T> {
    * or a button in a cell.
    */
   cell: (row: T) => ReactNode;
+  /** Makes the column sortable by this number; null (nothing to compare) always comes last. */
+  sortValue?: (row: T) => number | null;
 }
 
 export interface DataTableProps<T> {
@@ -31,6 +33,7 @@ export interface DataTableProps<T> {
 }
 
 export function DataTable<T>({ rows, columns, rowKey, ariaLabel, empty = 'Aucune donnée.' }: DataTableProps<T>) {
+  const [sort, setSort] = useState<Sort | null>(null);
   if (rows.length === 0) return <p className="st-overline">{empty}</p>;
   return (
     <TableContainer>
@@ -38,12 +41,22 @@ export function DataTable<T>({ rows, columns, rowKey, ariaLabel, empty = 'Aucune
         <TableHead>
           <TableRow>
             {columns.map((column) => (
-              <TableCell key={column.id} align={column.align}>{column.header}</TableCell>
+              <TableCell key={column.id} align={column.align} sortDirection={sort?.columnId === column.id && sort.direction}>
+                {column.sortValue === undefined ? column.header : (
+                  <TableSortLabel
+                    active={sort?.columnId === column.id}
+                    direction={sort?.columnId === column.id ? sort.direction : 'desc'}
+                    onClick={() => setSort(nextSort(sort, column.id))}
+                  >
+                    {column.header}
+                  </TableSortLabel>
+                )}
+              </TableCell>
             ))}
           </TableRow>
         </TableHead>
         <TableBody>
-          {rows.map((row) => (
+          {sortRows(rows, columns, sort).map((row) => (
             <TableRow key={rowKey(row)} hover>
               {columns.map((column) => (
                 <TableCell key={column.id} align={column.align} className={column.mono ? 'st-num' : undefined}>

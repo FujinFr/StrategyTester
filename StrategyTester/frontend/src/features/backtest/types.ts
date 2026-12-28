@@ -99,3 +99,29 @@ export interface MarketFieldsValue {
   initialCapital: string,
   feeBps: string
 };
+
+// ── One rule on several coins ─────────────────────────────────────────────────
+
+/** POST /api/backtest/rule/compare (mirror of CompareRuleDto): 2 to 10 coins, each once. */
+export interface CompareRuleRequest extends Omit<RuleBacktestRequest, 'coin'> {
+  coins: string[]
+};
+
+/** The figures of a coin, or why it has none. */
+export type CoinResult =
+  | { coin: string, metrics: MetricsDto, error: null }
+  | { coin: string, metrics: null, error: string };
+
+/** Mirror of ComparisonResponseDto: the summary covers the tested coins only, null when there is none. */
+export interface ComparisonResponse {
+  coins: CoinResult[],
+  medianReturnPct: number | null,
+  winningCoinsPct: number | null
+};
+
+/** GET /api/market-data/coins, most traded first (mirror of CoinDto). */
+export interface CoinDto {
+  coin: string,
+  /** Over the last 24 hours. */
+  dayVolumeUsd: number
+};
