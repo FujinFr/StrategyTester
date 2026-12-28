@@ -64,15 +64,15 @@ impl TryFrom<PaperConfig> for ValidPaperConfig {
 }
 
 impl Default for PaperConfig {
-    /// 0.1 SOL per position, 5 s of latency, +50 % / −25 %, 30 min at most, snapshots up to 60 s
-    /// old, arriving at most 10 s late (a hypothesis: measure the worker's real lag).
+    /// 0.1 SOL per position, 5 s of latency, +50 % / −25 %, 3 min at most (a scalping tool),
+    /// snapshots up to 60 s old, arriving at most 10 s late (a hypothesis: measure the worker's real lag).
     fn default() -> Self {
         Self {
             position_lamports: LAMPORTS_PER_SOL / 10,
             latency_secs: 5,
             take_profit_bps: 5_000,
             stop_loss_bps: 2_500,
-            max_duration_secs: 30 * 60,
+            max_duration_secs: 3 * 60,
             max_curve_age_secs: 60,
             max_ingest_lag_secs: 10,
             fees: FeeBps::new(100, 50).expect("100 + 50 bps is below 100 %"),
