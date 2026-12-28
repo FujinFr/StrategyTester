@@ -84,6 +84,7 @@ mod tests {
             name: "N".into(),
             symbol: "S".into(),
             creator: "C".into(),
+            bonding_curve: Some("B".into()),
         }
     }
 

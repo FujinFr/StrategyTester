@@ -8,7 +8,7 @@
 //!
 //! The unique index `{ token, capturedAt }` (owned by the API) is what turns a replayed write into
 //! a duplicate-key error. Without it `insert_one` would store duplicates silently, so the
-//! start-up wiring MUST refuse to run when `unique_snapshot_index_exists` is `false` (wave W7).
+//! start-up wiring (`main.rs`) refuses to run while `unique_snapshot_index_exists` is `false`.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
