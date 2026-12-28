@@ -18,14 +18,14 @@ Lecture seule : ni clé privée, ni signature, ni envoi de transaction. Un score
 
 ## Lancer
 
-**L'API d'abord** : elle crée les index que le worker attend au démarrage. Il faut un MongoDB, Node ≥ 22.22 et Rust.
+**L'API d'abord** : elle crée les index que le worker attend au démarrage. Il faut un MongoDB, Node ≥ 22.22, Bun 1.4 et Rust.
 
 ```sh
 cd memecoin
 cp .env.example .env            # puis remplir, voir ci-dessous
 set -a; . ./.env; set +a        # le worker ne lit pas le fichier lui-même
 
-(cd api && npm ci --ignore-scripts && npm run dev)   # http://localhost:3001/api/memecoin/docs
+(cd api && bun install --frozen-lockfile --ignore-scripts && bun run dev)   # http://localhost:3001/api/memecoin/docs
 cargo run -p memecoin-worker                         # dans un autre terminal, .env chargé aussi
 (cd ../frontend && npm run dev)                      # http://localhost:5173/memecoin
 ```
@@ -64,7 +64,7 @@ Les effacements sont faits par MongoDB (index TTL) : aucune tâche à lancer.
 ```sh
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 MONGODB_TEST_URI=mongodb://localhost:27017 cargo test -p memecoin-worker -- --ignored   # écrit dans des bases de test
-(cd api && npm run typecheck && npm run lint && npm test)   # `npm test`, jamais `npx jest` ; Docker requis
+(cd api && bun run typecheck && bun run lint && bun run test)   # `bun run test`, jamais `bun test` ; Docker requis
 ```
 
 ## Pas fait

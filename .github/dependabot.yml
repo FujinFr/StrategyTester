@@ -28,6 +28,10 @@ updates:
       #   npm view typescript-eslint peerDependencies.typescript
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # @types/node suit la version de Node executee (22) : une majeure plus haute laisse
+      # passer au typecheck des fonctions absentes a l'execution (PR #146, #193, #197).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     # Regroupe les PR pour ne pas noyer le repo : 2 PR au lieu de 13.
     groups:
       outils-dev:
@@ -63,14 +67,20 @@ updates:
       # (ERESOLVE, vu sur la PR #150 le 23/12/2026).
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # @types/node suit la version de Node executee (22) : une majeure plus haute laisse
+      # passer au typecheck des fonctions absentes a l'execution (PR #146, #193, #197).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       nestjs:
         patterns: ["@nestjs/*"]
       outils-dev:
         patterns: ["typescript", "@types/*", "jest", "ts-jest", "supertest"]
 
-  # ---------- Memecoin : API TS (npm) ----------
-  - package-ecosystem: "npm"
+  # ---------- Memecoin : API TS (Bun) ----------
+  # Dependabot met a jour les VERSIONS d'un bun.lock, pas les correctifs de SECURITE : c'est
+  # `bun audit`, dans memecoin.yml, qui signale les failles.
+  - package-ecosystem: "bun"
     directory: "/StrategyTester/memecoin/api"
     schedule:
       interval: "weekly"
@@ -82,9 +92,13 @@ updates:
       # Meme raison que le backend : NestJS 12 est ESM seul, incompatible avec Jest.
       - dependency-name: "@nestjs/*"
         update-types: ["version-update:semver-major"]
-      # Meme raison que le front : ts-jest plafonne a `typescript <7`, `npm ci` refuse le lot
+      # Meme raison que le front : ts-jest plafonne a `typescript <7`, l'installation refuse le lot
       # (ERESOLVE, vu sur la PR #150 le 23/12/2026).
       - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # @types/node suit la version de Node executee (22) : une majeure plus haute laisse
+      # passer au typecheck des fonctions absentes a l'execution (PR #146, #193, #197).
+      - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     groups:
       nestjs:
