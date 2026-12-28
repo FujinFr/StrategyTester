@@ -34,3 +34,5 @@ export const TokenSchema = SchemaFactory.createForClass(Token);
 // Keyset pagination of GET /tokens (newest first, _id breaks the ties): one index per shape of the query.
 TokenSchema.index({ createdAt: -1, _id: -1 });
 TokenSchema.index({ status: 1, createdAt: -1, _id: -1 });
+// The tokens of one creator, newest first: counted by GET /tokens/:mint/creator, read by the worker for the reputation.
+TokenSchema.index({ creator: 1, createdAt: -1 });
