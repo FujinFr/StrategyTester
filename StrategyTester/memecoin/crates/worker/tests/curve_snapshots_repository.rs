@@ -9,6 +9,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use chrono::{DateTime, TimeZone, Utc};
 use common::empty_database;
 use memecoin_core::CurveState;
@@ -16,7 +18,7 @@ use memecoin_worker::models::CurveSnapshotDoc;
 use memecoin_worker::repositories::{
     MongoSnapshotWriter, WriteOutcome, unique_snapshot_index_exists,
 };
-use mongodb::bson::{Document, doc, oid::ObjectId};
+use mongodb::bson::{self, Document, doc, oid::ObjectId};
 use mongodb::options::IndexOptions;
 use mongodb::{Database, IndexModel};
 
@@ -49,6 +51,8 @@ async fn insert_token(db: &Database, mint: &str) -> ObjectId {
         .unwrap();
     result.inserted_id.as_object_id().unwrap()
 }
+
+const RAW_LIFE: Duration = Duration::from_secs(7 * 24 * 3_600);
 
 fn state() -> CurveState {
     CurveState {
@@ -86,7 +90,7 @@ async fn the_start_up_check_sees_the_unique_snapshot_index_or_its_absence() {
 async fn a_snapshot_is_stored_and_read_back_exactly() {
     let db = scratch_database("snapstore").await;
     let token = insert_token(&db, MINT).await;
-    let writer = MongoSnapshotWriter::new(&db);
+    let writer = MongoSnapshotWriter::new(&db, RAW_LIFE);
 
     let outcome = writer.write(MINT, at(1_800_000_000_123), &state()).await;
     assert_eq!(outcome.unwrap(), WriteOutcome::Inserted);
@@ -114,7 +118,7 @@ async fn a_snapshot_is_stored_and_read_back_exactly() {
 async fn writing_the_same_instant_twice_is_a_duplicate_not_an_error() {
     let db = scratch_database("snapdup").await;
     insert_token(&db, MINT).await;
-    let writer = MongoSnapshotWriter::new(&db);
+    let writer = MongoSnapshotWriter::new(&db, RAW_LIFE);
 
     let first = writer.write(MINT, at(1_800_000_000_000), &state()).await;
     let second = writer.write(MINT, at(1_800_000_000_000), &state()).await;
@@ -136,7 +140,7 @@ async fn writing_the_same_instant_twice_is_a_duplicate_not_an_error() {
 #[ignore = "needs MONGODB_TEST_URI"]
 async fn an_unknown_mint_writes_nothing_and_is_not_cached() {
     let db = scratch_database("snapunknown").await;
-    let writer = MongoSnapshotWriter::new(&db);
+    let writer = MongoSnapshotWriter::new(&db, RAW_LIFE);
 
     let outcome = writer.write(MINT, at(1_800_000_000_000), &state()).await;
     assert_eq!(outcome.unwrap(), WriteOutcome::UnknownToken);
@@ -153,7 +157,7 @@ async fn an_unknown_mint_writes_nothing_and_is_not_cached() {
 async fn the_token_id_is_looked_up_once_then_served_from_the_cache() {
     let db = scratch_database("snapcache").await;
     insert_token(&db, MINT).await;
-    let writer = MongoSnapshotWriter::new(&db);
+    let writer = MongoSnapshotWriter::new(&db, RAW_LIFE);
     let first = writer.write(MINT, at(1_800_000_000_000), &state()).await;
     assert_eq!(first.unwrap(), WriteOutcome::Inserted);
 
@@ -164,5 +168,53 @@ async fn the_token_id_is_looked_up_once_then_served_from_the_cache() {
         .unwrap();
     let second = writer.write(MINT, at(1_800_000_001_000), &state()).await;
     assert_eq!(second.unwrap(), WriteOutcome::Inserted);
+    db.drop().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs MONGODB_TEST_URI"]
+async fn one_snapshot_per_minute_and_the_end_of_the_curve_are_kept_for_good() {
+    let db = scratch_database("snapkeep").await;
+    insert_token(&db, MINT).await;
+    let writer = MongoSnapshotWriter::new(&db, RAW_LIFE);
+    let minute = 1_800_000_000_000; // a whole minute
+    let end = CurveState {
+        complete: true,
+        ..state()
+    };
+    for (after, state) in [
+        (0, state()),
+        (59_999, state()),
+        (60_000, state()),
+        (61_000, state()),
+        (62_000, end),
+    ] {
+        writer
+            .write(MINT, at(minute + after), &state)
+            .await
+            .unwrap();
+    }
+    // a replay changes nothing, even by a worker that remembers nothing
+    let writer = MongoSnapshotWriter::new(&db, RAW_LIFE);
+    writer
+        .write(MINT, at(minute + 59_999), &state())
+        .await
+        .unwrap();
+
+    let mut found = db
+        .collection::<CurveSnapshotDoc>("curvesnapshots")
+        .find(doc! {})
+        .sort(doc! { "capturedAt": 1 })
+        .await
+        .unwrap();
+    let mut lives: Vec<Option<i64>> = Vec::new();
+    while found.advance().await.unwrap() {
+        let doc = found.deserialize_current().unwrap();
+        let life =
+            |end: bson::DateTime| end.timestamp_millis() - doc.captured_at.timestamp_millis();
+        lives.push(doc.expires_at.map(life));
+    }
+    let week = Some(604_800_000);
+    assert_eq!(lives, [None, week, None, week, None]);
     db.drop().await.unwrap();
 }

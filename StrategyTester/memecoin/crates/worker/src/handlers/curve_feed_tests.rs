@@ -54,6 +54,7 @@ fn from_settings_keeps_the_operators_values_and_the_production_limits() {
         window: Duration::from_secs(300),
         degraded_window: Duration::from_secs(60),
         max_live: 42,
+        raw_life: Duration::from_secs(1),
         monthly_credits: 1_000_000,
         budget_percent: 80,
     };
