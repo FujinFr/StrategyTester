@@ -25,12 +25,15 @@
 //!
 //! `webhook_sync::run_webhook_sync` tells Helius which wallets to watch (`HELIUS_WEBHOOK_SYNC=true`).
 //!
+//! `market_hype::run_market_hype` keeps the hype of the market up to date, on its own too.
+//!
 //! `socket` holds what both share: opening a connection, reading it and the way a session ends.
 mod analysis;
 mod analysis_sink;
 mod curve_feed;
 mod follow;
 mod ingest;
+mod market_hype;
 mod paper;
 mod performance;
 mod signal_sink;
@@ -55,6 +58,7 @@ pub use curve_feed::{
 };
 pub use follow::ingest_and_follow;
 pub use ingest::{IngestConfig, SINK_ATTEMPTS, SINK_TIMEOUT, SUBSCRIBE_NEW_TOKEN, run_ingestion};
+pub use market_hype::{HYPE_EVERY, HypeFailure, refresh_hype, run_market_hype};
 pub use paper::{PAPER_TICK, PaperDesk, PaperStats, run_paper};
 pub use performance::{PERFORMANCE_EVERY, run_performance};
 pub use signal_sink::{BASELINE_REASON, SIGNAL_QUEUE, SignalSender, SignalSink, signal_channel};

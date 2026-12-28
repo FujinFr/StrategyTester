@@ -7,6 +7,7 @@
 //!  assessment.rs      TokenAssessmentDoc  ◄─ mirror of token-assessment.entity.ts  (`tokenassessments`)
 //!  paper.rs           PaperPositionDoc, PaperTradeDoc  ◄─ paper-position / paper-trade.entity.ts
 //!  performance.rs     PaperPerformanceDoc  ◄─ mirror of paper-performance.entity.ts  (`paperperformances`)
+//!  market_hype.rs     MarketHypeDoc  ◄─ mirror of market-hype.entity.ts  (`markethypes`)
 //!  tweet_verification.rs  TweetRequestDoc  ◄─ read side of tweet-verification.entity.ts  (`tweetverifications`)
 //!  helius_event.rs  WalletJobDoc, WalletEventDoc  ◄─ read side of job.entity.ts and helius-webhook.dto.ts  (`jobs`)
 //!  wallet_trade.rs  WalletTradeDoc  ◄─ mirror of wallet-trade.entity.ts  (`wallettrades`)
@@ -14,6 +15,7 @@
 mod assessment;
 mod curve_snapshot;
 mod helius_event;
+mod market_hype;
 mod paper;
 mod performance;
 mod token;
@@ -24,6 +26,7 @@ pub use assessment::{MeasuresDoc, RiskDoc, ScoreDoc, SubScoreDoc, TokenAssessmen
 pub use curve_snapshot::CurveSnapshotDoc;
 pub(crate) use curve_snapshot::u64_to_decimal128;
 pub use helius_event::{WalletEventDoc, WalletJobDoc};
+pub use market_hype::{CURRENT_HYPE, HypePartDoc, MarketHypeDoc};
 pub use paper::{PaperPositionDoc, PaperTradeDoc, TradeSide};
 pub(crate) use paper::{date_from_secs, exit_reason_name, secs_from_date, unevaluable_name};
 pub use performance::{ALL_POSITIONS, PaperPerformanceDoc, PositionResultDoc};

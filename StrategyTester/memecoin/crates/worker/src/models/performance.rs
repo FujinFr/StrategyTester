@@ -120,7 +120,7 @@ impl PaperPerformanceDoc {
 }
 
 /// A count or a ratio, capped to what the API reads exactly as a JS number.
-fn number(value: impl TryInto<i64>) -> i64 {
+pub(super) fn number(value: impl TryInto<i64>) -> i64 {
     value
         .try_into()
         .unwrap_or(JS_MAX_SAFE_INTEGER)
