@@ -1,0 +1,25 @@
+import { expect, it } from 'vitest';
+import type { MetricsDto, Rule } from '../types';
+import { EXAMPLE_RULES } from './example-rules';
+import { availableRules, averageCorrelation, averageDrawdown, rulesError } from './portfolio';
+
+it('availableRules puts the rule of the user first', () => {
+  const own: Rule = { version: 1, long: { type: 'obv' } };
+  expect(availableRules(own)).toEqual([own, ...EXAMPLE_RULES]);
+  expect(availableRules(undefined)).toBe(EXAMPLE_RULES);
+});
+
+it('rulesError accepts 2 to 10 rules', () => {
+  expect([1, 2, 10, 11].map((count) => rulesError(count) === undefined)).toEqual([false, true, true, false]);
+});
+
+it('averageCorrelation counts each pair once, without the diagonal nor the missing ones', () => {
+  expect(averageCorrelation([[1, 0.2, null], [0.2, 1, -0.6], [null, -0.6, 1]])).toBeCloseTo(-0.2, 12);
+  expect(averageCorrelation([[1, null], [null, null]])).toBeNaN();
+});
+
+it('averageDrawdown leaves out the rules that were not tested', () => {
+  const tested = (maxDDPct: number) => ({ metrics: { maxDDPct } as MetricsDto, error: null });
+  expect(averageDrawdown([tested(10), { metrics: null, error: 'x' }, tested(30)])).toBe(20);
+  expect(averageDrawdown([{ metrics: null, error: 'x' }])).toBeNaN();
+});
