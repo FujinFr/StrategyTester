@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, type UseMutationResult } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
 import { Stack } from '@mui/material';
 import type { ErrorDescription } from '@/common/api/describe-http-error';
@@ -8,7 +8,7 @@ import { runPortfolio } from '../api/client';
 import MarketFields from '../components/MarketFields';
 import PortfolioPanel from '../components/PortfolioPanel';
 import RulePicker from '../components/RulePicker';
-import type { MarketFieldsValue, MarketRequest, Rule } from '../types';
+import type { MarketFieldsValue, MarketRequest, PortfolioResponse, Rule } from '../types';
 import { defaultComparisonFields } from '../utils/comparison';
 import { describeBacktestError } from '../utils/describe-backtest-error';
 import { toMarketRequest, type MarketFieldErrors, type MarketResult } from '../utils/market';
@@ -24,7 +24,7 @@ function PortfolioPage() {
   const [market, setMarket] = useState<MarketFieldsValue>(defaultComparisonFields);
   const [errors, setErrors] = useState<MarketFieldErrors & { rules?: string }>({});
   // the rules travel with the run: the ticks may have changed when the answer is shown
-  const portfolio = useMutation({
+  const portfolio: UseMutationResult<PortfolioResponse, Error, Run> = useMutation({
     mutationFn: ({ market: request, rules: run }: Run) => runPortfolio({ ...request, rulesJson: run.map((rule) => JSON.stringify(rule)) }),
   });
 
