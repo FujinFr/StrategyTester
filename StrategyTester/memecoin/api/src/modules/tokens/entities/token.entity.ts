@@ -27,6 +27,10 @@ export class Token extends Document<any> {
 
   @Prop({ type: Boolean, default: null, description: 'True when launched in Pump.fun\'s mayhem mode (as many tokens again are minted outside of the curve), null when unknown' })
   isMayhem: boolean | null;
+
+  // no default: absent means "not read yet", null means "names nobody"
+  @Prop({ type: String, description: 'X account named by the metadata, lower case without @; null when they name none, absent until the worker has read them' })
+  xAccount?: string | null;
 }
 
 export const TokenSchema = SchemaFactory.createForClass(Token);
@@ -36,3 +40,5 @@ TokenSchema.index({ createdAt: -1, _id: -1 });
 TokenSchema.index({ status: 1, createdAt: -1, _id: -1 });
 // The tokens of one creator, newest first: counted by GET /tokens/:mint/creator, read by the worker for the reputation.
 TokenSchema.index({ creator: 1, createdAt: -1 });
+// The tokens naming one X account, by creator: counted by GET /tokens/:mint/creator from the index alone.
+TokenSchema.index({ xAccount: 1, creator: 1 });

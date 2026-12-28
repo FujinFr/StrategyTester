@@ -17,6 +17,7 @@ const { Long } = mongo.BSON;
 const addressOf = (n: number): string => getAddressDecoder().decode(new Uint8Array(32).fill(n));
 const PROLIFIC: string = addressOf(100);
 const NEWCOMER: string = addressOf(101);
+const SHARER: string = addressOf(102);
 
 const docker: boolean = isDockerAvailable();
 if (!docker) {
@@ -44,6 +45,13 @@ if (!docker) {
       { mint: addressOf(2), creator: PROLIFIC, createdAt: new Date('2026-12-02T08:00:00Z') },
       { mint: addressOf(3), creator: PROLIFIC, createdAt: new Date('2026-12-03T08:00:00Z') },
       { mint: addressOf(4), creator: PROLIFIC, createdAt: new Date('2026-12-04T08:00:00Z') },
+      { mint: addressOf(5), creator: SHARER, createdAt: new Date('2026-12-05T08:00:00Z'), xAccount: 'shared' },
+      { mint: addressOf(6), creator: SHARER, createdAt: new Date('2026-12-05T08:00:00Z'), xAccount: 'shared' },
+      { mint: addressOf(7), creator: addressOf(103), createdAt: new Date('2026-12-05T08:00:00Z'), xAccount: 'shared' },
+      { mint: addressOf(8), creator: addressOf(103), createdAt: new Date('2026-12-05T08:00:00Z'), xAccount: 'shared' },
+      { mint: addressOf(9), creator: addressOf(104), createdAt: new Date('2026-12-05T08:00:00Z'), xAccount: 'shared' },
+      { mint: addressOf(10), creator: addressOf(104), createdAt: new Date('2026-12-05T08:00:00Z'), xAccount: 'alone' },
+      { mint: addressOf(11), creator: addressOf(104), createdAt: new Date('2026-12-05T08:00:00Z'), xAccount: null },
     ].map((token) => ({ ...token, name: 'Name', symbol: 'SYM' })));
     // written as the Rust worker does: 64-bit integers, an explicit null for what does not exist
     await Reputations.collection.insertOne({
@@ -74,13 +82,28 @@ if (!docker) {
           { measure: 'earlySales', value: 0, sample: 3, text: 'c' },
         ],
       },
+      xAccount: null,
     });
   });
 
   it('answers a null reputation for a creator the worker says nothing of', async () => {
     const res = await get(addressOf(1));
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ creator: NEWCOMER, knownTokens: 1, observedSince: '2026-12-01T08:00:00.000Z', reputation: null });
+    expect(res.body).toEqual({ creator: NEWCOMER, knownTokens: 1, observedSince: '2026-12-01T08:00:00.000Z', reputation: null, xAccount: null });
+  });
+
+  it('counts the other creators who name the same X account, and their tokens, never the creator itself', async () => {
+    expect((await get(addressOf(5))).body.xAccount).toEqual({ handle: 'shared', otherCreators: 2, otherTokens: 3 });
+    expect((await get(addressOf(9))).body.xAccount).toEqual({ handle: 'shared', otherCreators: 2, otherTokens: 4 });
+    expect((await get(addressOf(10))).body.xAccount).toEqual({ handle: 'alone', otherCreators: 0, otherTokens: 0 });
+  });
+
+  it('answers a null account when the metadata name nobody', async () => {
+    expect((await get(addressOf(11))).body.xAccount).toBeNull();
+  });
+
+  it('never writes an account the worker has not read: absent is not null', async () => {
+    expect(await Tokens.collection.countDocuments({ xAccount: { $exists: false } })).toBe(4);
   });
 
   it('answers 404 on an unknown mint and 400 on what is not an address', async () => {
@@ -92,5 +115,6 @@ if (!docker) {
     // mirror of `CREATOR_REPUTATIONS_COLLECTION` (crates/worker/src/repositories/indexes.rs)
     expect(Reputations.collection.name).toBe('creatorreputations');
     expect(await Tokens.collection.indexes()).toContainEqual(expect.objectContaining({ key: { creator: 1, createdAt: -1 } }));
+    expect(await Tokens.collection.indexes()).toContainEqual(expect.objectContaining({ key: { xAccount: 1, creator: 1 } }));
   });
 });

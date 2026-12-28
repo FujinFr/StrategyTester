@@ -11,7 +11,7 @@ import { descendingAfter } from '../../../common/pagination/utils/cursor.utils';
 import type { HistoryOrder, TokenStatus } from '../../../interfaces/memecoin.types';
 import { CurveSnapshot } from '../entities/curve-snapshot.entity';
 import { Token } from '../entities/token.entity';
-import type { ISnapshotRecord, ITimeRange, ITokenRecord } from '../interfaces/token-records.interface';
+import type { IAccountUse, ISnapshotRecord, ITimeRange, ITokenRecord } from '../interfaces/token-records.interface';
 
 @Injectable()
 export class TokensRepository {
@@ -42,6 +42,17 @@ export class TokensRepository {
 
   async countByCreator(creator: string): Promise<number> {
     return this.tokenModel.countDocuments({ creator }).exec();
+  }
+
+  /** How many creators other than `creator` launched tokens naming this X account, and how many tokens. */
+  async accountUseByOthers(xAccount: string, creator: string): Promise<IAccountUse> {
+    const [use]: IAccountUse[] = await this.tokenModel.aggregate<IAccountUse>([
+      { $match: { xAccount, creator: { $ne: creator } } },
+      { $group: { _id: '$creator', tokens: { $sum: 1 } } },
+      { $group: { _id: null, creators: { $sum: 1 }, tokens: { $sum: '$tokens' } } },
+      { $project: { _id: 0 } },
+    ]).exec();
+    return use ?? { creators: 0, tokens: 0 };
   }
 
   /** Since when the database observes the market: nothing is known of what came before. Null without any token. */

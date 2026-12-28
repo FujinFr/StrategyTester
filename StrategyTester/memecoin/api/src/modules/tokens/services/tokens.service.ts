@@ -2,12 +2,12 @@ import { Injectable } from '@nestjs/common';
 import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
 import { decodeCursor, encodeCursor, splitPage } from '../../../common/pagination/utils/cursor.utils';
 import type { HistoryQueryDto, ListTokensQueryDto } from '../dto/tokens.dto';
-import type { TokenCreatorDto } from '../dto/creator-response.dto';
+import type { AnnouncedXAccountDto, TokenCreatorDto } from '../dto/creator-response.dto';
 import type { SnapshotPageDto, TokenDetailDto, TokenPageDto } from '../dto/tokens-response.dto';
 import { TokenNotFoundError } from '../errors/tokens.errors';
 import type { IAssessmentRecord } from '../interfaces/assessment-records.interface';
 import type { IReputationRecord } from '../interfaces/reputation-records.interface';
-import type { ISnapshotRecord, ITimeRange, ITokenRecord } from '../interfaces/token-records.interface';
+import type { IAccountUse, ISnapshotRecord, ITimeRange, ITokenRecord } from '../interfaces/token-records.interface';
 import { AssessmentsRepository } from '../repositories/assessments.repository';
 import { ReputationsRepository } from '../repositories/reputations.repository';
 import { TokensRepository } from '../repositories/tokens.repository';
@@ -46,12 +46,13 @@ export class TokensService {
   /** Who created the token and what became of their other tokens, as far as the database goes back. 404 when the mint is unknown. */
   async creator(mint: string): Promise<TokenCreatorDto> {
     const token: ITokenRecord = await this.requireToken(mint);
-    const [knownTokens, oldest, reputation]: [number, Date | null, IReputationRecord | null] = await Promise.all([
+    const [knownTokens, oldest, reputation, xAccount]: [number, Date | null, IReputationRecord | null, AnnouncedXAccountDto | null] = await Promise.all([
       this.tokensRepository.countByCreator(token.creator),
       this.tokensRepository.oldestCreation(),
       this.reputationsRepository.findByCreator(token.creator),
+      this.announcedXAccount(token),
     ]);
-    return toTokenCreatorDto(token.creator, knownTokens, oldest ?? token.createdAt, reputation);
+    return toTokenCreatorDto(token.creator, knownTokens, oldest ?? token.createdAt, reputation, xAccount);
   }
 
   /** The curve snapshots of a token, oldest first (`order=asc`, default) or newest first, within the optional [from, to]. 404 on an unknown mint, 400 on from > to or on a cursor of the other order. */
@@ -63,6 +64,14 @@ export class TokensService {
     const { page, hasMore }: { page: ISnapshotRecord[]; hasMore: boolean } = splitPage(rows, query.limit);
     const last: ISnapshotRecord | undefined = page.at(-1);
     return { items: page.map(toSnapshotDto), nextCursor: hasMore && last ? encodeCursor(last.capturedAt, last._id, query.order) : null };
+  }
+
+  private async announcedXAccount(token: ITokenRecord): Promise<AnnouncedXAccountDto | null> {
+    if (!token.xAccount) {
+      return null;
+    }
+    const others: IAccountUse = await this.tokensRepository.accountUseByOthers(token.xAccount, token.creator);
+    return { handle: token.xAccount, otherCreators: others.creators, otherTokens: others.tokens };
   }
 
   private async requireToken(mint: string): Promise<ITokenRecord> {
