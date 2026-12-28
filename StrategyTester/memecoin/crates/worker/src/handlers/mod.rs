@@ -29,6 +29,8 @@
 //!
 //! `reputation::run_reputations` keeps what became of the creators' past tokens up to date, on its own too.
 //!
+//! `x_accounts::run_x_accounts` reads which X account every new token names, on its own too.
+//!
 //! `socket` holds what both share: opening a connection, reading it and the way a session ends.
 mod analysis;
 mod analysis_sink;
@@ -50,6 +52,7 @@ mod wallets;
 #[cfg(test)]
 mod wallets_tests;
 mod webhook_sync;
+mod x_accounts;
 
 pub use analysis::{AnalysisConfig, run_analysis};
 pub use analysis_sink::{
@@ -70,3 +73,4 @@ pub use snapshot_writer::{DRAIN_TIMEOUT, WRITE_ATTEMPTS, WRITE_TIMEOUT, WriterSt
 pub use tweets::{BETWEEN_LOOKUPS, MAX_ATTEMPTS, TWEET_TICK, run_tweet_verifications};
 pub use wallets::{LinkedTweetRequests, MAX_JOB_ATTEMPTS, WALLET_TICK, run_wallet_events};
 pub use webhook_sync::{SYNC_TICK, run_webhook_sync};
+pub use x_accounts::{BETWEEN_READS, MAX_READS, X_ACCOUNTS_EVERY, read_x_accounts, run_x_accounts};

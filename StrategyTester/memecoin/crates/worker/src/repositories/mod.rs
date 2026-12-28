@@ -8,6 +8,7 @@
 //!  MongoPerformanceStore                         `paperpositions` → `paperperformances`, one report
 //!  MongoHypeStore                                `tokens`, `tokenassessments` → `markethypes`, one report
 //!  MongoReputationStore                          `tokens`, `tokenassessments` → `creatorreputations`, one per creator
+//!  MongoXAccountStore                            `tokens.xAccount`  the X account each token names
 //!  MongoCurveReader                              `curvesnapshots`  reads the points a simulation needs
 //!  AssessmentStorage (trait) ◄── MongoAssessmentStore  `tokenassessments`, `tokens.status`  one verdict per token
 //!  TweetStorage (trait) ◄── MongoTweetStore      `tweetverifications`  takes the requests, writes the reports
@@ -32,6 +33,7 @@ mod tweet_store;
 mod wait;
 mod wallet_jobs;
 mod watched_wallets;
+mod x_account_store;
 
 pub use assessment_store::{AssessmentStorage, MongoAssessmentStore};
 pub use curve_reader::MongoCurveReader;
@@ -61,3 +63,4 @@ pub use tweet_store::{
 pub use wait::{Readiness, WaitSchedule, wait_until_ready};
 pub use wallet_jobs::{JobOutcome, MongoWalletJobs, WALLET_JOB_LEASE, WalletJobs};
 pub use watched_wallets::{MongoWatchedWallets, WatchedWallets};
+pub use x_account_store::{MongoXAccountStore, UnreadToken};

@@ -40,7 +40,8 @@ impl From<TokenStatus> for Status {
 /// One document of the `tokens` collection. `_id` is not here: MongoDB generates the ObjectId.
 ///
 /// Names are camelCase like the entity (ADR-016). There is no amount in a `Token`, so no
-/// `Decimal128` yet: it comes with `curve_snapshots`.
+/// `Decimal128` yet: it comes with `curve_snapshots`. `xAccount` is not here either: absent means "not
+/// read yet", and `MongoXAccountStore` writes it later.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenDoc {

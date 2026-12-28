@@ -11,7 +11,7 @@ use memecoin_worker::handlers::{
     IngestConfig, LinkedTweetRequests, PaperStats, SIGNAL_QUEUE, SINK_TIMEOUT, SignalSender,
     SignalSink, analysis_channel, ingest_and_follow, run_analysis, run_ingestion, run_market_hype,
     run_paper, run_performance, run_reputations, run_tweet_verifications, run_wallet_events,
-    run_webhook_sync, signal_channel,
+    run_webhook_sync, run_x_accounts, signal_channel,
 };
 use memecoin_worker::integrations::choose_tls_provider;
 use memecoin_worker::integrations::helius_webhooks::{HELIUS_WEBHOOKS_URL, HeliusWebhooks};
@@ -22,9 +22,10 @@ use memecoin_worker::integrations::solana_rpc::RpcClient;
 use memecoin_worker::repositories::{
     MongoAssessmentStore, MongoHypeStore, MongoPaperStore, MongoPerformanceStore,
     MongoReputationStore, MongoSnapshotWriter, MongoTokenSink, MongoTweetStore, MongoWalletJobs,
-    MongoWatchedWallets, Readiness, WaitSchedule, unique_assessment_index_exists,
-    unique_mint_index_exists, unique_paper_indexes_exist, unique_snapshot_index_exists,
-    unique_tweet_request_index_exists, unique_wallet_trade_index_exists, wait_until_ready,
+    MongoWatchedWallets, MongoXAccountStore, Readiness, WaitSchedule,
+    unique_assessment_index_exists, unique_mint_index_exists, unique_paper_indexes_exist,
+    unique_snapshot_index_exists, unique_tweet_request_index_exists,
+    unique_wallet_trade_index_exists, wait_until_ready,
 };
 use memecoin_worker::services::{BreakerConfig, Rules, Schedule};
 use mongodb::Client;
@@ -157,6 +158,11 @@ async fn main() -> Result<()> {
         .webhook
         .map(|webhook| start_webhook_sync(&database, webhook, &cancel))
         .transpose()?;
+    let x_accounts: Option<JoinHandle<()>> = settings
+        .tweets
+        .as_ref()
+        .map(|tweets| start_x_accounts(&database, &tweets.ipfs_gateway, &cancel))
+        .transpose()?;
     let tweets: Option<JoinHandle<()>> = settings
         .tweets
         .map(|tweets| start_tweets(&database, tweets, &cancel))
@@ -190,6 +196,9 @@ async fn main() -> Result<()> {
         let _ = task.await; // its failure is already logged
     }
     if let Some(task) = tweets {
+        let _ = task.await; // same
+    }
+    if let Some(task) = x_accounts {
         let _ = task.await; // same
     }
     if let Some(task) = webhook {
@@ -365,6 +374,26 @@ fn start_tweets(
     Ok(tokio::spawn(async move {
         if let Err(e) = checks.await {
             error!(error = %e, "the tweet verification died: tokens are still stored");
+        }
+    }))
+}
+
+/// Reads the X account every new token names, in its own task.
+fn start_x_accounts(
+    database: &Database,
+    ipfs_gateway: &str,
+    cancel: &CancellationToken,
+) -> Result<JoinHandle<()>> {
+    let store: MongoXAccountStore = MongoXAccountStore::new(database);
+    let accounts: IpfsClient =
+        IpfsClient::new(ipfs_gateway).context("cannot create the HTTP client")?;
+    let stop: CancellationToken = cancel.clone();
+    let rounds: JoinHandle<()> =
+        tokio::spawn(async move { run_x_accounts(store, accounts, &stop).await });
+    // Watched by another task, so that a crash is logged when it happens and not at the stop.
+    Ok(tokio::spawn(async move {
+        if let Err(e) = rounds.await {
+            error!(error = %e, "the reading of the X accounts died: the rest goes on");
         }
     }))
 }
