@@ -4,7 +4,7 @@
 //! ```text
 //!  TokenSink (trait) ◄── MongoTokenSink          `tokens`          upsert on `mint`, `$setOnInsert`
 //!  SnapshotSink (trait) ◄── MongoSnapshotWriter  `curvesnapshots`  insert, unique `{token, capturedAt}`
-//!  MongoPaperStore                               `paperpositions`, `papertrades`  one position per signal
+//!  PaperStorage (trait) ◄── MongoPaperStore      `paperpositions`, `papertrades`  one position per signal
 //!  MongoCurveReader                              `curvesnapshots`  reads the points a simulation needs
 //!  unique_*_index_exists                         start-up guards (refuse to run without the index)
 //!  wait_until_ready                              bounded wait for a start-up condition
@@ -12,6 +12,7 @@
 mod curve_reader;
 mod curve_snapshots;
 mod indexes;
+mod paper_storage;
 mod paper_store;
 mod snapshot_sink;
 mod token_sink;
@@ -26,6 +27,7 @@ pub(crate) use indexes::{
 pub use indexes::{
     unique_mint_index_exists, unique_paper_indexes_exist, unique_snapshot_index_exists,
 };
+pub use paper_storage::PaperStorage;
 pub use paper_store::{MongoPaperStore, PaperSignal, PaperStoreError, SaveOutcome};
 pub use snapshot_sink::SnapshotSink;
 pub use token_sink::{RecordOutcome, SinkError, TokenSink};

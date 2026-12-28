@@ -9,10 +9,13 @@ mod common;
 
 use chrono::{DateTime, TimeZone, Utc};
 use common::empty_database;
-use memecoin_core::{CurveState, ExitReason, Fill, Leg, PaperOutcome, Unevaluable};
+use memecoin_core::{
+    CurveState, ExitReason, Fill, Leg, PaperOutcome, Unevaluable, ValidPaperConfig,
+};
+use memecoin_worker::handlers::PaperDesk;
 use memecoin_worker::repositories::{
-    MongoCurveReader, MongoPaperStore, MongoSnapshotWriter, PaperSignal, PaperStoreError,
-    SaveOutcome, unique_paper_indexes_exist,
+    MongoCurveReader, MongoPaperStore, MongoSnapshotWriter, PaperSignal, PaperStorage,
+    PaperStoreError, SaveOutcome, unique_paper_indexes_exist,
 };
 use mongodb::bson::{Document, doc};
 use mongodb::options::IndexOptions;
@@ -280,6 +283,62 @@ async fn two_signals_on_one_token_are_two_positions() {
     };
     store.save(&later, &open()).await.unwrap();
     assert_eq!(count(&db, "paperpositions").await, 2);
+    db.drop().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs MONGODB_TEST_URI"]
+async fn only_the_open_positions_are_given_back() {
+    let db = scratch_database("paperopen").await;
+    let store = MongoPaperStore::new(&db);
+    store.save(&signal(), &open()).await.unwrap();
+    let ended = PaperSignal {
+        at: SIGNAL_AT + 1,
+        ..signal()
+    };
+    store.save(&ended, &closed()).await.unwrap();
+    // Not written by this worker: skipped, it must not hide the others.
+    db.collection::<Document>("paperpositions")
+        .insert_one(doc! { "mint": "bad", "status": "open" })
+        .await
+        .unwrap();
+    assert_eq!(store.open_signals().await.unwrap(), [signal()]);
+    db.drop().await.unwrap();
+}
+
+/// From stored snapshots to a closed position, with a restart in the middle.
+#[tokio::test]
+#[ignore = "needs MONGODB_TEST_URI"]
+async fn a_position_is_simulated_from_the_stored_curve_across_a_restart() {
+    let db = scratch_database("paperdesk").await;
+    let tokens = db.collection::<Document>("tokens");
+    tokens.insert_one(doc! { "mint": MINT }).await.unwrap();
+    let writer = MongoSnapshotWriter::new(&db);
+    for (after, sol) in [(1, 0_u64), (30, 15)] {
+        let virtual_token_reserves = 1_073_000_000_000_000 / (30 + sol) * 30;
+        let state = CurveState {
+            virtual_sol_reserves: (30 + sol) * 1_000_000_000,
+            virtual_token_reserves,
+            real_sol_reserves: sol * 1_000_000_000,
+            real_token_reserves: virtual_token_reserves - 279_900_000_000_000,
+            complete: false,
+        };
+        let at = Utc.timestamp_opt(1_800_000_000 + after, 0).unwrap();
+        writer.write(MINT, at, &state).await.unwrap();
+    }
+
+    let config = ValidPaperConfig::default();
+    let mut desk = PaperDesk::new(MongoPaperStore::new(&db), config);
+    desk.add(signal());
+    desk.tick(SIGNAL_AT + 20).await;
+    assert_eq!(only_position(&db).await.get_str("status").unwrap(), "open");
+
+    let mut restarted = PaperDesk::new(MongoPaperStore::new(&db), config);
+    restarted.tick(SIGNAL_AT + 45).await;
+    assert_eq!(restarted.stats().closed, 1);
+    let position = only_position(&db).await;
+    assert_eq!(position.get_str("exitReason").unwrap(), "takeProfit");
+    assert_eq!(count(&db, "papertrades").await, 2);
     db.drop().await.unwrap();
 }
 

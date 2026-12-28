@@ -2,13 +2,16 @@
 //! No business rule here: it only starts things and stops them.
 
 use anyhow::{Context, Result};
+use memecoin_core::ValidPaperConfig;
 use memecoin_worker::config::{Settings, without_secrets, ws_host_for_logs};
 use memecoin_worker::handlers::{
-    FeedConfig, IngestConfig, SINK_TIMEOUT, ingest_and_follow, run_ingestion,
+    FeedConfig, IngestConfig, PaperStats, SIGNAL_QUEUE, SINK_TIMEOUT, SignalSender, SignalSink,
+    ingest_and_follow, run_ingestion, run_paper, signal_channel,
 };
 use memecoin_worker::repositories::{
-    MongoSnapshotWriter, MongoTokenSink, Readiness, WaitSchedule, unique_mint_index_exists,
-    unique_snapshot_index_exists, wait_until_ready,
+    MongoPaperStore, MongoSnapshotWriter, MongoTokenSink, Readiness, WaitSchedule,
+    unique_mint_index_exists, unique_paper_indexes_exist, unique_snapshot_index_exists,
+    wait_until_ready,
 };
 use memecoin_worker::services::BreakerConfig;
 use mongodb::Client;
@@ -18,8 +21,9 @@ use mongodb::options::ClientOptions;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
-use tracing::info;
+use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -71,10 +75,22 @@ async fn main() -> Result<()> {
     {
         return Ok(());
     }
+    let paper_indexes = || unique_paper_indexes_exist(&database);
+    if settings.paper.is_some()
+        && !wait_for_index(
+            "paperpositions.{mint, signalAt} and papertrades.{positionId, side}",
+            paper_indexes,
+            &cancel,
+        )
+        .await?
+    {
+        return Ok(());
+    }
     info!(
         database = %settings.mongodb_database,
         ws_host = %ws_host_for_logs(&settings.pumpportal_ws_url),
         curve_snapshots = settings.snapshots.is_some(),
+        paper_trading = settings.paper.is_some(),
         "worker starting (read-only: it never signs nor sends a transaction)"
     );
 
@@ -87,7 +103,14 @@ async fn main() -> Result<()> {
         sink_breaker: BreakerConfig::default(),
         sink_timeout: SINK_TIMEOUT,
     };
-    let tokens = MongoTokenSink::new(&database);
+    let (signals, paper) = match settings.paper {
+        None => (None, None),
+        Some(paper) => {
+            let (signals, task) = start_paper(&database, paper, &cancel);
+            (Some(signals), Some(task))
+        }
+    };
+    let tokens = SignalSink::new(MongoTokenSink::new(&database), signals);
     match &settings.snapshots {
         None => run_ingestion(&config, &tokens, &cancel).await,
         Some(snapshots) => {
@@ -100,8 +123,30 @@ async fn main() -> Result<()> {
             ingest_and_follow(&config, tokens, feed, snapshots, &cancel).await;
         }
     }
+    if let Some(task) = paper {
+        let _ = task.await; // its failure is already logged
+    }
     info!("worker stopped");
     Ok(())
+}
+
+/// Starts the simulation in its own task: if it dies, the tokens and their curves are still stored.
+fn start_paper(
+    database: &Database,
+    config: ValidPaperConfig,
+    cancel: &CancellationToken,
+) -> (SignalSender, JoinHandle<()>) {
+    let (sender, signals) = signal_channel(SIGNAL_QUEUE);
+    let (store, cancel) = (MongoPaperStore::new(database), cancel.clone());
+    let simulation: JoinHandle<PaperStats> =
+        tokio::spawn(async move { run_paper(store, config, signals, &cancel).await });
+    // Watched by a second task, so that a crash is logged when it happens and not at the stop.
+    let task = tokio::spawn(async move {
+        if let Err(e) = simulation.await {
+            error!(error = %e, "the paper trading died: tokens and curves are still stored");
+        }
+    });
+    (sender, task)
 }
 
 /// Waits for an index the API may still be creating. `false`: stopped meanwhile. An index still

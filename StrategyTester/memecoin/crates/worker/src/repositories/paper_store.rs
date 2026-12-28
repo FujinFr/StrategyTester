@@ -12,15 +12,17 @@
 //! Every step can be repeated, and the final status is written last: after a crash the position is
 //! still `open`, and saving it again completes it. A final status never changes afterwards.
 
-use memecoin_core::{Fill, PaperOutcome};
+use futures_util::TryStreamExt;
+use memecoin_core::{CurvePoint, Fill, PaperOutcome};
 use mongodb::bson::{self, Document, doc, oid::ObjectId};
 use mongodb::error::ErrorKind;
 use mongodb::options::ReturnDocument;
 use mongodb::results::UpdateResult;
 use mongodb::{Collection, Database};
 use thiserror::Error;
+use tracing::error;
 
-use super::{PAPER_POSITIONS_COLLECTION, PAPER_TRADES_COLLECTION};
+use super::{MongoCurveReader, PAPER_POSITIONS_COLLECTION, PAPER_TRADES_COLLECTION, PaperStorage};
 use crate::models::{
     PaperPositionDoc, PaperTradeDoc, TradeSide, date_from_secs, exit_reason_name,
     u64_to_decimal128, unevaluable_name,
@@ -77,6 +79,7 @@ impl From<mongodb::error::Error> for PaperStoreError {
 pub struct MongoPaperStore {
     positions: Collection<Document>,
     trades: Collection<PaperTradeDoc>,
+    curves: MongoCurveReader,
 }
 
 impl MongoPaperStore {
@@ -84,6 +87,7 @@ impl MongoPaperStore {
         Self {
             positions: database.collection(PAPER_POSITIONS_COLLECTION),
             trades: database.collection(PAPER_TRADES_COLLECTION),
+            curves: MongoCurveReader::new(database),
         }
     }
 
@@ -181,6 +185,54 @@ impl MongoPaperStore {
             Err(e) => Err(e.into()),
         }
     }
+}
+
+impl PaperStorage for MongoPaperStore {
+    async fn open_signals(&self) -> Result<Vec<PaperSignal>, PaperStoreError> {
+        let open: Vec<Document> = self
+            .positions
+            .find(doc! { "status": "open" })
+            .await?
+            .try_collect()
+            .await?;
+        Ok(open.into_iter().filter_map(signal_of).collect())
+    }
+
+    async fn points(
+        &self,
+        mint: &str,
+        from: u64,
+        to: u64,
+    ) -> Result<Vec<CurvePoint>, PaperStoreError> {
+        self.curves.points(mint, from, to).await
+    }
+
+    async fn save(
+        &self,
+        signal: &PaperSignal,
+        outcome: &PaperOutcome,
+    ) -> Result<SaveOutcome, PaperStoreError> {
+        // The inherent method of the same name (inherent methods win over trait methods).
+        MongoPaperStore::save(self, signal, outcome).await
+    }
+}
+
+/// `None`, with an error line, for a document this worker cannot have written: one bad position must
+/// not keep all the others from being resumed.
+fn signal_of(document: Document) -> Option<PaperSignal> {
+    let id: Option<ObjectId> = document.get_object_id("_id").ok();
+    let position: PaperPositionDoc = bson::from_document(document)
+        .inspect_err(|e| error!(error = %e, ?id, "unreadable open position: not resumed"))
+        .ok()?;
+    let Ok(at) = u64::try_from(position.signal_at.timestamp_millis() / 1_000) else {
+        error!(?id, "open position dated before 1970: not resumed");
+        return None;
+    };
+    Some(PaperSignal {
+        mint: position.mint,
+        at,
+        reasons: position.decision_reasons,
+    })
 }
 
 struct StoredPosition {
