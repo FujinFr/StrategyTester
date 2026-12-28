@@ -65,8 +65,8 @@ pub enum DecodeError {
     TooShort { len: usize, need: usize },
     #[error("not a bonding-curve account: wrong discriminator")]
     BadDiscriminator,
-    #[error("invalid `complete` flag: {0} (expected 0 or 1)")]
-    BadCompleteFlag(u8),
+    #[error("invalid flag: {0} (expected 0 or 1)")]
+    BadFlag(u8),
 }
 
 /// Decodes the bytes of a `BondingCurve` account. Pure; trailing bytes after the known layout are
@@ -97,28 +97,31 @@ pub fn decode_bonding_curve(data: &[u8]) -> Result<DecodedCurve, DecodeError> {
 
 /// `true` for the two ways a SOL-quoted curve can name its quote; anything else is not SOL
 /// (the safe side: an unknown quote is ignored, never priced as SOL).
-fn is_sol_quote(mint: [u8; PUBKEY_LEN]) -> bool {
+pub(super) fn is_sol_quote(mint: [u8; PUBKEY_LEN]) -> bool {
     mint == DEFAULT_PUBKEY || mint == WRAPPED_SOL_MINT
 }
 
-fn read_u64(data: &[u8], offset: usize) -> Result<u64, DecodeError> {
+pub(super) fn read_u64(data: &[u8], offset: usize) -> Result<u64, DecodeError> {
     read_array::<8>(data, offset).map(u64::from_le_bytes)
 }
 
-fn read_bool(data: &[u8], offset: usize) -> Result<bool, DecodeError> {
+pub(super) fn read_bool(data: &[u8], offset: usize) -> Result<bool, DecodeError> {
     match read_array::<1>(data, offset)? {
         [0] => Ok(false),
         [1] => Ok(true),
-        [other] => Err(DecodeError::BadCompleteFlag(other)),
+        [other] => Err(DecodeError::BadFlag(other)),
     }
 }
 
-fn read_pubkey(data: &[u8], offset: usize) -> Result<[u8; PUBKEY_LEN], DecodeError> {
+pub(super) fn read_pubkey(data: &[u8], offset: usize) -> Result<[u8; PUBKEY_LEN], DecodeError> {
     read_array::<PUBKEY_LEN>(data, offset)
 }
 
 /// `N` bytes at `offset`, or `TooShort` — never an out-of-bounds panic.
-fn read_array<const N: usize>(data: &[u8], offset: usize) -> Result<[u8; N], DecodeError> {
+pub(super) fn read_array<const N: usize>(
+    data: &[u8],
+    offset: usize,
+) -> Result<[u8; N], DecodeError> {
     offset
         .checked_add(N)
         .and_then(|end| data.get(offset..end))
