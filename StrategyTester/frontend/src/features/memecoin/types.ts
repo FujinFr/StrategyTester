@@ -367,6 +367,15 @@ export interface ReputationDto {
   parts: ReputationPartDto[];
 }
 
+/** The X account a token names, and who else names it. Written by the creator: it proves no link with the account. */
+export interface AnnouncedXAccountDto {
+  /** Lower case, without @. */
+  handle: string;
+  otherCreators: number;
+  /** Tokens of those other creators. */
+  otherTokens: number;
+}
+
 /** GET /api/memecoin/tokens/:mint/creator. */
 export interface TokenCreatorDto {
   creator: string;
@@ -376,4 +385,6 @@ export interface TokenCreatorDto {
   observedSince: string;
   /** null under 3 known tokens, or until it is computed. */
   reputation: ReputationDto | null;
+  /** null when the metadata name none, or were not read. */
+  xAccount: AnnouncedXAccountDto | null;
 }

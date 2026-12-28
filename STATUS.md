@@ -122,7 +122,7 @@ Une note sur 100 compare le moment présent à son propre passé : prix du SOL (
 
 ### Le passé du créateur
 
-Pour les autres tokens du même créateur, la page montre la part rejetée par les filtres, le score moyen et la part où il a vendu tôt. Sous 3 tokens connus, l'outil répond qu'il n'a pas assez de recul. Il ne connaît que ce qu'il a observé depuis sa mise en route, et ce passé ne change pas le score du token.
+Pour les autres tokens du même créateur, la page montre la part rejetée par les filtres, le score moyen et la part où il a vendu tôt. Elle dit aussi combien d'autres créateurs annoncent le même compte X. Sous 3 tokens connus, l'outil répond qu'il n'a pas assez de recul. Il ne connaît que ce qu'il a observé depuis sa mise en route, et ce passé ne change pas le score du token.
 
 ### La vérification de tweets
 

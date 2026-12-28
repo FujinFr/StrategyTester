@@ -13,7 +13,8 @@ export const PROLIFIC: TokenCreatorDto = {
       { measure: 'earlySales', value: null, sample: 2, text: 'plus de la moitié revendue en quelques minutes : pas assez de recul (2 sur 3 tokens)' },
     ],
   },
+  xAccount: { handle: 'lamiscope', otherCreators: 3, otherTokens: 5 },
 };
 
 /** The first token the database sees from this creator. */
-export const NEWCOMER: TokenCreatorDto = { ...PROLIFIC, knownTokens: 1, reputation: null };
+export const NEWCOMER: TokenCreatorDto = { ...PROLIFIC, knownTokens: 1, reputation: null, xAccount: null };
