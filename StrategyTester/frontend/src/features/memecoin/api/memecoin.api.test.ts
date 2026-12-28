@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
-import { fetchMarketHype, fetchPerformance, fetchPortfolio, fetchPosition, fetchPositions, fetchToken, fetchTokenHistory, fetchTokens, fetchTweetVerifications, fetchWalletTrades, fetchWatchedWallets } from './memecoin.api';
+import { fetchMarketHype, fetchPerformance, fetchPortfolio, fetchPosition, fetchPositions, fetchToken, fetchTokenCreator, fetchTokenHistory, fetchTokens, fetchTweetVerifications, fetchWalletTrades, fetchWatchedWallets } from './memecoin.api';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const page = { items: [], nextCursor: null };
@@ -86,6 +86,12 @@ describe('memecoin api client (relative URLs through the shared http client)', (
     const spy = spyFetch(json(200, { score: null }));
     await expect(fetchMarketHype()).resolves.toEqual({ score: null });
     expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/market/hype');
+  });
+
+  it('fetchTokenCreator: under the token, the mint cannot escape its path segment', async () => {
+    const spy = spyFetch(json(200, { knownTokens: 1 }));
+    await fetchTokenCreator('../x');
+    expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/tokens/..%2Fx/creator');
   });
 
   it('fetchTweetVerifications: under the token, the mint cannot escape its path segment', async () => {

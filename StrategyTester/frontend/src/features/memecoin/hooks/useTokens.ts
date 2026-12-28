@@ -4,9 +4,9 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type { TimeSeriesPoint } from '@/common/components';
-import { fetchOpportunities, fetchToken, fetchTokenHistory, fetchTokens } from '../api/memecoin.api';
+import { fetchOpportunities, fetchToken, fetchTokenCreator, fetchTokenHistory, fetchTokens } from '../api/memecoin.api';
 import type { CurveSnapshotDto, TokenStatus } from '../types';
-import { isTokenNotFound, LIVE_REFRESH_MS, refreshInterval, toPriceSeries, toSolReservesSeries, waitAtLeast } from '../utils/tokens';
+import { IDLE_REFRESH_MS, isTokenNotFound, LIVE_REFRESH_MS, refreshInterval, toPriceSeries, toSolReservesSeries, waitAtLeast } from '../utils/tokens';
 import { CURSOR_PAGING, refreshFirstPage } from './cursor-paging';
 
 export function useTokens(status?: TokenStatus) {
@@ -39,6 +39,17 @@ export function useToken(mint: string) {
     queryFn: () => fetchToken(mint),
     enabled: mint !== '',
     refetchInterval: ({ state }) => (isTokenNotFound(state.error) ? false : waitAtLeast(state.error, refreshInterval(state.data, Date.now()))),
+  });
+}
+
+/** The creator changes slowly: asked again every minute, as often as the worker computes. `enabled`: see `useTokenHistory`. */
+export function useTokenCreator(mint: string, enabled = true) {
+  return useQuery({
+    queryKey: ['memecoin', 'token-creator', mint],
+    queryFn: () => fetchTokenCreator(mint),
+    staleTime: IDLE_REFRESH_MS,
+    enabled: enabled && mint !== '',
+    refetchInterval: ({ state }) => waitAtLeast(state.error, 2 * IDLE_REFRESH_MS),
   });
 }
 

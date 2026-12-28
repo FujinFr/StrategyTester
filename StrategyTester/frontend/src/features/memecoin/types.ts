@@ -345,3 +345,28 @@ export interface HypeDto {
   score: number | null;
   parts: HypePartDto[];
 }
+
+/** Mirror of memecoin/api REPUTATION_MEASURES. */
+export type ReputationMeasure = 'rejected' | 'averageScore' | 'earlySales';
+
+/** One measure made on the latest tokens of a creator. */
+export interface ReputationPartDto {
+  measure: ReputationMeasure;
+  /** Share in basis points (rejected, earlySales) or score out of 100 (averageScore); null: too few tokens analysed. */
+  value: number | null;
+  /** Tokens the measure is known for. */
+  sample: number;
+  /** One French sentence. */
+  text: string;
+}
+
+/** GET /api/memecoin/tokens/:mint/creator. */
+export interface TokenCreatorDto {
+  creator: string;
+  /** This token included. */
+  knownTokens: number;
+  /** ISO 8601 instant of the oldest token of the database: what came before is unknown. */
+  observedSince: string;
+  /** null under 3 known tokens, or until it is computed. */
+  reputation: { computedAt: string; parts: ReputationPartDto[] } | null;
+}
