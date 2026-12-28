@@ -6,6 +6,7 @@
 //!  SnapshotSink (trait) ◄── MongoSnapshotWriter  `curvesnapshots`  insert, unique `{token, capturedAt}`
 //!  PaperStorage (trait) ◄── MongoPaperStore      `paperpositions`, `papertrades`  one position per signal
 //!  MongoPerformanceStore                         `paperpositions` → `paperperformances`, one report
+//!  MongoHypeStore                                `tokens`, `tokenassessments` → `markethypes`, one report
 //!  MongoCurveReader                              `curvesnapshots`  reads the points a simulation needs
 //!  AssessmentStorage (trait) ◄── MongoAssessmentStore  `tokenassessments`, `tokens.status`  one verdict per token
 //!  TweetStorage (trait) ◄── MongoTweetStore      `tweetverifications`  takes the requests, writes the reports
@@ -17,6 +18,7 @@
 mod assessment_store;
 mod curve_reader;
 mod curve_snapshots;
+mod hype_store;
 mod indexes;
 mod paper_storage;
 mod paper_store;
@@ -32,10 +34,12 @@ mod watched_wallets;
 pub use assessment_store::{AssessmentStorage, MongoAssessmentStore};
 pub use curve_reader::MongoCurveReader;
 pub use curve_snapshots::{MongoSnapshotWriter, WriteError, WriteOutcome};
+pub use hype_store::MongoHypeStore;
 pub(crate) use indexes::{
-    ASSESSMENTS_COLLECTION, JOBS_COLLECTION, PAPER_PERFORMANCES_COLLECTION,
-    PAPER_POSITIONS_COLLECTION, PAPER_TRADES_COLLECTION, SNAPSHOTS_COLLECTION, TOKENS_COLLECTION,
-    TWEET_VERIFICATIONS_COLLECTION, WALLET_TRADES_COLLECTION, WATCHED_WALLETS_COLLECTION,
+    ASSESSMENTS_COLLECTION, JOBS_COLLECTION, MARKET_HYPES_COLLECTION,
+    PAPER_PERFORMANCES_COLLECTION, PAPER_POSITIONS_COLLECTION, PAPER_TRADES_COLLECTION,
+    SNAPSHOTS_COLLECTION, TOKENS_COLLECTION, TWEET_VERIFICATIONS_COLLECTION,
+    WALLET_TRADES_COLLECTION, WATCHED_WALLETS_COLLECTION,
 };
 pub use indexes::{
     unique_assessment_index_exists, unique_mint_index_exists, unique_paper_indexes_exist,

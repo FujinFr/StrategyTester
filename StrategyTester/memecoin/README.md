@@ -35,7 +35,7 @@ cargo run -p memecoin-worker                         # dans un autre terminal, .
 | Variables | Ce qu'elles activent |
 |---|---|
 | `MONGODB_URI`, `ADMIN_API_TOKEN`, `HELIUS_WEBHOOK_AUTH_SECRET` (32 caractères au moins) | obligatoires pour l'API ; sans rien d'autre, le worker enregistre les nouveaux tokens |
-| `HELIUS_WS_URL` | courbes en direct, filtres, score, page Opportunités |
+| `HELIUS_WS_URL` | courbes en direct, filtres, score, page Opportunités ; sans elle, pas de note de hype (volume jamais mesuré) |
 | `PAPER_ENABLED=true` | en plus : une position simulée par nouveau token, page Résultats |
 | `HELIUS_API_KEY`, `PUBLIC_BASE_URL`, `HELIUS_WEBHOOK_SYNC=true` | achats des portefeuilles suivis : le worker crée le webhook Helius |
 | `TWEET_LOOKUP_PROVIDER` (`oembed` par défaut) | vérification des tweets ; `none` l'éteint |
