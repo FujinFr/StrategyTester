@@ -10,6 +10,7 @@ use memecoin_worker::handlers::{
     ingest_and_follow, run_ingestion, run_paper, run_performance, run_tweet_verifications,
     signal_channel,
 };
+use memecoin_worker::integrations::ipfs::IpfsClient;
 use memecoin_worker::integrations::oembed::{OEMBED_URL, OembedClient};
 use memecoin_worker::repositories::{
     MongoPaperStore, MongoPerformanceStore, MongoSnapshotWriter, MongoTokenSink, MongoTweetStore,
@@ -183,9 +184,11 @@ fn start_tweets(
 ) -> Result<JoinHandle<()>> {
     let store = MongoTweetStore::new(database);
     let lookup = OembedClient::new(OEMBED_URL).context("cannot create the HTTP client")?;
+    let accounts =
+        IpfsClient::new(&settings.ipfs_gateway).context("cannot create the HTTP client")?;
     let stop: CancellationToken = cancel.clone();
     let checks: JoinHandle<()> = tokio::spawn(async move {
-        run_tweet_verifications(store, lookup, settings.known_accounts, &stop).await;
+        run_tweet_verifications(store, lookup, accounts, settings.known_accounts, &stop).await;
     });
     // Watched by another task, so that a crash is logged when it happens and not at the stop.
     Ok(tokio::spawn(async move {

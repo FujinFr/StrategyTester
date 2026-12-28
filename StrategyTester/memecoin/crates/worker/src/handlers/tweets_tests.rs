@@ -5,11 +5,12 @@ use memecoin_core::Verdict;
 use mongodb::bson::{self, oid::ObjectId};
 
 use super::tweets::*;
+use crate::integrations::ipfs::AnnouncedAccounts;
 use crate::integrations::oembed::TweetLookup;
 use crate::models::TweetRequestDoc;
 use crate::repositories::{CheckedTweet, TokenIdentity, TweetStorage};
 use chrono::{DateTime, Utc};
-use memecoin_core::{Finding, Handle, Lookup, TweetRef};
+use memecoin_core::{Announced, Finding, Handle, Lookup, TweetRef};
 use mongodb::error::Error;
 use tokio_util::sync::CancellationToken;
 
@@ -45,6 +46,16 @@ impl TweetLookup for FakeX {
     }
 }
 
+/// Every token announces this account.
+#[derive(Clone)]
+struct FakeIpfs(Announced);
+
+impl AnnouncedAccounts for FakeIpfs {
+    async fn announced(&self, _: &str) -> Announced {
+        self.0.clone()
+    }
+}
+
 fn request(attempts: i64) -> TweetRequestDoc {
     TweetRequestDoc {
         id: ObjectId::new(),
@@ -65,12 +76,21 @@ fn found(author: &str, text: &str) -> Lookup {
 
 /// Runs the loop long enough (paused clock) to answer every request, then stops it.
 async fn answers(store: FakeStore, requests: Vec<TweetRequestDoc>, x: Lookup) -> Vec<CheckedTweet> {
+    answers_with(store, requests, x, Announced::Nobody).await
+}
+
+async fn answers_with(
+    store: FakeStore,
+    requests: Vec<TweetRequestDoc>,
+    x: Lookup,
+    announced: Announced,
+) -> Vec<CheckedTweet> {
     store.due.lock().unwrap().extend(requests);
     let cancel = CancellationToken::new();
     let saved = store.saved.clone();
     let known = vec![Handle::new("elonmusk").unwrap()];
     tokio::join!(
-        run_tweet_verifications(store, FakeX(x), known, &cancel),
+        run_tweet_verifications(store, FakeX(x), FakeIpfs(announced), known, &cancel),
         async {
             tokio::time::sleep(TWEET_TICK * 10).await;
             cancel.cancel();
@@ -80,15 +100,56 @@ async fn answers(store: FakeStore, requests: Vec<TweetRequestDoc>, x: Lookup) ->
     saved.clone()
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_found_tweet_is_compared_with_the_stored_token_and_done() {
-    let store = FakeStore {
+fn store_with_token(metadata_cid: Option<&str>) -> FakeStore {
+    FakeStore {
         token: Some(TokenIdentity {
             symbol: "PEPE".into(),
             created_at: bson::DateTime::from_millis(TWEET_MS + 60_000),
+            metadata_cid: metadata_cid.map(str::to_owned),
         }),
         ..FakeStore::default()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_account_of_the_token_that_names_it_back_is_authentic() {
+    let jack = || Announced::Account(Handle::new("jack").unwrap());
+    let verdict = async |cid, x| {
+        let store = store_with_token(cid);
+        let checked = answers_with(store, vec![request(1)], x, jack()).await;
+        checked[0].report.verdict
     };
+    assert_eq!(
+        verdict(Some("cid"), found("jack", MINT)).await,
+        Verdict::Authentic
+    );
+    assert_eq!(
+        verdict(Some("cid"), found("jack", "$PEPE")).await,
+        Verdict::Unverifiable
+    );
+    // no metadata stored: nobody is announced
+    assert_eq!(
+        verdict(None, found("jack", MINT)).await,
+        Verdict::Unverifiable
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn unread_metadata_is_asked_again_then_reported_as_unread() {
+    let requests = vec![request(1), request(MAX_ATTEMPTS)];
+    let store = store_with_token(Some("cid"));
+    let checked = answers_with(store, requests, found("jack", MINT), Announced::Unavailable).await;
+    assert!(checked[0].retry_at.is_some());
+    assert_eq!(checked[1].retry_at, None);
+    let unread = Finding::AnnouncedUnread {
+        author: Handle::new("jack").unwrap(),
+    };
+    assert!(checked.iter().all(|c| c.report.findings[0] == unread));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_found_tweet_is_compared_with_the_stored_token_and_done() {
+    let store = store_with_token(None);
     let asked = TweetRequestDoc {
         account: Some("ElonMusk".into()),
         ..request(1)

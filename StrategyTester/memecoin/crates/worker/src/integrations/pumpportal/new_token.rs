@@ -17,6 +17,7 @@
 use serde_json::{Map, Value};
 use thiserror::Error;
 
+use crate::integrations::ipfs::ipfs_cid;
 use crate::utils::text::snippet;
 
 /// Longest `name` / `symbol` accepted. On-chain they are far shorter; this only stops absurd input
@@ -43,6 +44,9 @@ pub struct NewTokenEvent {
     /// are followed. `None` when absent, unusable, or when the event names another `pool`: the
     /// token is stored all the same, only its curve is not followed.
     pub bonding_curve: Option<String>,
+    /// IPFS identifier of the metadata JSON (`uri`), never the address itself: the creator chooses
+    /// it, and the worker must not call a server a stranger chose. `None` when it holds none.
+    pub metadata_cid: Option<String>,
 }
 
 /// Why a message was not turned into a token. None of these is fatal: the loop logs and moves on.
@@ -118,6 +122,11 @@ pub fn parse_new_token(text: &str) -> Result<NewTokenEvent, ParseError> {
         symbol,
         creator: creator.to_owned(),
         bonding_curve: pump_fun_curve(object),
+        metadata_cid: object
+            .get("uri")
+            .and_then(Value::as_str)
+            .and_then(ipfs_cid)
+            .map(str::to_owned),
     })
 }
 
@@ -205,7 +214,7 @@ mod tests {
 "mint":"{MINT}","traderPublicKey":"{CREATOR}","txType":"create","initialBuy":59141732.283464,
 "bondingCurveKey":"{CURVE}","vTokensInBondingCurve":1013858267.716536,
 "vSolInBondingCurve":31.749999999999982,"marketCapSol":31.31,"name":"Frog Coin","symbol":"FROG",
-"uri":"https://ipfs.io/ipfs/Qmexample","pool":"pump"}}"#
+"uri":"https://ipfs.io/ipfs/QmPRr4EMmAqukrEYhm2o3yoaBLtHTugdRk17HpWEY32vCK","pool":"pump"}}"#
         )
     }
 
@@ -220,6 +229,7 @@ mod tests {
                 symbol: "FROG".into(),
                 creator: CREATOR.into(),
                 bonding_curve: Some(CURVE.into()),
+                metadata_cid: Some("QmPRr4EMmAqukrEYhm2o3yoaBLtHTugdRk17HpWEY32vCK".into()),
             }
         );
     }

@@ -129,6 +129,7 @@ mod tests {
             symbol: "S".into(),
             creator: "C".into(),
             bonding_curve: Some(format!("curve of {mint}")),
+            metadata_cid: None,
         }
     }
 

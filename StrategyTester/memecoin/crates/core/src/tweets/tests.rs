@@ -33,7 +33,7 @@ fn token() -> TokenClaim<'static> {
 fn claim<'a>(tweet: &'a TweetRef, known_accounts: &'a [Handle]) -> TweetClaim<'a> {
     TweetClaim {
         tweet,
-        announced: None,
+        announced: &Announced::Nobody,
         known_accounts,
         token: Some(token()),
         was_found_before: false,
@@ -276,9 +276,9 @@ fn a_real_tweet_that_ignores_the_token_is_not_a_green_light() {
 #[test]
 fn authentic_needs_the_account_of_the_token_and_its_address() {
     let tweet = tweet_posted_at(TOKEN_CREATED_MS + 7_200_000, Some("pepe"));
-    let announced = handle("pepe");
+    let announced = Announced::Account(handle("pepe"));
     let by_the_token = TweetClaim {
-        announced: Some(&announced),
+        announced: &announced,
         ..claim(&tweet, &[])
     };
     let report = verify(&found("Pepe", MINT), &by_the_token);
@@ -320,10 +320,10 @@ fn a_bot_that_quotes_the_token_proves_nothing() {
 #[test]
 fn a_trusted_account_answers_for_itself_unless_the_link_lies() {
     let known = [handle("elonmusk")];
-    let announced = handle("pepe");
+    let announced = Announced::Account(handle("pepe"));
     let tweet = tweet_posted_at(TOKEN_CREATED_MS, None);
     let elsewhere = TweetClaim {
-        announced: Some(&announced),
+        announced: &announced,
         ..claim(&tweet, &known)
     };
     for claim in [claim(&tweet, &known), elsewhere] {
@@ -391,11 +391,11 @@ fn a_link_with_a_wrong_account_name_is_doubtful() {
 #[test]
 fn the_account_of_the_token_wins_over_the_one_of_the_link() {
     let tweet = tweet_posted_at(TOKEN_CREATED_MS, Some("nobody"));
-    let announced = handle("pepe");
+    let announced = Announced::Account(handle("pepe"));
     let report = verify(
         &found("nobody", ""),
         &TweetClaim {
-            announced: Some(&announced),
+            announced: &announced,
             ..claim(&tweet, &[])
         },
     );
@@ -424,6 +424,20 @@ fn an_imitator_who_signs_with_their_own_name_is_doubtful() {
         &claim(&tweet, &[handle("elonmusk")]),
     );
     assert_eq!(report.verdict, Verdict::Doubtful);
+}
+
+#[test]
+fn unread_metadata_is_not_taken_for_a_token_that_announces_nobody() {
+    let tweet = tweet_posted_at(TOKEN_CREATED_MS, Some("pepe"));
+    let unread = TweetClaim {
+        announced: &Announced::Unavailable,
+        ..claim(&tweet, &[])
+    };
+    let report = verify(&found("pepe", MINT), &unread);
+    assert_eq!(report.verdict, Verdict::Unverifiable);
+    assert!(report.findings[0].is_temporary());
+    let report = verify(&found("nobody", MINT), &unread);
+    assert_eq!(report.verdict, Verdict::Doubtful, "the link lies");
 }
 
 #[test]

@@ -21,6 +21,9 @@ export class Token extends Document<any> {
 
   @Prop({ type: String, enum: TOKEN_STATUSES, default: 'watched', required: true, description: 'Where the token stands in the analysis pipeline' })
   status: TokenStatus;
+
+  @Prop({ type: String, default: null, description: 'IPFS identifier (CID) of the metadata JSON written by the creator, null when unknown' })
+  metadataCid: string | null;
 }
 
 export const TokenSchema = SchemaFactory.createForClass(Token);

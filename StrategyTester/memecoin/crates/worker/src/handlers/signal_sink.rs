@@ -116,6 +116,7 @@ mod tests {
             symbol: "S".into(),
             creator: "C".into(),
             bonding_curve: bonding_curve.map(str::to_owned),
+            metadata_cid: None,
         }
     }
 

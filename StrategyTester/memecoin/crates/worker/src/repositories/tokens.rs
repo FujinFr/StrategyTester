@@ -69,6 +69,7 @@ fn token_doc_from_event(event: &NewTokenEvent, received_at: DateTime<Utc>) -> To
         creator: event.creator.clone(),
         created_at: bson::DateTime::from_millis(received_at.timestamp_millis()),
         status: TokenStatus::Watched,
+        metadata_cid: event.metadata_cid.clone(),
     }
 }
 
@@ -85,6 +86,7 @@ mod tests {
             symbol: "S".into(),
             creator: "C".into(),
             bonding_curve: Some("B".into()),
+            metadata_cid: None,
         }
     }
 
@@ -96,7 +98,15 @@ mod tests {
         keys.sort_unstable();
         assert_eq!(
             keys,
-            ["createdAt", "creator", "mint", "name", "status", "symbol"]
+            [
+                "createdAt",
+                "creator",
+                "metadataCid",
+                "mint",
+                "name",
+                "status",
+                "symbol"
+            ]
         );
         assert_eq!(doc.get_str("status").unwrap(), "watched");
     }

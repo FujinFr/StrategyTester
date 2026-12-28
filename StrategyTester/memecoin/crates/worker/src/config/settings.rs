@@ -74,6 +74,7 @@ struct RawSettings {
     paper_enabled: bool,
     paper_initial_capital_lamports: u64,
     tweet_lookup_provider: String,
+    ipfs_gateway_url: String,
     known_x_accounts: String,
 }
 
@@ -102,6 +103,8 @@ pub struct Settings {
 pub struct TweetSettings {
     /// Accounts the operator trusts; their imitations are reported.
     pub known_accounts: Vec<Handle>,
+    /// `https://host/ipfs`, where the metadata of a token is read. Public gateways close: a setting.
+    pub ipfs_gateway: String,
 }
 
 /// Settings of the paper trading.
@@ -156,8 +159,10 @@ impl Settings {
             .set_default("paper_enabled", false)?
             .set_default("paper_initial_capital_lamports", 10_000_000_000_i64)?
             .set_default("tweet_lookup_provider", "oembed")?
+            // ipfs.io and dweb.link answer 429 to every program since 2026; Filebase allows 200 requests a minute
+            .set_default("ipfs_gateway_url", "https://ipfs.filebase.io/ipfs")?
             .set_default("known_x_accounts", "")?
-            .add_source(env.try_parsing(true))
+            .add_source(env)
             .build()?
             .try_deserialize()?;
         Self::validate(raw)
@@ -308,6 +313,7 @@ fn tweet_settings(raw: &RawSettings) -> Result<Option<TweetSettings>, SettingsEr
         "none" => Ok(None),
         "oembed" => Ok(Some(TweetSettings {
             known_accounts: known_accounts(&raw.known_x_accounts)?,
+            ipfs_gateway: ipfs_gateway(&raw.ipfs_gateway_url)?,
         })),
         _ => Err(invalid("TWEET_LOOKUP_PROVIDER", "must be oembed or none")),
     }
@@ -326,6 +332,23 @@ fn known_accounts(list: &str) -> Result<Vec<Handle>, SettingsError> {
                 "must be account names separated by commas (letters, digits, _, 15 at most)",
             )
         })
+}
+
+/// A CID is added at its end: no query, no fragment.
+fn ipfs_gateway(url: &str) -> Result<String, SettingsError> {
+    let refused = || {
+        invalid(
+            "IPFS_GATEWAY_URL",
+            "must look like https://host/ipfs, without ? nor #",
+        )
+    };
+    let uri: Uri = url.parse().map_err(|_| refused())?;
+    let is_clean = uri.scheme_str() == Some("https") && !url.contains(['?', '#', '@']);
+    if is_clean {
+        Ok(url.to_owned())
+    } else {
+        Err(refused())
+    }
 }
 
 /// A websocket URL: `ws://` or `wss://` with a host. `variable` names it in the error.
@@ -394,10 +417,22 @@ mod tests {
             ["elonmusk", "pumpdotfun"].map(|name| Handle::new(name).unwrap())
         );
         // read as a number by the environment, still a name
-        assert_eq!(known_accounts("123"), [Handle::new("123").unwrap()]);
+        // names that look like numbers stay as typed
+        for name in ["123", "007", "1e5", "TRUE"] {
+            assert_eq!(known_accounts(name), [Handle::new(name).unwrap()]);
+        }
         assert_eq!(with(&[("TWEET_LOOKUP_PROVIDER", "none")]).unwrap(), None);
         assert!(with(&[("TWEET_LOOKUP_PROVIDER", "xai")]).is_err());
         assert!(with(&[("KNOWN_X_ACCOUNTS", "elon musk")]).is_err());
+        for gateway in [
+            "http://x.io/ipfs",
+            "x.io/ipfs",
+            "https://x.io/ipfs?key=1",
+            "https://user@x.io/ipfs",
+            "",
+        ] {
+            assert!(with(&[("IPFS_GATEWAY_URL", gateway)]).is_err(), "{gateway}");
+        }
     }
 
     #[test]
