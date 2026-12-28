@@ -1,6 +1,7 @@
-// Transport contract of /api/memecoin/tokens (query and path parameters).
+// Transport contract of /api/memecoin/tokens and /opportunities (query and path parameters).
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
 import { PageQueryDto } from '../../../common/pagination/dto/page-query.dto';
 import { IsIsoDateTime } from '../../../common/validators/is-iso-date-time.validator';
 import { IsSolanaAddress } from '../../../common/validators/is-solana-address.validator';
@@ -17,6 +18,15 @@ export class ListTokensQueryDto extends PageQueryDto {
   @IsOptional()
   @IsIn(TOKEN_STATUSES)
   status?: TokenStatus;
+}
+
+export class ListOpportunitiesQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ type: Number, minimum: 0, maximum: 100, default: 0, description: 'Only the tokens with at least this score' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  minScore = 0;
 }
 
 export class HistoryQueryDto extends PageQueryDto {

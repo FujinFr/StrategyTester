@@ -1,7 +1,9 @@
 // Entity → response DTO. Dates leave as ISO strings; Decimal128 leave as strings: an on-chain u64 does not
 // fit a JS number (precision is lost beyond 2^53), so the exact decimal text is the contract.
 import { decimalToString } from '../../../utils/decimal128';
-import type { CurveSnapshotDto, TokenDetailDto, TokenDto } from '../dto/tokens-response.dto';
+import type { CurveSnapshotDto, TokenDetailDto } from '../dto/tokens-response.dto';
+import type { TokenDto } from '../dto/token.dto';
+import type { AssessmentDto } from '../dto/assessment-response.dto';
 import type { ISnapshotRecord, ITokenRecord } from '../interfaces/token-records.interface';
 
 export function toTokenDto(token: ITokenRecord): TokenDto {
@@ -12,6 +14,7 @@ export function toTokenDto(token: ITokenRecord): TokenDto {
     creator: token.creator,
     createdAt: token.createdAt.toISOString(),
     status: token.status,
+    isMayhem: token.isMayhem ?? null,
   };
 }
 
@@ -26,6 +29,6 @@ export function toSnapshotDto(snapshot: ISnapshotRecord): CurveSnapshotDto {
   };
 }
 
-export function toTokenDetailDto(token: ITokenRecord, latest: ISnapshotRecord | null): TokenDetailDto {
-  return { ...toTokenDto(token), latestSnapshot: latest === null ? null : toSnapshotDto(latest) };
+export function toTokenDetailDto(token: ITokenRecord, latest: ISnapshotRecord | null, assessment: AssessmentDto | null): TokenDetailDto {
+  return { ...toTokenDto(token), latestSnapshot: latest === null ? null : toSnapshotDto(latest), assessment };
 }

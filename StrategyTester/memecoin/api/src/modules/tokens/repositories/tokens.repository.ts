@@ -7,6 +7,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model, QueryFilter, Types } from 'mongoose';
 import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
+import { descendingAfter } from '../../../common/pagination/utils/cursor.utils';
 import type { HistoryOrder, TokenStatus } from '../../../interfaces/memecoin.types';
 import { CurveSnapshot } from '../entities/curve-snapshot.entity';
 import { Token } from '../entities/token.entity';
@@ -25,13 +26,18 @@ export class TokensRepository {
       filter.status = status;
     }
     if (after !== undefined) {
-      filter.$or = [{ createdAt: { $lt: after.at } }, { createdAt: after.at, _id: { $lt: after.id } }];
+      Object.assign(filter, descendingAfter('createdAt', after));
     }
     return this.tokenModel.find(filter).sort({ createdAt: -1, _id: -1 }).limit(take).lean<ITokenRecord[]>().exec();
   }
 
   async findByMint(mint: string): Promise<ITokenRecord | null> {
     return this.tokenModel.findOne({ mint }).lean<ITokenRecord>().exec();
+  }
+
+  /** In no particular order. */
+  async findByMints(mints: string[]): Promise<ITokenRecord[]> {
+    return this.tokenModel.find({ mint: { $in: mints } }).lean<ITokenRecord[]>().exec();
   }
 
   async latestSnapshot(token: Types.ObjectId): Promise<ISnapshotRecord | null> {

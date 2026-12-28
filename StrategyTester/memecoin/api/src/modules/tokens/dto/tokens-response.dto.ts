@@ -1,26 +1,7 @@
 // Response contract of /api/memecoin/tokens. Every u64 amount is a decimal STRING (never a number).
 import { ApiProperty } from '@nestjs/swagger';
-import { TOKEN_STATUSES, type TokenStatus } from '../../../interfaces/memecoin.types';
-
-export class TokenDto {
-  @ApiProperty({ description: 'Base58 address of the token mint (business key)' })
-  mint: string;
-
-  @ApiProperty({ description: 'Display name of the token' })
-  name: string;
-
-  @ApiProperty({ description: 'Ticker symbol of the token' })
-  symbol: string;
-
-  @ApiProperty({ description: 'Base58 address of the wallet that created the token' })
-  creator: string;
-
-  @ApiProperty({ format: 'date-time', description: 'Instant the token was created on-chain (ISO 8601)' })
-  createdAt: string;
-
-  @ApiProperty({ enum: TOKEN_STATUSES, description: 'Where the token stands in the analysis pipeline' })
-  status: TokenStatus;
-}
+import { AssessmentDto } from './assessment-response.dto';
+import { TokenDto } from './token.dto';
 
 export class CurveSnapshotDto {
   @ApiProperty({ format: 'date-time', description: 'Instant the bonding-curve state was read (ISO 8601)' })
@@ -45,6 +26,9 @@ export class CurveSnapshotDto {
 export class TokenDetailDto extends TokenDto {
   @ApiProperty({ type: () => CurveSnapshotDto, nullable: true, description: 'Most recent bonding-curve snapshot, null when none was captured yet' })
   latestSnapshot: CurveSnapshotDto | null;
+
+  @ApiProperty({ type: () => AssessmentDto, nullable: true, description: 'Latest verdict on the token, null when none was given yet' })
+  assessment: AssessmentDto | null;
 }
 
 export class TokenPageDto {

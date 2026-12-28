@@ -147,7 +147,7 @@ if (!docker) {
     it('serves the documented token shape: ISO date, status, no internal field', async () => {
       const res = await get(`${TOKENS_URL}?limit=1`);
       const [item] = (res.body as PageBody).items;
-      expect(Object.keys(item!).sort()).toEqual(['createdAt', 'creator', 'mint', 'name', 'status', 'symbol']);
+      expect(Object.keys(item!).sort()).toEqual(['createdAt', 'creator', 'isMayhem', 'mint', 'name', 'status', 'symbol']);
       expect(item!.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     });
 
@@ -195,6 +195,8 @@ if (!docker) {
         creator: mintOf(100),
         createdAt: new Date(T0).toISOString(),
         status: 'rejected',
+        isMayhem: null,
+        assessment: null,
         latestSnapshot: {
           capturedAt: new Date(T0 + 6 * HOUR_MS).toISOString(),
           virtualSolReserves: U64_MAX,
@@ -218,7 +220,7 @@ if (!docker) {
     it('answers latestSnapshot null for a token without snapshot', async () => {
       const res = await get(`${TOKENS_URL}/${tokenWithoutSnapshot}`);
       expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({ mint: tokenWithoutSnapshot, latestSnapshot: null });
+      expect(res.body).toMatchObject({ mint: tokenWithoutSnapshot, latestSnapshot: null, assessment: null });
     });
 
     it('answers 404 problem+json for an unknown mint', async () => {
