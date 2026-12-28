@@ -11,12 +11,13 @@ pub fn choose_tls_provider() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rustls::crypto::CryptoProvider;
 
     #[test]
-    fn a_tls_client_can_be_built() {
+    fn a_default_provider_is_chosen_and_choosing_twice_is_harmless() {
         choose_tls_provider();
         choose_tls_provider();
-        // panics without a provider, as the websocket library does
-        let _ = rustls::ClientConfig::builder();
+        // the default the websocket library asks for: without it, the first `wss://` connection panics
+        assert!(CryptoProvider::get_default().is_some());
     }
 }
