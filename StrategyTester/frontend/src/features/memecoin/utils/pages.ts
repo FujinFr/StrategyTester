@@ -17,3 +17,8 @@ export function mergePages<T>(pages: ReadonlyArray<{ items: T[] }>, keyOf: (item
 export function isNotFound(error: unknown): boolean {
   return error instanceof HttpError && (error.status === 404 || error.status === 400);
 }
+
+/** 404 alone, for a route without a key: the worker has written nothing yet. A 400 there is a real failure. */
+export function isNotComputed(error: unknown): boolean {
+  return error instanceof HttpError && error.status === 404;
+}

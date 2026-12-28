@@ -20,7 +20,8 @@ export function StatusFilter<S extends string>({ value, statuses, labels, label 
       label={label}
       value={value ?? ''}
       onChange={(event) => onChange(statuses.find((status) => status === event.target.value))}
-      slotProps={{ select: { native: true } }}
+      // the label stays above: MUI believes an empty value is an empty field, and would draw it over "Tous"
+      slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
       sx={{ minWidth: 180 }}
     >
       <option value="">Tous</option>

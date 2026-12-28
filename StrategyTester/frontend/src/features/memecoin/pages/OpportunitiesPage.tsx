@@ -5,13 +5,15 @@ import { useNavigate } from 'react-router-dom';
 import type { NavigateFunction } from 'react-router-dom';
 import { Button, HttpErrorMessage, Loader, PageHeader } from '@/common/components';
 import { LoadMoreButton } from '../components/LoadMoreButton';
+import { MarketHypePanel } from '../components/MarketHypePanel';
 import { OpportunityTable } from '../components/OpportunityTable';
 import { StatusFilter } from '../components/StatusFilter';
+import { useMarketHype } from '../hooks/useMarket';
 import { useStatusParam } from '../hooks/useStatusParam';
 import { useOpportunities } from '../hooks/useTokens';
 import type { OpportunityDto } from '../types';
 import { MIN_SCORE_LABELS, MIN_SCORES, parseMinScore, type MinScore } from '../utils/assessment';
-import { mergePages } from '../utils/pages';
+import { isNotComputed, mergePages } from '../utils/pages';
 import { TOKENS_PATH, tokenPath, type DetailLocationState } from '../utils/tokens';
 
 export default function OpportunitiesPage() {
@@ -33,6 +35,7 @@ export default function OpportunitiesPage() {
             <Button variant="ghost" onClick={() => void navigate(TOKENS_PATH)}>← Tous les tokens</Button>
           </Stack>
         )} />
+      <MarketHype />
       <Loader active={query.isPending} label="Chargement des opportunités" />
       {query.isError && <HttpErrorMessage error={query.error} />}
       {query.data && (
@@ -44,4 +47,12 @@ export default function OpportunitiesPage() {
       )}
     </Stack>
   );
+}
+
+/** On its own: the opportunities are shown whether the hype answers or not. */
+function MarketHype() {
+  const { data, error, isPending, dataUpdatedAt, errorUpdatedAt } = useMarketHype();
+  if (isPending) return <Loader active label="Chargement de la hype du marché" />;
+  if (data === undefined && !isNotComputed(error)) return <HttpErrorMessage error={error} />;
+  return <MarketHypePanel hype={data ?? null} checkedAt={Math.max(dataUpdatedAt, errorUpdatedAt)} />;
 }

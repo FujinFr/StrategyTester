@@ -321,3 +321,27 @@ export interface WalletTradePageDto {
   items: WalletTradeDto[];
   nextCursor: string | null;
 }
+
+/** Mirror of memecoin/api HYPE_MEASURES. */
+export type HypeMeasure = 'solPrice' | 'creations' | 'tokenVolume';
+
+/** What one measure brings to the hype. */
+export interface HypePartDto {
+  measure: HypeMeasure;
+  /** 0 when the measure is missing: `text` says why. */
+  points: number;
+  max: number;
+  /** Now over the average of its own history (10000 = as usual); null when it cannot be compared. */
+  ratioBps: number | null;
+  /** One French sentence. */
+  text: string;
+}
+
+/** GET /api/memecoin/market/hype. */
+export interface HypeDto {
+  /** ISO 8601 instant of the computation: the age of the report. */
+  computedAt: string;
+  /** Out of 100, 50 = a usual market; null while a history is too short or nothing is measured. */
+  score: number | null;
+  parts: HypePartDto[];
+}

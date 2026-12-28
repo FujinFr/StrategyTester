@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
-import { fetchPerformance, fetchPortfolio, fetchPosition, fetchPositions, fetchToken, fetchTokenHistory, fetchTokens, fetchTweetVerifications, fetchWalletTrades, fetchWatchedWallets } from './memecoin.api';
+import { fetchMarketHype, fetchPerformance, fetchPortfolio, fetchPosition, fetchPositions, fetchToken, fetchTokenHistory, fetchTokens, fetchTweetVerifications, fetchWalletTrades, fetchWatchedWallets } from './memecoin.api';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const page = { items: [], nextCursor: null };
@@ -80,6 +80,12 @@ describe('memecoin api client (relative URLs through the shared http client)', (
     const spy = spyFetch(json(200, { wins: 0 }));
     await expect(fetchPerformance()).resolves.toEqual({ wins: 0 });
     expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/performance');
+  });
+
+  it('fetchMarketHype: GET /market/hype', async () => {
+    const spy = spyFetch(json(200, { score: null }));
+    await expect(fetchMarketHype()).resolves.toEqual({ score: null });
+    expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/market/hype');
   });
 
   it('fetchTweetVerifications: under the token, the mint cannot escape its path segment', async () => {
