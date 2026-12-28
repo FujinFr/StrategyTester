@@ -7,6 +7,9 @@ export const HISTORY_ORDERS = ['asc', 'desc'] as const;
 export type HistoryOrder = (typeof HISTORY_ORDERS)[number];
 export const TWEET_VERDICTS = ['authentic', 'doubtful', 'fake_or_deleted', 'unverifiable'] as const;
 export type TweetVerdict = (typeof TWEET_VERDICTS)[number];
+/** `pending`: the worker has (or will retry) a check to do; `done`: the verdict is final until someone asks again. */
+export const TWEET_VERIFICATION_STATUSES = ['pending', 'done'] as const;
+export type TweetVerificationStatus = (typeof TWEET_VERIFICATION_STATUSES)[number];
 export const JOB_KINDS = ['walletEvent'] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 export const JOB_STATUSES = ['pending'] as const;
