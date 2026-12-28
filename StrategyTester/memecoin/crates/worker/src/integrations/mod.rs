@@ -1,5 +1,5 @@
 //! Boundary with the outside world: one folder per external service, holding its wire format
-//! (pure parsers and request builders; `oembed`, `ipfs` and `solana_rpc` also send their request). No decision is taken here.
+//! (pure parsers and request builders; `oembed`, `ipfs`, `solana_rpc` and `helius_webhooks` also send their request). No decision is taken here.
 //!
 //! ```text
 //!  pumpportal/     new-token events (JSON text)          ──► NewTokenEvent
@@ -7,8 +7,10 @@
 //!  solana_rpc/     transactions and mint over HTTP       ──► Page / MintAccount
 //!  pumpfun/        Pump.fun BondingCurve account bytes   ──► DecodedCurve (CurveState)
 //!  oembed/         X's public tweet lookup (HTTP)       ──► Lookup
+//!  helius_webhooks/ the webhooks of the account (HTTP)  ──► Webhook
 //!  ipfs/           metadata JSON of a token (HTTP)      ──► Announced (its X account)
 //! ```
+pub mod helius_webhooks;
 mod http;
 pub mod ipfs;
 pub mod oembed;

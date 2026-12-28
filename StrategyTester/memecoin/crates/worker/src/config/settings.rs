@@ -82,6 +82,10 @@ struct RawSettings {
     ipfs_gateway_url: String,
     /// Absent = [`DEFAULT_ACCOUNTS_FILE`], when there is one.
     known_x_accounts_file: Option<String>,
+    helius_webhook_sync: bool,
+    helius_api_key: Option<Secret>,
+    helius_webhook_auth_secret: Option<Secret>,
+    public_base_url: Option<String>,
 }
 
 /// Validated settings.
@@ -105,6 +109,18 @@ pub struct Settings {
     pub paper: Option<PaperSettings>,
     /// Tweet verification; `None` when `TWEET_LOOKUP_PROVIDER` is `none`.
     pub tweets: Option<TweetSettings>,
+    /// `None` unless `HELIUS_WEBHOOK_SYNC` is `true`: the worker then changes a webhook of the account.
+    pub webhook: Option<WebhookSettings>,
+}
+
+/// Settings of the webhook that sends the transactions of the watched wallets to the API.
+#[derive(Debug, Clone)]
+pub struct WebhookSettings {
+    pub api_key: Secret,
+    /// Same variable as the API, which checks it on every delivery.
+    pub auth_secret: Secret,
+    /// The webhook route of the API, as Helius reaches it.
+    pub url: String,
 }
 
 /// Settings of the analysis of the new tokens. It lasts as long as the curve is followed.
@@ -153,6 +169,11 @@ pub struct SnapshotSettings {
     pub budget_percent: u8,
 }
 
+/// The route of the API (`helius.controller.ts`), after `PUBLIC_BASE_URL`.
+const WEBHOOK_ROUTE: &str = "/api/memecoin/webhooks/helius";
+/// The API refuses a shorter one (`env.ts`).
+const MIN_AUTH_SECRET_CHARS: usize = 32;
+
 /// Longest observation window accepted: one day (the paid tier's "token of the day").
 const MAX_WINDOW_SECS: u64 = 24 * 60 * 60;
 /// Age of the first verdict, in seconds. The filters ask for 60 s of life, and call 10 % more "close
@@ -192,6 +213,7 @@ impl Settings {
             .set_default("analysis_monthly_credits", 400_000_i64)?
             .set_default("paper_enabled", false)?
             .set_default("paper_initial_capital_lamports", 10_000_000_000_i64)?
+            .set_default("helius_webhook_sync", false)?
             .set_default("tweet_lookup_provider", "oembed")?
             // ipfs.io and dweb.link answer 429 to every program since 2026; Filebase allows 200 requests a minute
             .set_default("ipfs_gateway_url", "https://ipfs.filebase.io/ipfs")?
@@ -221,6 +243,7 @@ impl Settings {
         let paper = paper_settings(&raw, snapshots.as_ref())?;
         Ok(Self {
             tweets: tweet_settings(&raw)?,
+            webhook: webhook_settings(&raw)?,
             snapshots: snapshots.map(|snapshots| leave_credits_to(analysis.as_ref(), snapshots)),
             analysis,
             paper,
@@ -403,6 +426,44 @@ fn tweet_settings(raw: &RawSettings) -> Result<Option<TweetSettings>, SettingsEr
     }
 }
 
+fn webhook_settings(raw: &RawSettings) -> Result<Option<WebhookSettings>, SettingsError> {
+    if !raw.helius_webhook_sync {
+        return Ok(None);
+    }
+    let api_key: &Secret = raw
+        .helius_api_key
+        .as_ref()
+        .filter(|key| is_api_key(key.expose()))
+        .ok_or_else(|| invalid("HELIUS_API_KEY", "needed by HELIUS_WEBHOOK_SYNC=true"))?;
+    let auth_secret: &Secret = raw
+        .helius_webhook_auth_secret
+        .as_ref()
+        .filter(|secret| secret.expose().len() >= MIN_AUTH_SECRET_CHARS)
+        .ok_or_else(|| {
+            invalid(
+                "HELIUS_WEBHOOK_AUTH_SECRET",
+                "needed by HELIUS_WEBHOOK_SYNC=true: the one of the API, 32 characters at least",
+            )
+        })?;
+    let base: &str = raw.public_base_url.as_deref().unwrap_or_default();
+    if !is_clean_https(base) {
+        return Err(invalid(
+            "PUBLIC_BASE_URL",
+            "needed by HELIUS_WEBHOOK_SYNC=true: must look like https://host, without ? nor #",
+        ));
+    }
+    Ok(Some(WebhookSettings {
+        api_key: api_key.clone(),
+        auth_secret: auth_secret.clone(),
+        url: format!("{}{WEBHOOK_ROUTE}", base.trim_end_matches('/')),
+    }))
+}
+
+/// It goes into an address: nothing that would change that address.
+fn is_api_key(key: &str) -> bool {
+    !key.is_empty() && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
 /// The accounts of the operator's file. Only the default file may be missing (a worker started from
 /// another folder): a path somebody chose must lead somewhere.
 fn known_accounts(chosen: Option<&str>) -> Result<Vec<Handle>, SettingsError> {
@@ -438,19 +499,20 @@ fn accounts_in(path: &str, text: &str) -> Result<Vec<Handle>, SettingsError> {
 
 /// A CID is added at its end: no query, no fragment.
 fn ipfs_gateway(url: &str) -> Result<String, SettingsError> {
-    let refused = || {
-        invalid(
-            "IPFS_GATEWAY_URL",
-            "must look like https://host/ipfs, without ? nor #",
-        )
-    };
-    let uri: Uri = url.parse().map_err(|_| refused())?;
-    let is_clean = uri.scheme_str() == Some("https") && !url.contains(['?', '#', '@']);
-    if is_clean {
+    if is_clean_https(url) {
         Ok(url.to_owned())
     } else {
-        Err(refused())
+        Err(invalid(
+            "IPFS_GATEWAY_URL",
+            "must look like https://host/ipfs, without ? nor #",
+        ))
     }
+}
+
+/// `https`, and something can be added at its end: no query, no fragment, no credentials.
+fn is_clean_https(url: &str) -> bool {
+    url.parse::<Uri>()
+        .is_ok_and(|uri| uri.scheme_str() == Some("https") && !url.contains(['?', '#', '@']))
 }
 
 /// A websocket URL: `ws://` or `wss://` with a host. `variable` names it in the error.
@@ -838,6 +900,45 @@ mod tests {
             ("SNAPSHOT_WINDOW_SECS", "0"),
         ]));
         assert!(s.unwrap().snapshots.is_none());
+    }
+
+    #[test]
+    fn the_webhook_sync_is_off_by_default_and_needs_its_three_values() {
+        let secret = "s".repeat(32);
+        let complete = [
+            ("MONGODB_URI", GOOD_URI),
+            ("HELIUS_API_KEY", "HELIUSKEY-1"),
+            ("HELIUS_WEBHOOK_AUTH_SECRET", secret.as_str()),
+            ("PUBLIC_BASE_URL", "https://me.example/"),
+        ];
+        let off = Settings::from_environment(env(&complete)).unwrap();
+        assert!(off.webhook.is_none());
+
+        let mut on = complete.to_vec();
+        on.push(("HELIUS_WEBHOOK_SYNC", "true"));
+        let found = Settings::from_environment(env(&on)).unwrap();
+        let shown = format!("{found:?}");
+        assert!(
+            !shown.contains("HELIUSKEY") && !shown.contains(&secret),
+            "{shown}"
+        );
+        let url = found.webhook.unwrap().url;
+        assert_eq!(url, "https://me.example/api/memecoin/webhooks/helius");
+
+        for (variable, wrong) in [
+            ("HELIUS_API_KEY", ""),
+            ("HELIUS_API_KEY", "a&b"),
+            ("HELIUS_WEBHOOK_AUTH_SECRET", "short"),
+            ("PUBLIC_BASE_URL", ""),
+            ("PUBLIC_BASE_URL", "http://me.example"),
+            ("PUBLIC_BASE_URL", "https://me.example?x=1"),
+        ] {
+            let mut pairs = on.clone();
+            pairs.retain(|(name, _)| *name != variable);
+            pairs.push((variable, wrong));
+            let refused = Settings::from_environment(env(&pairs)).unwrap_err();
+            assert!(refused.to_string().starts_with(variable), "{refused}");
+        }
     }
 
     #[test]

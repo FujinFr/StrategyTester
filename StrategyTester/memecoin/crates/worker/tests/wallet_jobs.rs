@@ -9,7 +9,8 @@ use common::empty_database;
 use memecoin_core::classify;
 use memecoin_worker::models::{WalletEventDoc, WalletTradeDoc};
 use memecoin_worker::repositories::{
-    JobOutcome, MongoWalletJobs, WALLET_JOB_LEASE, WalletJobs, unique_wallet_trade_index_exists,
+    JobOutcome, MongoWalletJobs, MongoWatchedWallets, WALLET_JOB_LEASE, WalletJobs, WatchedWallets,
+    unique_wallet_trade_index_exists,
 };
 use mongodb::bson::{self, Bson, Document, doc};
 use mongodb::options::IndexOptions;
@@ -103,7 +104,9 @@ async fn only_the_active_wallets_are_watched() {
         .await
         .unwrap();
     let watched = store.watched(&BTreeSet::from(["A", "B", "Z"])).await;
-    assert_eq!(watched.unwrap(), ["A"]);
+    assert_eq!(watched.unwrap(), BTreeSet::from(["A".to_owned()]));
+    let active = MongoWatchedWallets::new(&db).active().await.unwrap();
+    assert_eq!(active, BTreeSet::from(["A".to_owned(), "C".to_owned()]));
     db.drop().await.unwrap();
 }
 

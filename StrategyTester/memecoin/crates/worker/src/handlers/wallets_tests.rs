@@ -28,7 +28,7 @@ impl WalletJobs for FakeQueue {
     async fn take_due(&self, _: DateTime<Utc>) -> Result<Option<WalletJobDoc>, Error> {
         Ok(self.due.lock().unwrap().pop_front())
     }
-    async fn watched(&self, addresses: &BTreeSet<&str>) -> Result<Vec<String>, Error> {
+    async fn watched(&self, addresses: &BTreeSet<&str>) -> Result<BTreeSet<String>, Error> {
         let watched = [WALLET, "Second"].into_iter();
         Ok(watched
             .filter(|wallet| addresses.contains(wallet))

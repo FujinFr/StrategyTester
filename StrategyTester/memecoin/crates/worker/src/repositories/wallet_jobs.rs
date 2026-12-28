@@ -5,14 +5,12 @@ use std::future::Future;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use futures_util::TryStreamExt;
 use mongodb::bson::{Bson, Document, doc};
 use mongodb::error::Error;
 use mongodb::options::ReturnDocument;
 use mongodb::{Collection, Database};
-use serde::Deserialize;
 
-use super::{JOBS_COLLECTION, WALLET_TRADES_COLLECTION, WATCHED_WALLETS_COLLECTION};
+use super::{JOBS_COLLECTION, MongoWatchedWallets, WALLET_TRADES_COLLECTION};
 use crate::models::{WalletJobDoc, WalletTradeDoc};
 use crate::utils::mongo::{date, is_duplicate_key};
 
@@ -38,7 +36,7 @@ pub trait WalletJobs {
     fn watched(
         &self,
         addresses: &BTreeSet<&str>,
-    ) -> impl Future<Output = Result<Vec<String>, Error>> + Send;
+    ) -> impl Future<Output = Result<BTreeSet<String>, Error>> + Send;
 
     /// Stores a trade; one already there is left as it is.
     fn record(&self, trade: &WalletTradeDoc) -> impl Future<Output = Result<(), Error>> + Send;
@@ -54,20 +52,15 @@ pub trait WalletJobs {
 #[derive(Debug, Clone)]
 pub struct MongoWalletJobs {
     jobs: Collection<WalletJobDoc>,
-    wallets: Collection<WatchedAddress>,
+    wallets: MongoWatchedWallets,
     trades: Collection<WalletTradeDoc>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-struct WatchedAddress {
-    address: String,
 }
 
 impl MongoWalletJobs {
     pub fn new(database: &Database) -> Self {
         Self {
             jobs: database.collection(JOBS_COLLECTION),
-            wallets: database.collection(WATCHED_WALLETS_COLLECTION),
+            wallets: MongoWatchedWallets::new(database),
             trades: database.collection(WALLET_TRADES_COLLECTION),
         }
     }
@@ -86,16 +79,8 @@ impl WalletJobs for MongoWalletJobs {
             .await
     }
 
-    async fn watched(&self, addresses: &BTreeSet<&str>) -> Result<Vec<String>, Error> {
-        let among: Vec<&str> = addresses.iter().copied().collect();
-        let found: Vec<WatchedAddress> = self
-            .wallets
-            .find(doc! { "address": { "$in": among }, "active": true })
-            .projection(doc! { "address": 1 })
-            .await?
-            .try_collect()
-            .await?;
-        Ok(found.into_iter().map(|wallet| wallet.address).collect())
+    async fn watched(&self, addresses: &BTreeSet<&str>) -> Result<BTreeSet<String>, Error> {
+        self.wallets.active_among(addresses).await
     }
 
     async fn record(&self, trade: &WalletTradeDoc) -> Result<(), Error> {
