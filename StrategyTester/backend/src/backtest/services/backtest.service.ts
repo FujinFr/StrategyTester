@@ -1,12 +1,14 @@
-// The computation: candles of the window (market-data) → engine → result, for one coin or several.
+// The computation: candles of the window (market-data) → engine → result, for one coin or several, one rule or several.
 import { Injectable } from '@nestjs/common';
 import { EngineService } from '../../engine/services/engine.service';
-import type { IBacktestResult } from '../../engine/interfaces/engine.interface';
+import type { IBacktestResult, IEngineRuleParams } from '../../engine/interfaces/engine.interface';
 import { MarketDataUnavailableError } from '../../market-data/errors/market-data.errors';
 import { MarketDataService } from '../../market-data/services/market-data.service';
 import type { IBacktestRequest, IRuleBacktestRequest } from '../interfaces/backtest.interface';
 import { MAX_COMPARISON_MS, type ICoinResult, type IComparison, type IComparisonRequest } from '../interfaces/comparison.interface';
+import { WIPED_OUT, type IPortfolio, type IPortfolioRequest, type TRuleRun } from '../interfaces/portfolio.interface';
 import { isAboutThisCoin, summarizeComparison } from '../utils/comparison.utils';
+import { buildPortfolio, isAboutThisRule, isSolvent } from '../utils/portfolio.utils';
 
 @Injectable()
 export class BacktestService {
@@ -47,6 +49,26 @@ export class BacktestService {
     } catch (error) {
       if (!isAboutThisCoin(error)) throw error;
       return { coin, metrics: null, error: error.message };
+    }
+  }
+
+  /** Several rules on the same candles, fetched once, one rule at a time. */
+  async runPortfolio({ rulesJson, window, ...account }: IPortfolioRequest): Promise<IPortfolio> {
+    const candles: Float64Array = await this.marketDataService.findFlatCandles(window);
+    const runs: TRuleRun[] = [];
+    for (const ruleJson of rulesJson) {
+      runs.push(await this.tryRule(candles, { ...account, ruleJson }));
+    }
+    return buildPortfolio(runs);
+  }
+
+  private async tryRule(candles: Float64Array, params: IEngineRuleParams): Promise<TRuleRun> {
+    try {
+      const result: IBacktestResult = await this.engineService.runRule(candles, params);
+      return isSolvent(result.equity) ? { result, error: null } : { result: null, error: WIPED_OUT };
+    } catch (error) {
+      if (!isAboutThisRule(error)) throw error;
+      return { result: null, error: error.message };
     }
   }
 }
