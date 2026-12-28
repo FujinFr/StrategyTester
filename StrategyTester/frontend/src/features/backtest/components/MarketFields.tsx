@@ -8,6 +8,8 @@ type Props = {
   onChange: (value: MarketFieldsValue) => void;
   errors?: MarketFieldErrors;
   disabled?: boolean;
+  /** False when the coins are chosen elsewhere. */
+  withCoin?: boolean;
 };
 
 const INTERVAL_LABELS: Record<CandleInterval, string> = { '15m': '15 minutes', '1h': '1 heure', '4h': '4 heures', '1d': '1 jour' };
@@ -21,7 +23,7 @@ const FIELDS: { name: TextFieldName; label: string; type: string }[] = [
   { name: 'feeBps', label: 'Frais (bps)', type: 'number' },
 ];
 
-export default function MarketFields({ value, onChange, errors = {}, disabled = false }: Props) {
+export default function MarketFields({ value, onChange, errors = {}, disabled = false, withCoin = true }: Props) {
   return (
     <Stack spacing={2}>
       <TextField
@@ -36,7 +38,7 @@ export default function MarketFields({ value, onChange, errors = {}, disabled = 
       >
         {CANDLE_INTERVALS.map((i) => <MenuItem key={i} value={i}>{INTERVAL_LABELS[i]}</MenuItem>)}
       </TextField>
-      {FIELDS.map(({ name, label, type }) => (
+      {FIELDS.filter(({ name }) => withCoin || name !== 'coin').map(({ name, label, type }) => (
         <TextField
           key={name}
           id={name}

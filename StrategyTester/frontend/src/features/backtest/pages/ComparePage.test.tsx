@@ -1,0 +1,104 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { HttpError } from '@/common/api/http';
+import * as api from '../api/client';
+import type { CoinResult, MetricsDto, Rule } from '../types';
+import { BREAKOUT_RULE } from '../utils/comparison';
+import ComparePage from './ComparePage';
+
+vi.mock('../api/client');
+const compareRule = vi.mocked(api.compareRule);
+const fetchCoins = vi.mocked(api.fetchCoins);
+
+const metrics = (totalReturnPct: number): MetricsDto =>
+  ({ totalReturnPct, cagrPct: 1, sharpe: 1, maxDDPct: 5, winRatePct: 50, profitFactor: 1, numTrades: 3 });
+const tested = (coin: string, totalReturnPct: number): CoinResult => ({ coin, metrics: metrics(totalReturnPct), error: null });
+
+function renderPage(state?: { rule: Rule }) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[{ pathname: '/backtest/compare', state }]}><ComparePage /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return userEvent.setup();
+}
+
+type User = ReturnType<typeof userEvent.setup>;
+const typeCoins = (user: User, ...coins: string[]) => user.type(screen.getByLabelText(/actifs/i), coins.map((coin) => `${coin}{Enter}`).join(''));
+async function fillAndCompare(user: User) {
+  await user.type(screen.getByLabelText(/capital initial/i), '10000');
+  await user.type(screen.getByLabelText(/frais/i), '10');
+  await user.click(screen.getByRole('button', { name: 'Comparer' }));
+}
+const firstCells = () => screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0]!.textContent);
+
+beforeEach(() => {
+  compareRule.mockReset();
+  fetchCoins.mockReset();
+  fetchCoins.mockResolvedValue([{ coin: 'BTC', dayVolumeUsd: 3e9 }, { coin: 'ETH', dayVolumeUsd: 1e9 }]);
+});
+
+describe('ComparePage', () => {
+  it('compares the breakout example on the most traded coins, sums up, warns about the bias and sorts', async () => {
+    compareRule.mockResolvedValue({
+      coins: [tested('BTC', 9), { coin: 'NEW', metrics: null, error: 'listed too late' }, tested('ETH', 10), tested('SOL', -3)],
+      medianReturnPct: 9, winningCoinsPct: 200 / 3,
+    });
+    const user = renderPage();
+    const mostTraded = screen.getByRole('button', { name: /plus échangés/i });
+    await vi.waitFor(() => expect(mostTraded).toBeEnabled());
+    await user.click(mostTraded);
+    await fillAndCompare(user);
+
+    expect(await screen.findByText('3 sur 4')).toBeInTheDocument();
+    expect(screen.getByText(/embellit le résultat/)).toBeInTheDocument();
+    expect(screen.getByText(/listed too late/)).toHaveTextContent('NEW : listed too late');
+    const [sent] = compareRule.mock.calls[0]!;
+    expect(sent).toMatchObject({ coins: ['BTC', 'ETH'], interval: '1d', initialCapital: 10000, feeBps: 10 });
+    expect(sent).not.toHaveProperty('coin');
+    expect(JSON.parse(sent.ruleJson)).toEqual(BREAKOUT_RULE);
+
+    expect(firstCells()).toEqual(['BTC', 'NEW', 'ETH', 'SOL']);
+    await user.click(screen.getByRole('button', { name: 'Rendement' }));
+    expect(firstCells()).toEqual(['ETH', 'BTC', 'SOL', 'NEW']);
+    await user.click(screen.getByRole('button', { name: 'Rendement' }));
+    expect(firstCells()).toEqual(['SOL', 'BTC', 'ETH', 'NEW']);
+  });
+
+  it('compares the rule it was opened with, on coins typed by hand when the list is unavailable', async () => {
+    fetchCoins.mockRejectedValue(new HttpError(503, ''));
+    compareRule.mockResolvedValue({ coins: [], medianReturnPct: null, winningCoinsPct: null });
+    const rule: Rule = { version: 1, name: 'Ma règle', long: { type: 'gt', left: { type: 'sma', period: 10 }, right: { type: 'sma', period: 30 } } };
+    const user = renderPage({ rule });
+    expect(screen.getByText('SMA(10) > SMA(30)')).toBeInTheDocument();
+    await typeCoins(user, 'BTC', 'kPEPE');
+    await fillAndCompare(user);
+    await vi.waitFor(() => expect(compareRule).toHaveBeenCalled());
+    expect(compareRule.mock.calls[0]![0].coins).toEqual(['BTC', 'kPEPE']);
+    expect(JSON.parse(compareRule.mock.calls[0]![0].ruleJson)).toEqual(rule);
+    // nothing could be tested: no made-up figure
+    expect(await screen.findByText('0 sur 0')).toBeInTheDocument();
+    expect(screen.getAllByText('—')).toHaveLength(2);
+  });
+
+  it('sends nothing with a single coin or an empty capital, and says why on the fields', async () => {
+    const user = renderPage();
+    await typeCoins(user, 'BTC');
+    await user.click(screen.getByRole('button', { name: 'Comparer' }));
+    expect(screen.getByText(/entre 2 et 10 actifs/i)).toBeInTheDocument();
+    expect(screen.getByText(/capital strictement positif/i)).toBeInTheDocument();
+    expect(compareRule).not.toHaveBeenCalled();
+  });
+
+  it('shows a targeted message when the comparison fails', async () => {
+    compareRule.mockRejectedValue(new HttpError(400, JSON.stringify({ status: 400, detail: 'long.type: unknown', engineCode: 5 })));
+    const user = renderPage();
+    await typeCoins(user, 'BTC', 'ETH');
+    await fillAndCompare(user);
+    expect(await screen.findByText('Règle invalide')).toBeInTheDocument();
+  });
+});

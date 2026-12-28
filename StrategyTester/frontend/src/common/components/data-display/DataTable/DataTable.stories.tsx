@@ -27,4 +27,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+/** A click on « Score » sorts, largest first. */
+export const Sortable: Story = {
+  args: { columns: columns.map((column) => (column.id === 'score' ? { ...column, sortValue: (row: Row) => row.score } : column)) },
+};
 export const Empty: Story = { args: { rows: [], empty: 'Aucun token détecté' } };

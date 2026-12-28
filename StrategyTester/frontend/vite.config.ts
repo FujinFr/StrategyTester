@@ -18,6 +18,7 @@ export default defineConfig({
     // (en prod, c'est nginx qui fera la même chose)
     proxy: {
       '/api/backtest': 'http://localhost:8080',
+      '/api/market-data': 'http://localhost:8080',
       '/api/strategy': 'http://localhost:8080',
       '/api/memecoin': 'http://localhost:3001',
     },

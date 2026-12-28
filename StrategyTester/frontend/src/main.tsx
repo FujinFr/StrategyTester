@@ -10,6 +10,7 @@ import { shouldRetryRequest } from './common/api/http'
 import App from './app/App.tsx'
 import HomePage from './app/HomePage.tsx'
 import BacktesterPage from './features/backtest/pages/BacktesterPage.tsx'
+import ComparePage from './features/backtest/pages/ComparePage.tsx'
 import ResultsPage from './features/backtest/pages/ResultsPage.tsx'
 import RuleBacktestPage from './features/backtest/pages/RuleBacktestPage.tsx'
 import { memecoinRoutes } from './features/memecoin/routes.tsx'
@@ -20,6 +21,7 @@ import { memecoinRoutes } from './features/memecoin/routes.tsx'
           ├─ index      => HomePage.tsx
           ├─ "backtest" => BacktesterPage.tsx  (le form)
           ├─ "backtest/rule" => RuleBacktestPage.tsx (Voie B : texte → règle)
+          ├─ "backtest/compare" => ComparePage.tsx (une règle, plusieurs actifs)
           └─ "results"  => ResultsPage.tsx     (les res)
 
 - - */
@@ -41,6 +43,8 @@ const router = createBrowserRouter([
       { path: 'backtest', element: <BacktesterPage /> },
       // Voie B : texte → règle (IA locale) → backtest
       { path: 'backtest/rule', element: <RuleBacktestPage /> },
+      // la même règle sur plusieurs actifs
+      { path: 'backtest/compare', element: <ComparePage /> },
       { path: 'results', element: <ResultsPage /> },
       // module memecoin : toutes ses pages sous /memecoin (voir features/memecoin/routes.tsx)
       { path: 'memecoin', children: memecoinRoutes },
