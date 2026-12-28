@@ -20,7 +20,7 @@ export class PaperTrade extends Document<any> {
   @Prop({ type: MongooseSchema.Types.Decimal128, required: true, description: 'Tokens received (buy) or sold (sell), in smallest token units (u64, exact)' })
   tokens: Types.Decimal128;
 
-  @Prop({ type: Date, required: true, description: 'capturedAt of the curve snapshot the price was computed on: proves the simulated latency' })
+  @Prop({ type: Date, required: true, description: 'capturedAt of the curve snapshot the price was computed on, rounded up to the second: proves the simulated latency' })
   curveSnapshotAt: Date;
 
   @Prop({ type: [String], default: [], description: 'The reasons the system gave for this decision' })
@@ -29,5 +29,7 @@ export class PaperTrade extends Document<any> {
 
 export const PaperTradeSchema = SchemaFactory.createForClass(PaperTrade);
 
+// One buy and one sell per position: saving a trade again changes nothing.
+PaperTradeSchema.index({ positionId: 1, side: 1 }, { unique: true });
 // The trades of one position, in order; _id makes the order total when two trades share an instant.
 PaperTradeSchema.index({ positionId: 1, at: 1, _id: 1 });

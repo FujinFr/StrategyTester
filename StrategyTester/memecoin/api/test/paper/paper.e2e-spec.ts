@@ -17,6 +17,8 @@ const PORTFOLIO_URL = '/api/memecoin/portfolio';
 const U64_MAX = '18446744073709551615';
 const ABOVE_2_POW_53 = '9007199254740993'; // the first integer a JS number cannot hold
 const HOUR_MS = 3_600_000;
+/** Simulated delay between the signal and the entry. */
+const LATENCY_MS = 5_000;
 const T0: number = Date.parse('2026-12-01T00:00:00Z');
 const BULK = 300; // older positions, all unevaluable: enough rows for the query plan to mean something
 
@@ -77,6 +79,7 @@ if (!docker) {
         mint: mintOf(i + 1),
         status,
         openedAt: new Date(T0 + Math.floor(i / 4) * HOUR_MS),
+        signalAt: new Date(T0 + Math.floor(i / 4) * HOUR_MS - LATENCY_MS),
         entrySolLamports: '100',
         tokensQty: '1000000',
         decisionReasons: ['score above threshold', `fixture ${i}`],
@@ -89,6 +92,7 @@ if (!docker) {
     });
     const bulk = Array.from({ length: BULK }, (_, m) => ({
       mint: mintOf(200), status: 'unevaluable' as const, openedAt: new Date(T0 - (m + 1) * 60_000),
+      signalAt: new Date(T0 - (m + 1) * 60_000 - LATENCY_MS),
       entrySolLamports: '1', tokensQty: '1', decisionReasons: ['bulk'], exitReason: 'unevaluable' as const,
     }));
     const created = await Positions.insertMany([...docs, ...bulk]);
@@ -119,7 +123,10 @@ if (!docker) {
     const positionIndexes = await Positions.collection.indexes();
     expect(positionIndexes).toContainEqual(expect.objectContaining({ key: { openedAt: -1, _id: -1 } }));
     expect(positionIndexes).toContainEqual(expect.objectContaining({ key: { status: 1, openedAt: -1, _id: -1 } }));
-    expect(await Trades.collection.indexes()).toContainEqual(expect.objectContaining({ key: { positionId: 1, at: 1, _id: 1 } }));
+    expect(positionIndexes).toContainEqual(expect.objectContaining({ key: { mint: 1, signalAt: 1 }, unique: true }));
+    const tradeIndexes = await Trades.collection.indexes();
+    expect(tradeIndexes).toContainEqual(expect.objectContaining({ key: { positionId: 1, at: 1, _id: 1 } }));
+    expect(tradeIndexes).toContainEqual(expect.objectContaining({ key: { positionId: 1, side: 1 }, unique: true }));
   });
 
   describe('GET /positions', () => {

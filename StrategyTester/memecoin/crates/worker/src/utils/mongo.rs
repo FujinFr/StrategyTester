@@ -27,6 +27,16 @@ const NODE_UNAVAILABLE_CODES: [i32; 14] = [
     50,     // MaxTimeMSExpired
 ];
 
+/// Command-error codes that mean "this document is wrong". `findAndModify` reports a refused document
+/// as a command error, not a write error. A closed list: other command errors (authentication,
+/// failover, time limit…) say nothing about the document.
+const REFUSED_DOCUMENT_CODES: [i32; 4] = [
+    2,      // BadValue
+    121,    // DocumentValidationFailure
+    10_334, // BSONObjectTooLarge
+    17_419, // document too large after the update
+];
+
 /// `true` when a write failed because a unique index already holds the key (code 11000).
 pub(crate) fn is_duplicate_key(error: &mongodb::error::Error) -> bool {
     matches!(
@@ -47,6 +57,7 @@ pub(crate) fn is_rejection_of_this_document(error: &mongodb::error::Error) -> bo
             !error.contains_label(RETRYABLE_WRITE_ERROR)
                 && !is_node_unavailable_code(write_error.code)
         }
+        ErrorKind::Command(command) => REFUSED_DOCUMENT_CODES.contains(&command.code),
         ErrorKind::InvalidArgument { .. } | ErrorKind::BsonSerialization(_) => true,
         _ => false,
     }
@@ -59,7 +70,7 @@ fn is_node_unavailable_code(code: i32) -> bool {
 #[cfg(test)]
 mod tests {
     use mongodb::bson::{self, doc};
-    use mongodb::error::{Error, WriteError};
+    use mongodb::error::{CommandError, Error, WriteError};
 
     use super::*;
 
@@ -69,6 +80,31 @@ mod tests {
         let write_error: WriteError =
             bson::from_document(doc! { "code": code, "errmsg": "test" }).unwrap();
         Error::from(ErrorKind::Write(WriteFailure::WriteError(write_error)))
+    }
+
+    /// The same for a failed command, such as `findAndModify`.
+    fn command_error(code: i32) -> Error {
+        let command_error: CommandError =
+            bson::from_document(doc! { "code": code, "codeName": "test", "errmsg": "test" })
+                .unwrap();
+        Error::from(ErrorKind::Command(command_error))
+    }
+
+    #[test]
+    fn a_command_error_is_a_refusal_only_when_the_document_is_wrong() {
+        for code in [2, 121, 10_334, 17_419] {
+            assert!(
+                is_rejection_of_this_document(&command_error(code)),
+                "code {code}"
+            );
+        }
+        // 13 Unauthorized, 18 AuthenticationFailed, 11000: a racing upsert, a retry finds the document.
+        for code in [13, 18, 189, 50, DUPLICATE_KEY] {
+            assert!(
+                !is_rejection_of_this_document(&command_error(code)),
+                "code {code}"
+            );
+        }
     }
 
     #[test]
