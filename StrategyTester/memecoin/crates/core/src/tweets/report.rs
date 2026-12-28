@@ -8,8 +8,8 @@ use super::handle::Handle;
 /// of its findings, so one bad finding can never be compensated by good ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Verdict {
-    /// Exists, written by an account that the token or the operator answers for, gives the exact
-    /// address of the token (when there is one), no sign of imitation.
+    /// Exists, written by an account the operator trusts, gives the exact address of the token (when
+    /// there is one), no sign of imitation.
     Authentic,
     /// A check could not be done. Not a suspicion, never a green light either.
     Unverifiable,
@@ -28,9 +28,9 @@ pub enum Finding {
     DeletedSince,
     /// X could not be asked (network, limit, unreadable answer). → `Unverifiable`
     LookupFailed,
-    /// Written by the account the token announces. The creator chose it: the origin of the tweet is
-    /// proven, the honesty of the token is not, and the sentence says so.
-    AuthorMatches { author: Handle },
+    /// Written by the account the token announces, which the operator does not trust: the creator
+    /// chose it, it may be their own or a bot. → `Unverifiable`
+    AuthorAnnouncedOnly { author: Handle },
     /// Written by an account of the operator's list.
     AuthorKnown { author: Handle },
     /// Written by someone else. → `Doubtful`
@@ -72,12 +72,12 @@ impl Finding {
             | Finding::Imitates { .. }
             | Finding::LookAlikeAddress { .. } => Verdict::Doubtful,
             Finding::LookupFailed
+            | Finding::AuthorAnnouncedOnly { .. }
             | Finding::AuthorUnknown { .. }
             | Finding::AnnouncedUnread { .. }
             | Finding::MentionsTickerOnly
             | Finding::DoesNotMentionToken => Verdict::Unverifiable,
-            Finding::AuthorMatches { .. }
-            | Finding::AuthorKnown { .. }
+            Finding::AuthorKnown { .. }
             | Finding::PostedBeforeToken { .. }
             | Finding::PostedAfterToken { .. }
             | Finding::MentionsToken => Verdict::Authentic,
@@ -91,10 +91,10 @@ impl fmt::Display for Finding {
             Finding::NotFound => write!(f, "tweet introuvable sur X"),
             Finding::DeletedSince => write!(f, "tweet supprimé depuis la dernière vérification"),
             Finding::LookupFailed => write!(f, "X n'a pas pu être interrogé"),
-            Finding::AuthorMatches { author } => {
+            Finding::AuthorAnnouncedOnly { author } => {
                 write!(
                     f,
-                    "écrit par {author}, le compte annoncé par le créateur du token : cela ne dit pas si le token est fiable"
+                    "écrit par {author}, un compte choisi par le créateur du token et absent des comptes de confiance"
                 )
             }
             Finding::AuthorKnown { author } => {

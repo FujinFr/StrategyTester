@@ -14,7 +14,7 @@ const common = { mint: 'So11111111111111111111111111111111111111112', requestedA
 export const EveryState: Story = {
   args: {
     verifications: [
-      { ...common, id: '1', tweetId: '1541815603606036480', account: 'wikipedia', author: 'Wikipedia', status: 'done', verdict: 'authentic', reasons: ['écrit par le compte annoncé, @Wikipedia', "cite l'adresse du token"], postedAt: '2022-06-28T16:07:40.105Z', checkedAt: '2026-12-23T10:00:02.000Z' },
+      { ...common, id: '1', tweetId: '1541815603606036480', account: 'wikipedia', author: 'Wikipedia', status: 'done', verdict: 'authentic', reasons: ['écrit par @Wikipedia, un compte de confiance', "donne l'adresse exacte du token"], postedAt: '2022-06-28T16:07:40.105Z', checkedAt: '2026-12-23T10:00:02.000Z' },
       { ...common, id: '2', tweetId: '1541815603606036481', account: 'elonmusk', author: 'Wikipedia', status: 'pending', verdict: 'doubtful', reasons: ['annoncé de @elonmusk, écrit par @Wikipedia'], postedAt: '2022-06-28T16:07:40.105Z', checkedAt: '2026-12-23T09:40:00.000Z' },
       { ...common, id: '3', tweetId: '1541815603606036482', account: null, author: null, status: 'done', verdict: 'fake_or_deleted', reasons: ['tweet introuvable sur X'], postedAt: '2022-06-28T16:07:40.105Z', checkedAt: '2026-12-23T10:00:03.000Z' },
       { ...common, id: '4', tweetId: '20', account: 'jack', author: null, status: 'pending', verdict: null, reasons: [], postedAt: null, checkedAt: null },

@@ -274,29 +274,67 @@ fn a_real_tweet_that_ignores_the_token_is_not_a_green_light() {
 }
 
 #[test]
-fn authentic_needs_the_account_of_the_token_and_its_address() {
-    let tweet = tweet_posted_at(TOKEN_CREATED_MS + 7_200_000, Some("pepe"));
+fn the_account_a_token_announces_is_not_enough() {
+    // the creator can announce their own account, or a bot
+    let known = [handle("elonmusk")];
     let announced = Announced::Account(handle("pepe"));
-    let by_the_token = TweetClaim {
-        announced: &announced,
-        ..claim(&tweet, &[])
-    };
-    let report = verify(&found("Pepe", MINT), &by_the_token);
+    for link_name in [Some("pepe"), Some("other"), None] {
+        let tweet = tweet_posted_at(TOKEN_CREATED_MS + 7_200_000, link_name);
+        let by_the_token = TweetClaim {
+            announced: &announced,
+            ..claim(&tweet, &known)
+        };
+        let report = verify(&found("Pepe", MINT), &by_the_token);
+        assert_eq!(report.verdict, Verdict::Unverifiable, "{link_name:?}");
+        assert_eq!(
+            report.findings,
+            [
+                Finding::AuthorAnnouncedOnly {
+                    author: handle("pepe")
+                },
+                Finding::PostedAfterToken { secs: 7_200 },
+                Finding::MentionsToken,
+            ]
+        );
+        assert!(!report.findings[0].is_temporary());
+    }
+}
+
+#[test]
+fn authentic_needs_a_trusted_account_and_the_address_of_the_token() {
+    let known = [handle("elonmusk")];
+    let tweet = tweet_posted_at(TOKEN_CREATED_MS, Some("elonmusk"));
+    let trusted = claim(&tweet, &known);
+    let report = verify(&found("elonmusk", MINT), &trusted);
     assert_eq!(report.verdict, Verdict::Authentic);
-    assert_eq!(
-        report.findings,
-        [
-            Finding::AuthorMatches {
-                author: handle("pepe")
-            },
-            Finding::PostedAfterToken { secs: 7_200 },
-            Finding::MentionsToken,
-        ]
-    );
-    // a token can announce a famous account that once wrote its ticker
-    let report = verify(&found("Pepe", "$PEPE"), &by_the_token);
+    // a famous account that once wrote the ticker proves nothing
+    let report = verify(&found("elonmusk", "$PEPE"), &trusted);
     assert_eq!(report.verdict, Verdict::Unverifiable);
     assert!(report.findings.contains(&Finding::MentionsTickerOnly));
+}
+
+#[test]
+fn a_trusted_account_announced_by_the_token_stays_trusted() {
+    let known = [handle("elonmusk")];
+    let announced = Announced::Account(handle("elonmusk"));
+    // the token names the real author: a wrong name in the link accuses nobody
+    for link_name in [Some("elonmusk"), Some("pepe"), None] {
+        let tweet = tweet_posted_at(TOKEN_CREATED_MS, link_name);
+        let report = verify(
+            &found("elonmusk", MINT),
+            &TweetClaim {
+                announced: &announced,
+                ..claim(&tweet, &known)
+            },
+        );
+        assert_eq!(report.verdict, Verdict::Authentic, "{link_name:?}");
+        assert_eq!(
+            report.findings[0],
+            Finding::AuthorKnown {
+                author: handle("elonmusk")
+            }
+        );
+    }
 }
 
 #[test]
@@ -520,6 +558,12 @@ fn a_finding_reads_as_a_short_sentence() {
                 known: handle("elon"),
             },
             "@eIon imite @elon",
+        ),
+        (
+            Finding::AuthorAnnouncedOnly {
+                author: handle("pepe"),
+            },
+            "écrit par @pepe, un compte choisi par le créateur du token et absent des comptes de confiance",
         ),
     ] {
         assert_eq!(finding.to_string(), sentence);

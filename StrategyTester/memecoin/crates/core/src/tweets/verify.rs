@@ -91,16 +91,17 @@ fn check_found(author: &Handle, text: &str, claim: &TweetClaim<'_>) -> Vec<Findi
     findings
 }
 
-/// Someone else than the author must answer for them: the token or the operator. The account written
-/// in the tweet link can only accuse: a bot's link names the bot, which proves nothing.
+/// Only the operator can answer for the author: the creator of a token announces whom they want. The
+/// account written in the tweet link can only accuse: a bot's link names the bot, which proves nothing.
 fn check_author(author: &Handle, claim: &TweetClaim<'_>) -> Finding {
     let author = author.clone();
     let wrong_name_in_link = claim.tweet.handle.as_ref().filter(|name| **name != author);
+    let is_announced = matches!(claim.announced, Announced::Account(name) if *name == author);
+    let is_trusted = claim.known_accounts.contains(&author);
+    let is_accused = !is_announced && wrong_name_in_link.is_some();
     match (claim.announced, wrong_name_in_link) {
-        (Announced::Account(announced), _) if *announced == author => {
-            Finding::AuthorMatches { author }
-        }
-        (_, None) if claim.known_accounts.contains(&author) => Finding::AuthorKnown { author },
+        _ if is_trusted && !is_accused => Finding::AuthorKnown { author },
+        _ if is_announced => Finding::AuthorAnnouncedOnly { author },
         (Announced::Account(announced), _) | (_, Some(announced)) => Finding::AuthorDiffers {
             announced: announced.clone(),
             author,
