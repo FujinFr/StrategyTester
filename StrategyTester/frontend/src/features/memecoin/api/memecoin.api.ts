@@ -55,10 +55,9 @@ export function fetchWalletTrades(request: PageRequest = {}): Promise<WalletTrad
   return getJson<WalletTradePageDto>(`${BASE}/wallet-trades${queryString({ cursor: request.cursor })}`);
 }
 
-// POST /tweets/verify needs the admin token, which must never reach the browser: how a user is recognised is still to decide.
-export function verifyTweet(url: string, mint?: string): Promise<TweetVerificationDto> {
-  void [postJson, url, mint];
-  throw new Error('TODO verifyTweet');
+/** Asks for the check of a tweet about a token; the worker answers later, in the list above. */
+export function verifyTweet(url: string, mint: string): Promise<TweetVerificationDto> {
+  return postJson<TweetVerificationDto>(`${BASE}/tweets/verify`, { url, mint });
 }
 
 /** Paper positions, newest first, optionally of one status. */

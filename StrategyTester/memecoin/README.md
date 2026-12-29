@@ -69,6 +69,5 @@ MONGODB_TEST_URI=mongodb://localhost:27017 cargo test -p memecoin-worker -- --ig
 
 ## Pas fait
 
-- Demander la vérification d'un tweet depuis le navigateur : la route exige le jeton administrateur, qui ne doit pas y aller.
 - Options de la spec : analyse narrative par LLM, recherche X par xAI, notification Telegram.
 - Jamais essayé avec une vraie clé Helius : flux de courbes, lecture des trades, webhook.
