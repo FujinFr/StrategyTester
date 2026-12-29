@@ -3,25 +3,25 @@ import { activeSpace, activeTab } from './navigation';
 
 describe('activeSpace / activeTab', () => {
   it.each([
-    ['/backtest', 'Backtest', 'Stratégie prédéfinie'],
-    ['/backtest/', 'Backtest', 'Stratégie prédéfinie'],
-    ['/backtest/rule', 'Backtest', 'Décrire en texte'],
-    ['/backtest/compare', 'Backtest', 'Comparer des actifs'],
+    ['/backtest', 'Backtest', 'Preset strategy'],
+    ['/backtest/', 'Backtest', 'Preset strategy'],
+    ['/backtest/rule', 'Backtest', 'Describe in words'],
+    ['/backtest/compare', 'Backtest', 'Compare assets'],
     ['/results', 'Backtest', null],
     ['/memecoin', 'Memecoins', 'Tokens'],
     ['/memecoin/tokens/abc', 'Memecoins', 'Tokens'],
-    ['/memecoin/opportunities', 'Memecoins', 'Opportunités'],
-    ['/memecoin/my-buys', 'Memecoins', 'Mes achats'],
-    ['/memecoin/portfolio', 'Memecoins', 'Portefeuille paper'],
-    ['/memecoin/positions/42', 'Memecoins', 'Portefeuille paper'],
-    ['/Memecoin/Performance', 'Memecoins', 'Résultats paper'],
+    ['/memecoin/opportunities', 'Memecoins', 'Opportunities'],
+    ['/memecoin/my-buys', 'Memecoins', 'My buys'],
+    ['/memecoin/portfolio', 'Memecoins', 'Paper portfolio'],
+    ['/memecoin/positions/42', 'Memecoins', 'Paper portfolio'],
+    ['/Memecoin/Performance', 'Memecoins', 'Paper results'],
   ])('%s → %s, %s', (pathname, spaceLabel, tabLabel) => {
     const space = activeSpace(pathname);
     expect(space?.label).toBe(spaceLabel);
     expect(space && (activeTab(space, pathname)?.label ?? null)).toBe(tabLabel);
   });
 
-  it.each(['/', '/compte', '/memecoins', '/memecoin-x'])('%s is outside both spaces', (pathname) => {
+  it.each(['/', '/account', '/memecoins', '/memecoin-x'])('%s is outside both spaces', (pathname) => {
     expect(activeSpace(pathname)).toBeNull();
   });
 });

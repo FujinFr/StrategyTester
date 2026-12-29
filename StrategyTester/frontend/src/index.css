@@ -67,6 +67,7 @@ body {
   text-decoration: none;
   box-shadow: none;
 }
+.st-space-link--end { margin-left: auto; }
 .st-space-link:hover { color: var(--st-text); }
 .st-space-link.active { color: var(--st-text); box-shadow: inset 0 -3px 0 var(--st-accent); }
 .st-tab-link {
@@ -85,7 +86,7 @@ body {
 @media (max-width: 600px) {
   .st-main { padding: var(--st-space-6) var(--st-space-4) var(--st-space-12); }
   .st-nav__row { gap: var(--st-space-4); padding: 0 var(--st-space-4); }
-  .st-brand { margin-right: auto; }
+  .st-brand { margin-right: 0; }
   .st-brand__name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 

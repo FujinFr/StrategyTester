@@ -1,6 +1,7 @@
 // Barrel: import the shared components from one place — `import { Button } from '@/common/components'`.
 // One folder per component, grouped by type: common/components/<type>/<Name>/<Name>.tsx (+ .css, .stories.tsx).
 export * from './buttons/Button/Button';
+export * from './buttons/ButtonLink/ButtonLink';
 export * from './charts/TimeSeriesChart/TimeSeriesChart';
 export * from './data-display/Badge/Badge';
 export * from './data-display/Card/Card';

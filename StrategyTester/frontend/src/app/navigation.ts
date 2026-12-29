@@ -21,9 +21,9 @@ export const SPACES: readonly NavSpace[] = [
     to: '/backtest',
     prefixes: ['/backtest', '/results'],
     tabs: [
-      { label: 'Stratégie prédéfinie', to: '/backtest' },
-      { label: 'Décrire en texte', to: '/backtest/rule' },
-      { label: 'Comparer des actifs', to: '/backtest/compare' },
+      { label: 'Preset strategy', to: '/backtest' },
+      { label: 'Describe in words', to: '/backtest/rule' },
+      { label: 'Compare assets', to: '/backtest/compare' },
     ],
   },
   {
@@ -32,10 +32,10 @@ export const SPACES: readonly NavSpace[] = [
     prefixes: ['/memecoin'],
     tabs: [
       { label: 'Tokens', to: '/memecoin', also: ['/memecoin/tokens'] },
-      { label: 'Opportunités', to: '/memecoin/opportunities' },
-      { label: 'Mes achats', to: '/memecoin/my-buys' },
-      { label: 'Portefeuille paper', to: '/memecoin/portfolio', also: ['/memecoin/positions'] },
-      { label: 'Résultats paper', to: '/memecoin/performance' },
+      { label: 'Opportunities', to: '/memecoin/opportunities' },
+      { label: 'My buys', to: '/memecoin/my-buys' },
+      { label: 'Paper portfolio', to: '/memecoin/portfolio', also: ['/memecoin/positions'] },
+      { label: 'Paper results', to: '/memecoin/performance' },
     ],
   },
 ];

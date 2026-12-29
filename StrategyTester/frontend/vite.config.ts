@@ -13,10 +13,13 @@ export default defineConfig({
       '@bindings': fileURLToPath(new URL('../memecoin/bindings', import.meta.url)),
     },
   },
+  // Vite's own default (Safari 16.4) rewrites `max-width` media queries in a syntax older Safari drops with their rules
+  build: { cssTarget: ['chrome87', 'edge88', 'firefox78', 'safari14'] },
   server: {
     // en dev, le front appelle des URL RELATIVES ; Vite les renvoie au bon service
     // (en prod, c'est nginx qui fera la même chose)
     proxy: {
+      '/api/accounts': 'http://localhost:3002',
       '/api/backtest': 'http://localhost:8080',
       '/api/market-data': 'http://localhost:8080',
       '/api/strategy': 'http://localhost:8080',
