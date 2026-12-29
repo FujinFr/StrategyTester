@@ -19,7 +19,11 @@ export interface IAuthSettings {
   apple?: IOAuthCredentials;
 }
 
-export function buildAuthOptions({ publicUrl, secret, google, apple }: IAuthSettings, sendMail: SendMail | undefined) {
+export function buildAuthOptions(
+  { publicUrl, secret, google, apple }: IAuthSettings,
+  sendMail: SendMail | undefined,
+  eraseUserData: (userId: string) => Promise<void>,
+) {
   return {
     appName: 'StrategyTester',
     baseURL: publicUrl,
@@ -43,7 +47,8 @@ export function buildAuthOptions({ publicUrl, secret, google, apple }: IAuthSett
         sendVerificationEmail: ({ user, url }) => sendMail(verificationMail(user.email, url)),
       },
     }),
-    user: { deleteUser: { enabled: true } },
+    // before, not after: if the erasure fails, the account is still there and the user can try again
+    user: { deleteUser: { enabled: true, beforeDelete: (user) => eraseUserData(user.id) } },
     // on in development too: a limit nobody runs locally is a limit nobody has tried
     rateLimit: { enabled: process.env.NODE_ENV !== 'test' },
     advanced: {

@@ -8,17 +8,18 @@ import { mongo } from 'mongoose';
 import type { Env } from '../../../config/env';
 import { SERVER_SELECTION_TIMEOUT_MS } from '../../../database/mongoose.config';
 import { createMailSender, type SendMail } from '../../../integrations/smtp/send-mail';
+import { ContactsRepository } from '../../contacts/repositories/contacts.repository';
 import { AUTH_RUNTIME, CLIENT_IP_HEADER } from '../auth.constants';
 import type { IAuthRuntime } from '../interfaces/auth.interface';
 import { buildAuthOptions, type IAuthSettings } from '../utils/auth-options';
 
 export const authRuntimeProvider: FactoryProvider<Promise<IAuthRuntime>> = {
   provide: AUTH_RUNTIME,
-  inject: [ConfigService],
+  inject: [ConfigService, ContactsRepository],
   useFactory: createAuthRuntime,
 };
 
-async function createAuthRuntime(config: ConfigService<Env, true>): Promise<IAuthRuntime> {
+async function createAuthRuntime(config: ConfigService<Env, true>, contactsRepository: ContactsRepository): Promise<IAuthRuntime> {
   const { betterAuth } = await import('better-auth');
   const { mongodbAdapter } = await import('better-auth/adapters/mongodb');
   const { fromNodeHeaders, toNodeHandler } = await import('better-auth/node');
@@ -27,7 +28,7 @@ async function createAuthRuntime(config: ConfigService<Env, true>): Promise<IAut
   // that is down must not prevent the start (see mongoose.config.ts). This one connects at the first query.
   const client = new mongo.MongoClient(config.get('MONGODB_URI', { infer: true }), { serverSelectionTimeoutMS: SERVER_SELECTION_TIMEOUT_MS });
   const auth = betterAuth({
-    ...buildAuthOptions(readSettings(config), mailSenderOf(config)),
+    ...buildAuthOptions(readSettings(config), mailSenderOf(config), (userId) => contactsRepository.removeAll(userId)),
     // no `client` option: it turns transactions on, and they need a replica set
     database: mongodbAdapter(client.db()),
   });
