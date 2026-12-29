@@ -14,7 +14,7 @@ export class WalletTrade extends Document<any> {
   @Prop({ type: String, enum: WALLET_TRADE_KINDS, required: true, description: 'buy: one token against SOL or a stablecoin; unclassified: something else, never counted as a purchase' })
   kind: WalletTradeKind;
 
-  @Prop({ type: String, default: null, description: 'Why it is unclassified, as a French sentence; null for a purchase' })
+  @Prop({ type: String, default: null, description: 'Why it is unclassified, as an English sentence; null for a purchase' })
   reason: string | null;
 
   @Prop({ type: String, default: null, description: 'Base58 address of the token received; null when there were several' })

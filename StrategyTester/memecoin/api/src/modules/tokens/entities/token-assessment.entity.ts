@@ -15,7 +15,7 @@ const AssessmentSubScoreSchema = SchemaFactory.createForClass(AssessmentSubScore
 
 @Schema({ _id: false })
 export class AssessmentRisk {
-  @Prop({ type: String, required: true, description: 'The risk, as a French sentence with its measure' })
+  @Prop({ type: String, required: true, description: 'The risk, as an English sentence with its measure' })
   text: string;
 
   @Prop({ type: Boolean, required: true, description: 'True when the risk caps the whole score' })
@@ -43,13 +43,13 @@ export class AssessmentScore {
   @Prop({ type: AssessmentSubScoreSchema, required: true, description: 'Distribution: how the supply is spread between the holders' })
   distribution: AssessmentSubScore;
 
-  @Prop({ type: [String], required: true, description: 'What speaks for the token, one French sentence each' })
+  @Prop({ type: [String], required: true, description: 'What speaks for the token, one English sentence each' })
   positives: string[];
 
   @Prop({ type: [AssessmentRiskSchema], required: true, description: 'What speaks against it' })
   risks: AssessmentRisk[];
 
-  @Prop({ type: [String], required: true, description: 'What could not be measured, one French sentence each' })
+  @Prop({ type: [String], required: true, description: 'What could not be measured, one English sentence each' })
   missing: string[];
 
   @Prop({ type: String, enum: CONFIDENCE_LEVELS, required: true, description: 'How much of the score rests on real measures' })
@@ -110,7 +110,7 @@ export class TokenAssessment extends Document<any> {
   @Prop({ type: String, enum: TOKEN_STATUSES, required: true, description: 'Outcome of the filters' })
   status: TokenStatus;
 
-  @Prop({ type: [String], required: true, description: 'Why this status, one French sentence per filter that decided it' })
+  @Prop({ type: [String], required: true, description: 'Why this status, one English sentence per filter that decided it' })
   reasons: string[];
 
   @Prop({ type: AssessmentScoreSchema, default: null, description: 'Score of the token, null when the filters stopped it' })

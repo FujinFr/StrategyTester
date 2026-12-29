@@ -12,7 +12,7 @@ export class ReputationPartDto {
   @ApiProperty({ example: 12, description: 'Tokens the measure is known for' })
   sample: number;
 
-  @ApiProperty({ example: 'rejetés par les filtres : 75 % (12 tokens analysés)', description: 'What the measure says, in French' })
+  @ApiProperty({ example: 'rejected by the filters: 75% (12 tokens analysed)', description: 'What the measure says, in English' })
   text: string;
 }
 

@@ -20,7 +20,7 @@ export class HypePart {
   @Prop({ type: Number, default: null, description: 'Now over the average of its own history, in basis points (10000 = as usual); null when it cannot be compared' })
   ratioBps: number | null;
 
-  @Prop({ type: String, required: true, description: 'What the measure says, one French sentence' })
+  @Prop({ type: String, required: true, description: 'What the measure says, one English sentence' })
   text: string;
 }
 

@@ -80,11 +80,11 @@ mod tests {
             "computedAt": bson::DateTime::from_millis(1_800_000_000_000),
             "parts": [
                 { "measure": "rejected", "value": 10_000_i64, "sample": 3_i64,
-                  "text": "rejetés par les filtres : 100 % (3 tokens analysés)" },
+                  "text": "rejected by the filters: 100% (3 tokens analysed)" },
                 { "measure": "averageScore", "value": Bson::Null, "sample": 0_i64,
-                  "text": "score moyen : pas assez de recul (0 sur 3 tokens)" },
+                  "text": "average score: not enough history (0 of 3 tokens)" },
                 { "measure": "earlySales", "value": 0_i64, "sample": 3_i64,
-                  "text": "plus de la moitié revendue en quelques minutes : 0 % (3 tokens analysés)" },
+                  "text": "more than half sold back within minutes: 0% (3 tokens analysed)" },
             ],
         };
         assert_eq!(bson::to_document(&document).unwrap(), expected);

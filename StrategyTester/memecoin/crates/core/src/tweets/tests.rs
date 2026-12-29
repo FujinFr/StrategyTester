@@ -538,32 +538,32 @@ fn a_finding_reads_as_a_short_sentence() {
     for (finding, sentence) in [
         (
             Finding::PostedAfterToken { secs: 59 },
-            "publié 59 s après le token",
+            "posted 59 s after the token",
         ),
         (
             Finding::PostedAfterToken { secs: 3_599 },
-            "publié 59 min après le token",
+            "posted 59 min after the token",
         ),
         (
             Finding::PostedBeforeToken { secs: 86_399 },
-            "publié 23 h avant le token",
+            "posted 23 h before the token",
         ),
         (
             Finding::PostedBeforeToken { secs: 86_400 },
-            "publié 1 j avant le token",
+            "posted 1 d before the token",
         ),
         (
             Finding::Imitates {
                 author: handle("eIon"),
                 known: handle("elon"),
             },
-            "@eIon imite @elon",
+            "@eIon imitates @elon",
         ),
         (
             Finding::AuthorAnnouncedOnly {
                 author: handle("pepe"),
             },
-            "écrit par @pepe, un compte choisi par le créateur du token et absent des comptes de confiance",
+            "written by @pepe, an account chosen by the creator of the token and not in the trusted accounts",
         ),
     ] {
         assert_eq!(finding.to_string(), sentence);

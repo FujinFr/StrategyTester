@@ -29,7 +29,7 @@ export class WalletTradeDto {
   @ApiProperty({ enum: WALLET_TRADE_KINDS, description: 'buy: one token against SOL or a stablecoin; unclassified: something else, never counted as a purchase' })
   kind: WalletTradeKind;
 
-  @ApiProperty({ type: String, nullable: true, description: 'Why it is unclassified, as a French sentence; null for a purchase' })
+  @ApiProperty({ type: String, nullable: true, description: 'Why it is unclassified, as an English sentence; null for a purchase' })
   reason: string | null;
 
   @ApiProperty({ type: String, nullable: true, description: 'Base58 address of the token received; null when there were several' })

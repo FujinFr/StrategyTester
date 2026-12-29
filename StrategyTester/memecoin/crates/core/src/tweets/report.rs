@@ -88,49 +88,51 @@ impl Finding {
 impl fmt::Display for Finding {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Finding::NotFound => write!(f, "tweet introuvable sur X"),
-            Finding::DeletedSince => write!(f, "tweet supprimé depuis la dernière vérification"),
-            Finding::LookupFailed => write!(f, "X n'a pas pu être interrogé"),
+            Finding::NotFound => write!(f, "tweet not found on X"),
+            Finding::DeletedSince => write!(f, "tweet deleted since the last check"),
+            Finding::LookupFailed => write!(f, "X could not be asked"),
             Finding::AuthorAnnouncedOnly { author } => {
                 write!(
                     f,
-                    "écrit par {author}, un compte choisi par le créateur du token et absent des comptes de confiance"
+                    "written by {author}, an account chosen by the creator of the token and not in the trusted accounts"
                 )
             }
             Finding::AuthorKnown { author } => {
-                write!(f, "écrit par {author}, un compte de confiance")
+                write!(f, "written by {author}, a trusted account")
             }
             Finding::AuthorDiffers { announced, author } => {
-                write!(f, "annoncé de {announced}, écrit par {author}")
+                write!(f, "announced as {announced}, written by {author}")
             }
             Finding::AuthorUnknown { author } => {
-                write!(f, "{author} est un compte inconnu, peut-être un bot")
+                write!(f, "{author} is an unknown account, maybe a bot")
             }
             Finding::AnnouncedUnread { author } => {
                 write!(
                     f,
-                    "écrit par {author}, le compte annoncé par le token n'a pas pu être lu"
+                    "written by {author}, the account announced by the token could not be read"
                 )
             }
-            Finding::Imitates { author, known } => write!(f, "{author} imite {known}"),
+            Finding::Imitates { author, known } => write!(f, "{author} imitates {known}"),
             Finding::PostedBeforeToken { secs } => {
-                write!(f, "publié {} avant le token", Elapsed(*secs))
+                write!(f, "posted {} before the token", Elapsed(*secs))
             }
             Finding::PostedAfterToken { secs } => {
-                write!(f, "publié {} après le token", Elapsed(*secs))
+                write!(f, "posted {} after the token", Elapsed(*secs))
             }
-            Finding::MentionsToken => write!(f, "donne l'adresse exacte du token"),
+            Finding::MentionsToken => write!(f, "gives the exact address of the token"),
             Finding::MentionsTickerOnly => {
                 write!(
                     f,
-                    "cite le symbole sans l'adresse : un autre token peut porter le même"
+                    "quotes the ticker without the address: another token can have the same one"
                 )
             }
-            Finding::DoesNotMentionToken => write!(f, "ne cite pas le token : rien ne les relie"),
+            Finding::DoesNotMentionToken => {
+                write!(f, "does not mention the token: nothing links them")
+            }
             Finding::LookAlikeAddress { address } => {
                 write!(
                     f,
-                    "cite une adresse ressemblante mais différente : {address}"
+                    "quotes an address that looks alike but differs: {address}"
                 )
             }
         }
@@ -146,7 +148,7 @@ impl fmt::Display for Elapsed {
             secs @ 0..60 => write!(f, "{secs} s"),
             secs @ 60..3_600 => write!(f, "{} min", secs / 60),
             secs @ 3_600..86_400 => write!(f, "{} h", secs / 3_600),
-            secs => write!(f, "{} j", secs / 86_400),
+            secs => write!(f, "{} d", secs / 86_400),
         }
     }
 }
