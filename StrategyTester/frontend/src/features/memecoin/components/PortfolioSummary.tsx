@@ -1,6 +1,5 @@
 // PortfolioSummary — the paper portfolio in stat tiles: capital, realised / latent PnL, drawdown, counts.
-import { Box } from '@mui/material';
-import { StatTile } from '@/common/components';
+import { StatStrip, StatTile } from '@/common/components';
 import { formatPercent } from '@/common/utils/format';
 import { formatSol } from '../utils/amounts';
 import type { PortfolioDto } from '../types';
@@ -11,7 +10,7 @@ const NO_PRICE_YET = 'pas encore de prix courant';
 export function PortfolioSummary({ portfolio }: { portfolio: PortfolioDto }) {
   const skipped: number = portfolio.skippedPositions;
   return (
-    <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+    <StatStrip>
       <StatTile label="Capital initial" value={formatSol(portfolio.initialCapitalLamports, 2)} />
       <StatTile
         label="PnL réalisé"
@@ -35,6 +34,6 @@ export function PortfolioSummary({ portfolio }: { portfolio: PortfolioDto }) {
         value={String(portfolio.openPositions + portfolio.closedPositions + portfolio.unevaluablePositions)}
         hint={`${portfolio.openPositions} ouverte(s) · ${portfolio.closedPositions} clôturée(s) · ${portfolio.unevaluablePositions} inévaluable(s)`}
       />
-    </Box>
+    </StatStrip>
   );
 }

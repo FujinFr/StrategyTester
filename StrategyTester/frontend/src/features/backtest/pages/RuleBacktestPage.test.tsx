@@ -30,8 +30,8 @@ async function translate(user: ReturnType<typeof userEvent.setup>) {
 }
 
 async function fillMarket(user: ReturnType<typeof userEvent.setup>) {
+  await user.clear(screen.getByLabelText(/capital initial/i));
   await user.type(screen.getByLabelText(/capital initial/i), '10000');
-  await user.type(screen.getByLabelText(/frais/i), '10');
 }
 
 describe('RuleBacktestPage', () => {
@@ -138,7 +138,7 @@ describe('RuleBacktestPage', () => {
     renderPage();
     await translate(user);
     await screen.findByText('SMA(10) > SMA(30)');
-    await user.type(screen.getByLabelText(/frais/i), '10');
+    await user.clear(screen.getByLabelText(/capital initial/i));
     await user.click(screen.getByRole('button', { name: /lancer le backtest/i }));
     expect(await screen.findByText(/capital strictement positif/i)).toBeInTheDocument();
     expect(spy).toHaveBeenCalledTimes(1); // the parse only

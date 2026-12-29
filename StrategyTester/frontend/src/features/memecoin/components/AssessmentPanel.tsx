@@ -15,7 +15,7 @@ export interface AssessmentPanelProps {
 }
 
 export function AssessmentPanel({ assessment }: AssessmentPanelProps) {
-  if (assessment === null) return <p className="st-overline">Aucune analyse pour l'instant.</p>;
+  if (assessment === null) return <p className="st-label">Aucune analyse pour l'instant.</p>;
   return (
     <Stack spacing={2}>
       <div>
@@ -25,7 +25,7 @@ export function AssessmentPanel({ assessment }: AssessmentPanelProps) {
       </div>
       <SentenceList title="Raisons du statut" sentences={assessment.reasons} />
       {assessment.score === null
-        ? <p className="st-overline">Pas de score : le token n'a pas passé les filtres.</p>
+        ? <p className="st-label">Pas de score : le token n'a pas passé les filtres.</p>
         : <ScoreBreakdown score={assessment.score} />}
       <DefinitionList rows={measureRows(assessment.measures).map((row) => ({ ...row, value: <span className="st-num">{row.value}</span> }))} />
     </Stack>

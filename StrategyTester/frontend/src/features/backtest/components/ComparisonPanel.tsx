@@ -1,6 +1,6 @@
 // ComparisonPanel — the summary over the tested coins, then one sortable row per coin (figures, or why there are none).
 import { Alert, Stack } from '@mui/material';
-import { Badge, Card, DataTable, StatTile, type DataTableColumn } from '@/common/components';
+import { Badge, Card, DataTable, StatStrip, StatTile, type DataTableColumn } from '@/common/components';
 import { formatNumber, formatPercent, NOT_A_NUMBER } from '@/common/utils/format';
 import type { CoinResult, ComparisonResponse, MetricsDto } from '../types';
 
@@ -29,11 +29,11 @@ export default function ComparisonPanel({ comparison }: { comparison: Comparison
   const failed: CoinResult[] = coins.filter(({ error }) => error !== null);
   return (
     <Stack spacing={2}>
-      <div className="st-grid">
+      <StatStrip>
         <StatTile label="Rendement médian" value={formatPercent(medianReturnPct ?? NaN)} delta={medianReturnPct ?? undefined} />
         <StatTile label="Actifs gagnants" value={formatPercent(winningCoinsPct ?? NaN, 0)} />
         <StatTile label="Actifs testés" value={`${coins.length - failed.length} sur ${coins.length}`} />
-      </div>
+      </StatStrip>
       <Alert severity="warning">
         Choisir des actifs parce qu'ils sont très échangés aujourd'hui embellit le résultat : ceux qui se sont effondrés depuis ne sont pas dans la liste.
       </Alert>

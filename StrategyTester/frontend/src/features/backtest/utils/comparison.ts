@@ -1,6 +1,5 @@
-// The comparison of a rule on several coins: choice of the coins and default values. Pure, no React.
-import type { CoinDto, MarketFieldsValue, Rule } from '../types';
-import { defaultMarketFields } from './market';
+// The comparison of a rule on several coins: choice of the coins and default rule. Pure, no React.
+import type { CoinDto, Rule } from '../types';
 
 export const MIN_COINS = 2;
 export const MAX_COINS = 10;
@@ -41,12 +40,4 @@ export function coinsError(coins: string[]): string | undefined {
 /** The first `MAX_COINS` of a list ranked by volume. */
 export function mostTraded(coins: CoinDto[]): string[] {
   return coins.slice(0, MAX_COINS).map(({ coin }) => coin);
-}
-
-/** The last 365 days: a history every coin of some age has, unlike the default window of a single coin. */
-export function defaultComparisonFields(): MarketFieldsValue {
-  const fields: MarketFieldsValue = defaultMarketFields();
-  const end = new Date(`${fields.endDate}T00:00:00Z`);
-  end.setUTCDate(end.getUTCDate() - 365);
-  return { ...fields, beginDate: end.toISOString().slice(0, 10) };
 }

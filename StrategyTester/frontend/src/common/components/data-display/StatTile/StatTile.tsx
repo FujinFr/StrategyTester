@@ -1,5 +1,4 @@
-// StatTile — one metric: small label, big mono value, optional signed delta and hint.
-import { Paper } from '@mui/material';
+// StatTile — one metric: label, value, optional signed delta and hint. StatStrip joins several into one block.
 import './StatTile.css';
 
 export interface StatTileProps {
@@ -13,10 +12,15 @@ export interface StatTileProps {
 export function StatTile({ label, value, delta, hint }: StatTileProps) {
   const tone = delta === undefined || delta === 0 ? '' : delta > 0 ? ' st-stat--up' : ' st-stat--down';
   return (
-    <Paper className={`st-stat${tone}`}>
-      <span className="st-overline">{label}</span>
-      <span className="st-stat__value">{value}</span>
+    <div className={`st-stat${tone}`}>
+      <span className="st-label">{label}</span>
+      <span className="st-stat__value st-num">{value}</span>
       {hint && <span className="st-stat__hint">{hint}</span>}
-    </Paper>
+    </div>
   );
+}
+
+/** The figures of one report, read together: a single frame, hairlines between the tiles, as many per row as fit. */
+export function StatStrip({ children }: { children: React.ReactNode }) {
+  return <div className="st-stats">{children}</div>;
 }

@@ -3,7 +3,7 @@ import { Stack } from '@mui/material';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { NavigateFunction } from 'react-router-dom';
-import { Button, HttpErrorMessage, Loader, PageHeader } from '@/common/components';
+import { HttpErrorMessage, Loader, PageHeader } from '@/common/components';
 import { LoadMoreButton } from '../components/LoadMoreButton';
 import { MarketHypePanel } from '../components/MarketHypePanel';
 import { OpportunityTable } from '../components/OpportunityTable';
@@ -14,7 +14,7 @@ import { useOpportunities } from '../hooks/useTokens';
 import type { OpportunityDto } from '../types';
 import { MIN_SCORE_LABELS, MIN_SCORES, parseMinScore, type MinScore } from '../utils/assessment';
 import { isNotComputed, mergePages } from '../utils/pages';
-import { TOKENS_PATH, tokenPath, type DetailLocationState } from '../utils/tokens';
+import { tokenPath, type DetailLocationState } from '../utils/tokens';
 
 export default function OpportunitiesPage() {
   const navigate: NavigateFunction = useNavigate();
@@ -27,14 +27,9 @@ export default function OpportunitiesPage() {
   };
   return (
     <Stack spacing={3}>
-      <PageHeader overline="Memecoins" title="Opportunités"
+      <PageHeader title="Opportunités"
         subtitle="Les tokens qui ont passé les filtres, du dernier analysé au plus ancien. Un score résume des mesures : ce n'est pas un conseil d'achat."
-        actions={(
-          <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
-            <StatusFilter label="Score" value={minScore} statuses={MIN_SCORES} labels={MIN_SCORE_LABELS} onChange={setMinScore} />
-            <Button variant="ghost" onClick={() => void navigate(TOKENS_PATH)}>← Tous les tokens</Button>
-          </Stack>
-        )} />
+        actions={<StatusFilter label="Score" value={minScore} statuses={MIN_SCORES} labels={MIN_SCORE_LABELS} onChange={setMinScore} />} />
       <MarketHype />
       <Loader active={query.isPending} label="Chargement des opportunités" />
       {query.isError && <HttpErrorMessage error={query.error} />}

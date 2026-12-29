@@ -30,8 +30,8 @@ function renderPage(state?: { rule: Rule }) {
 type User = ReturnType<typeof userEvent.setup>;
 const typeCoins = (user: User, ...coins: string[]) => user.type(screen.getByLabelText(/actifs/i), coins.map((coin) => `${coin}{Enter}`).join(''));
 async function fillAndCompare(user: User) {
+  await user.clear(screen.getByLabelText(/capital initial/i));
   await user.type(screen.getByLabelText(/capital initial/i), '10000');
-  await user.type(screen.getByLabelText(/frais/i), '10');
   await user.click(screen.getByRole('button', { name: 'Comparer' }));
 }
 const firstCells = () => screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0]!.textContent);
@@ -88,6 +88,7 @@ describe('ComparePage', () => {
   it('sends nothing with a single coin or an empty capital, and says why on the fields', async () => {
     const user = renderPage();
     await typeCoins(user, 'BTC');
+    await user.clear(screen.getByLabelText(/capital initial/i));
     await user.click(screen.getByRole('button', { name: 'Comparer' }));
     expect(screen.getByText(/entre 2 et 10 actifs/i)).toBeInTheDocument();
     expect(screen.getByText(/capital strictement positif/i)).toBeInTheDocument();

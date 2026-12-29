@@ -1,5 +1,5 @@
 // MetricsPanel — the 7 engine metrics as StatTiles; sign of the return colours it.
-import { StatTile } from '@/common/components';
+import { StatStrip, StatTile } from '@/common/components';
 import { formatNumber, formatPercent } from '@/common/utils/format';
 import type { MetricsDto } from '../types';
 
@@ -9,7 +9,7 @@ type Props = {
 
 export default function MetricsPanel({ resultMetrics: m }: Props) {
   return (
-    <div className="st-grid">
+    <StatStrip>
       <StatTile label="Rendement total" value={formatPercent(m.totalReturnPct)} delta={m.totalReturnPct} />
       <StatTile label="CAGR" value={formatPercent(m.cagrPct)} delta={m.cagrPct} />
       <StatTile label="Sharpe" value={formatNumber(m.sharpe)} />
@@ -17,6 +17,6 @@ export default function MetricsPanel({ resultMetrics: m }: Props) {
       <StatTile label="Trades gagnants" value={formatPercent(m.winRatePct)} />
       <StatTile label="Profit factor" value={formatNumber(m.profitFactor)} />
       <StatTile label="Trades" value={String(m.numTrades)} />
-    </div>
+    </StatStrip>
   );
 }

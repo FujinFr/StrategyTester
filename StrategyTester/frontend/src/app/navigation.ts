@@ -1,0 +1,60 @@
+// The map of the app: two spaces, and the pages of each one. The top bar is drawn from it.
+export interface NavTab {
+  label: string;
+  to: string;
+  /** Pages reached from this tab, that live under another path. */
+  also?: readonly string[];
+}
+
+export interface NavSpace {
+  label: string;
+  /** Where the space opens. */
+  to: string;
+  /** Every path of the space. */
+  prefixes: readonly string[];
+  tabs: readonly NavTab[];
+}
+
+export const SPACES: readonly NavSpace[] = [
+  {
+    label: 'Backtest',
+    to: '/backtest',
+    prefixes: ['/backtest', '/results'],
+    tabs: [
+      { label: 'Stratégie prédéfinie', to: '/backtest' },
+      { label: 'Décrire en texte', to: '/backtest/rule' },
+      { label: 'Comparer des actifs', to: '/backtest/compare' },
+    ],
+  },
+  {
+    label: 'Memecoins',
+    to: '/memecoin',
+    prefixes: ['/memecoin'],
+    tabs: [
+      { label: 'Tokens', to: '/memecoin', also: ['/memecoin/tokens'] },
+      { label: 'Opportunités', to: '/memecoin/opportunities' },
+      { label: 'Mes achats', to: '/memecoin/my-buys' },
+      { label: 'Portefeuille paper', to: '/memecoin/portfolio', also: ['/memecoin/positions'] },
+      { label: 'Résultats paper', to: '/memecoin/performance' },
+    ],
+  },
+];
+
+/** The space `pathname` belongs to, or null (home, account). Case-insensitive, like React Router's own matching. */
+export function activeSpace(pathname: string): NavSpace | null {
+  const path: string = pathname.toLowerCase();
+  return SPACES.find(({ prefixes }) => prefixes.some((prefix) => isUnder(path, prefix))) ?? null;
+}
+
+/** The tab `pathname` is under. The root of a space is a prefix of all its pages, so it only counts for itself. */
+export function activeTab(space: NavSpace, pathname: string): NavTab | null {
+  const path: string = pathname.toLowerCase().replace(/\/+$/, '');
+  return space.tabs.find(({ to, also = [] }) => (
+    (to === space.to ? path === to : isUnder(path, to)) || also.some((prefix) => isUnder(path, prefix))
+  )) ?? null;
+}
+
+/** `/memecoin` or `/memecoin/...`, never `/memecoins`. */
+function isUnder(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(`${prefix}/`);
+}

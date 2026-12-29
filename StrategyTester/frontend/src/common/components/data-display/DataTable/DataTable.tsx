@@ -10,7 +10,7 @@ export interface DataTableColumn<T> {
   header: string;
   /** Right for numbers; left (default) for text. */
   align?: 'left' | 'right';
-  /** Digits and dates in the mono font (`st-num`). */
+  /** Digits and dates in figures of equal width (`st-num`). */
   mono?: boolean;
   /**
    * What the cell shows for a row: text or a component (e.g. a Badge). Rows are not clickable: to navigate, put a link
@@ -34,7 +34,7 @@ export interface DataTableProps<T> {
 
 export function DataTable<T>({ rows, columns, rowKey, ariaLabel, empty = 'Aucune donnée.' }: DataTableProps<T>) {
   const [sort, setSort] = useState<Sort | null>(null);
-  if (rows.length === 0) return <p className="st-overline">{empty}</p>;
+  if (rows.length === 0) return <p className="st-label">{empty}</p>;
   return (
     <TableContainer>
       <Table size="small" aria-label={ariaLabel}>

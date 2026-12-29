@@ -27,11 +27,11 @@ export default function TokenDetailPage() {
   const { path, label }: { path: string; label: string } = backLink(location.state);
   const back = <Button variant="ghost" onClick={() => void navigate(path)}>{label}</Button>;
   if (tokenQuery.isError && isTokenNotFound(tokenQuery.error)) {
-    return <PageHeader overline="Memecoins" title="Token introuvable" subtitle={`Aucun token ne correspond à « ${mint} ».`} actions={back} />;
+    return <PageHeader title="Token introuvable" subtitle={`Aucun token ne correspond à « ${mint} ».`} actions={back} />;
   }
   return (
     <Stack spacing={3}>
-      <PageHeader overline="Memecoins" title={tokenQuery.data ? tokenQuery.data.symbol : 'Token'}
+      <PageHeader title={tokenQuery.data ? tokenQuery.data.symbol : 'Token'}
         actions={back} />
       <Loader active={tokenQuery.isPending} label="Chargement du token" />
       {tokenQuery.isError && <HttpErrorMessage error={tokenQuery.error} />}

@@ -7,7 +7,6 @@ function HomePage() {
   const navigate = useNavigate();
   return (
     <PageHeader
-      overline="Crypto · Hyperliquid"
       title="Testez une stratégie sur le passé, en quelques secondes."
       subtitle="Moteur C++, frais à l'entrée et à la sortie, aucune donnée future : un rapport chiffré honnête — rendement, Sharpe, drawdown, trades."
       actions={

@@ -4,22 +4,20 @@ import { Stack } from '@mui/material';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { NavigateFunction } from 'react-router-dom';
-import { Button, Card, HttpErrorMessage, Loader, PageHeader } from '@/common/components';
+import { Card, HttpErrorMessage, Loader, PageHeader } from '@/common/components';
 import { LoadMoreButton } from '../components/LoadMoreButton';
 import { WalletTradeTable } from '../components/WalletTradeTable';
 import { WatchedWalletTable } from '../components/WatchedWalletTable';
 import { useWalletTrades, useWatchedWallets } from '../hooks/useWallets';
 import type { WalletTradeDto, WatchedWalletDto } from '../types';
 import { mergePages } from '../utils/pages';
-import { TOKENS_PATH, tokenPath, type DetailLocationState } from '../utils/tokens';
+import { tokenPath, type DetailLocationState } from '../utils/tokens';
 
 export default function MyBuysPage() {
-  const navigate: NavigateFunction = useNavigate();
   return (
     <Stack spacing={3}>
-      <PageHeader overline="Memecoins" title="Mes achats"
-        subtitle="Les achats des portefeuilles suivis, en lecture seule, avec la dernière analyse de chaque token."
-        actions={<Button variant="ghost" onClick={() => void navigate(TOKENS_PATH)}>← Tous les tokens</Button>} />
+      <PageHeader title="Mes achats"
+        subtitle="Les achats des portefeuilles suivis, en lecture seule, avec la dernière analyse de chaque token." />
       <Purchases />
       <Wallets />
     </Stack>

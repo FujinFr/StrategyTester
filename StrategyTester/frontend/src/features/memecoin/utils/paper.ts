@@ -71,7 +71,6 @@ export interface PositionLocationState {
 }
 
 export const PORTFOLIO_PATH = '/memecoin/portfolio';
-export const PERFORMANCE_PATH = '/memecoin/performance';
 
 /** The portfolio URL "back" goes to: with the status filter the user came from, or the bare page for a direct visit or a foreign state. */
 export function portfolioPath(state: unknown): string {

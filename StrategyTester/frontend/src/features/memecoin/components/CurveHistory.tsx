@@ -33,7 +33,7 @@ export function CurveHistory({ isPending, error, isReady, hasMore, isFetchingMor
         </Stack>
       )}
       {isReady && (points.length === 0
-        ? <p className="st-overline">Aucun historique pour l'instant.</p>
+        ? <p className="st-label">Aucun historique pour l'instant.</p>
         : <TimeSeriesChart points={points} height={280} />)}
       {isReady && (
         <LoadMoreButton key={resetKey} label="Charger plus d'historique" loading={isFetchingMore} hasMore={hasMore}

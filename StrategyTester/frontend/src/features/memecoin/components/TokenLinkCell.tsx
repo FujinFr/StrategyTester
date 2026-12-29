@@ -10,7 +10,7 @@ export interface TokenLinkCellProps {
 export function TokenLinkCell({ token, onSelect }: TokenLinkCellProps) {
   return (
     <>
-      <Link component="button" type="button" underline="hover" onClick={() => onSelect?.(token.mint)}>{token.symbol}</Link> {token.name}
+      <Link component="button" type="button" underline="hover" sx={{ fontWeight: 650 }} onClick={() => onSelect?.(token.mint)}>{token.symbol}</Link> {token.name}
     </>
   );
 }

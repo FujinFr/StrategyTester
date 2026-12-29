@@ -1,6 +1,6 @@
 // PerformanceSummary — results of the closed paper positions in stat tiles, with what they leave out and the "sample too small" warning.
-import { Alert, Box, Stack } from '@mui/material';
-import { StatTile } from '@/common/components';
+import { Alert, Stack } from '@mui/material';
+import { StatStrip, StatTile } from '@/common/components';
 import { formatNumber, formatPercent, NOT_A_NUMBER } from '@/common/utils/format';
 import type { PerformanceDto } from '../types';
 import { formatSol } from '../utils/amounts';
@@ -21,7 +21,7 @@ export function PerformanceSummary({ performance }: { performance: PerformanceDt
       {unreadablePositions > 0 && (
         <Alert severity="warning">{`Résultats partiels : ${unreadablePositions} position(s) enregistrée(s) inexploitable(s).`}</Alert>
       )}
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+      <StatStrip>
         <StatTile label="PnL net" value={formatSignedSol(performance.netPnlLamports)} delta={signOfLamports(performance.netPnlLamports)}
           hint={`${closedPositions} position(s) clôturée(s)`} />
         <StatTile label="Taux de réussite" value={winRateBps === null ? NOT_A_NUMBER : formatPercent(winRateBps / BPS_PER_PERCENT)}
@@ -36,7 +36,7 @@ export function PerformanceSummary({ performance }: { performance: PerformanceDt
         <StatTile label="Hors résultats" value={formatSol(performance.unresolvedLamports)}
           hint={`${performance.graduatedPositions} graduée(s) · ${performance.unpricedPositions} sans prix de sortie`} />
         <StatTile label="Encore ouvertes" value={String(performance.openPositions)} hint="pas comptées dans les résultats" />
-      </Box>
+      </StatStrip>
     </Stack>
   );
 }
