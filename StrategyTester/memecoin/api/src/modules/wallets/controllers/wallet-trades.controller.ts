@@ -1,4 +1,4 @@
-// GET /wallet-trades (spec §10.6): what the watched wallets bought. Public, like the watch list.
+// GET /wallet-trades (spec §10.6): what the watched wallets bought. Needs a session, like the watch list.
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PageQueryDto } from '../../../common/pagination/dto/page-query.dto';

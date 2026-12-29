@@ -1,11 +1,7 @@
 // HTTP contract of POST /api/backtest, through the real Nest pipeline (validation + filter).
 // The market data repository is replaced by fixed candles: there is no real source yet.
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { AppModule } from '../../src/app.module';
-import { ENV } from '../../src/config/config.constants';
-import { configureApp } from '../../src/app.setup';
 import type { ICandle } from '../../src/market-data/interfaces/candle.interface';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
 import { testEnv } from '../utils/test-env';
@@ -59,11 +55,7 @@ describe('POST /api/backtest', () => {
 
   it('passes the candle interval to the market data (default 1d), refuses an unknown one', async () => {
     const findCandles = jest.fn(async () => fixedCandles);
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(ENV).useValue(env)
-      .overrideProvider(MarketDataRepository).useValue({ findCandles }).compile();
-    const spied = moduleRef.createNestApplication({ logger: false });
-    configureApp(spied);
-    await spied.init();
+    const spied: INestApplication = await createTestApp(env, undefined, [{ provide: MarketDataRepository, useValue: { findCandles } }]);
     try {
       const server = spied.getHttpServer();
       expect((await request(server).post('/api/backtest').send(body)).status).toBe(200);

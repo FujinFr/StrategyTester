@@ -11,6 +11,8 @@ const EnvSchema = z.object({
   MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\/\S+$/, 'must be a mongodb:// or mongodb+srv:// URI'),
   ADMIN_API_TOKEN: z.string().min(32),
   HELIUS_WEBHOOK_AUTH_SECRET: z.string().min(32),
+  /** The accounts service: it says whether the cookie of a request is a valid session. An origin: a path would be ignored. */
+  ACCOUNTS_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3002'),
   /** Requests per minute and per IP, every route. */
   RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(120),
   /** Simulated starting capital of the paper portfolio, in lamports: a u64 as decimal text (it can exceed 2^53). Default 10 SOL. */

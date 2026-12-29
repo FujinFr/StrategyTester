@@ -8,6 +8,7 @@ export const RULE_SCHEMA_PATH = path.resolve(__dirname, '../../../schema/strateg
 export const testEnv: Env = {
   PORT: 0,
   ENGINE_LIB_PATH: libPath(),
+  ACCOUNTS_URL: 'http://accounts.test',
   CORS_ORIGIN: '',
   HYPERLIQUID_INFO_URL: 'https://hl.test/info',
   OLLAMA_URL: 'http://ollama.test:11434',
