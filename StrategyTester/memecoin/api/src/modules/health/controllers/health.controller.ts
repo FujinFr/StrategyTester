@@ -5,9 +5,11 @@ import { ApiOkResponse, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/s
 import type { Response } from 'express';
 import { HealthDownDto, HealthUpDto } from '../dto/health-response.dto';
 import type { IHealthStatus } from '../interfaces/health.interface';
+import { WithoutSession } from '../../session/decorators/without-session.decorator';
 import { HealthService } from '../services/health.service';
 
 @ApiTags('Health')
+@WithoutSession()
 @Controller('health')
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}

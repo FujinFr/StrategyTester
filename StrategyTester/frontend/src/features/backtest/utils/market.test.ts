@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { toMarketRequest } from './market';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { defaultMarketFields, toMarketRequest, withInterval } from './market';
 import type { MarketFieldsValue } from '../types';
 
 const valid: MarketFieldsValue = { coin: ' ETH ', interval: '4h', beginDate: '2024-01-01', endDate: '2024-01-02', initialCapital: '10000', feeBps: '10' };
@@ -32,5 +32,22 @@ describe('toMarketRequest', () => {
     expect(!feb.ok && feb.errors.beginDate).toBeTruthy();
     const empty = toMarketRequest({ ...valid, endDate: '' });
     expect(!empty.ok && empty.errors.endDate).toBeTruthy();
+  });
+});
+
+describe('defaultMarketFields', () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it('is a valid request over the last 365 days', () => {
+    // noon on the machine: the default end is the user's own day
+    vi.useFakeTimers({ now: new Date(2026, 11, 28, 12) });
+    expect(defaultMarketFields()).toMatchObject({ beginDate: '2025-12-28', endDate: '2026-12-28' });
+    expect(toMarketRequest(defaultMarketFields()).ok).toBe(true);
+  });
+
+  it('a shorter interval moves the start to where the history begins, and never backwards', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 28, 12) });
+    expect(withInterval(defaultMarketFields(), '15m').beginDate).toBe('2026-11-08');
+    expect(withInterval({ ...defaultMarketFields(), beginDate: '2026-12-01' }, '15m').beginDate).toBe('2026-12-01');
   });
 });

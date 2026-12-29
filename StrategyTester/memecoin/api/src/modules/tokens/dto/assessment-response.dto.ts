@@ -12,7 +12,7 @@ export class SubScoreDto {
 }
 
 export class RiskDto {
-  @ApiProperty({ description: 'The risk, as a French sentence with its measure' })
+  @ApiProperty({ description: 'The risk, as an English sentence with its measure' })
   text: string;
 
   @ApiProperty({ description: 'True when the risk caps the whole score' })
@@ -38,13 +38,13 @@ export class ScoreDto {
   @ApiProperty({ type: () => SubScoreDto, description: 'Distribution: how the supply is spread between the holders' })
   distribution: SubScoreDto;
 
-  @ApiProperty({ type: [String], description: 'What speaks for the token, one French sentence each' })
+  @ApiProperty({ type: [String], description: 'What speaks for the token, one English sentence each' })
   positives: string[];
 
   @ApiProperty({ type: () => [RiskDto], description: 'What speaks against it' })
   risks: RiskDto[];
 
-  @ApiProperty({ type: [String], description: 'What could not be measured, one French sentence each' })
+  @ApiProperty({ type: [String], description: 'What could not be measured, one English sentence each' })
   missing: string[];
 
   @ApiProperty({ enum: CONFIDENCE_LEVELS, description: 'How much of the score rests on real measures' })
@@ -96,7 +96,7 @@ export class AssessmentDto {
   @ApiProperty({ enum: TOKEN_STATUSES, description: 'Outcome of the filters' })
   status: TokenStatus;
 
-  @ApiProperty({ type: [String], description: 'Why this status, one French sentence per filter that decided it' })
+  @ApiProperty({ type: [String], description: 'Why this status, one English sentence per filter that decided it' })
   reasons: string[];
 
   @ApiProperty({ type: () => ScoreDto, nullable: true, description: 'Score of the token, null when the filters stopped it' })

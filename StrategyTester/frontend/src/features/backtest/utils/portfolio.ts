@@ -5,7 +5,7 @@ import { EXAMPLE_RULES } from './example-rules';
 export const MIN_RULES = 2;
 export const MAX_RULES = 10;
 /** A rule from the AI may have no name. */
-export const UNNAMED_RULE = 'Ma règle';
+export const UNNAMED_RULE = 'My rule';
 
 /** What can be picked: the rule the page was opened with, if any, then the ready-made ones it does not repeat (the backend refuses twice the same). */
 export function availableRules(own: Rule | undefined): Rule[] {
@@ -18,7 +18,7 @@ function conditions({ long, short }: Rule): string {
 
 /** The message of the list of rules, or undefined when their number is right. */
 export function rulesError(count: number): string | undefined {
-  return count < MIN_RULES || count > MAX_RULES ? `Choisissez entre ${MIN_RULES} et ${MAX_RULES} stratégies.` : undefined;
+  return count < MIN_RULES || count > MAX_RULES ? `Choose between ${MIN_RULES} and ${MAX_RULES} strategies.` : undefined;
 }
 
 /** Mean of the correlations between two different rules, each pair once; NaN when there is none. */

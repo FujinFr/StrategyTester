@@ -14,7 +14,7 @@ const fetchPosition = vi.mocked(api.fetchPosition);
 const detail: PositionDetailDto = {
   id: 'p1', mint: 'MintAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', status: 'closed', openedAt: '2026-12-01T10:00:05.000Z',
   closedAt: '2026-12-01T10:20:05.000Z', entrySolLamports: '100000000', tokensQty: '3500000000', exitSolLamports: '150000000',
-  exitReason: 'takeProfit', unevaluableReason: null, decisionReasons: ['score 82', 'liquidité suffisante'],
+  exitReason: 'takeProfit', unevaluableReason: null, decisionReasons: ['score 82', 'enough liquidity'],
   trades: [
     { id: 't1', side: 'buy', at: '2026-12-01T10:00:05.000Z', solLamports: '100000000', tokens: '3500000000', curveSnapshotAt: '2026-12-01T10:00:03.000Z', reasons: ['signal'] },
     { id: 't2', side: 'sell', at: '2026-12-01T10:20:05.000Z', solLamports: '150000000', tokens: '3500000000', curveSnapshotAt: '2026-12-01T10:20:01.000Z', reasons: [] },
@@ -52,40 +52,40 @@ describe('PositionDetailPage', () => {
   it('summary with the exact PnL, exit reason and decision reasons', async () => {
     fetchPosition.mockResolvedValue(detail);
     renderPage();
-    expect(await screen.findByText('+0,0500 SOL')).toHaveClass('st-badge--up');
-    expect(screen.getByRole('heading', { name: 'Position sur Mint…AAAA' })).toBeInTheDocument();
+    expect(await screen.findByText('+0.0500 SOL')).toHaveClass('st-badge--up');
+    expect(screen.getByRole('heading', { name: 'Position on Mint…AAAA' })).toBeInTheDocument();
     expect(screen.getByText('Take profit')).toBeInTheDocument();
-    expect(screen.getByText('score 82 · liquidité suffisante')).toBeInTheDocument();
+    expect(screen.getByText('score 82 · enough liquidity')).toBeInTheDocument();
     expect(fetchPosition).toHaveBeenCalledWith('p1');
   });
 
   it('the executions show the snapshot instant the price came from (the latency)', async () => {
     fetchPosition.mockResolvedValue(detail);
     renderPage();
-    const table = await screen.findByRole('table', { name: 'Exécutions' });
+    const table = await screen.findByRole('table', { name: 'Executions' });
     const [buy, sell] = within(table).getAllByRole('row').slice(1);
-    expect(within(buy!).getByText('Achat')).toBeInTheDocument();
+    expect(within(buy!).getByText('Buy')).toBeInTheDocument();
     // Seconds shown: executed at :05 on the snapshot of :03 — at the minute both would read 11:00.
     expect(within(buy!).getByText('01/12/2026 11:00:05')).toBeInTheDocument();
     expect(within(buy!).getByText('01/12/2026 11:00:03')).toBeInTheDocument();
-    expect(within(sell!).getByText('Vente')).toBeInTheDocument();
+    expect(within(sell!).getByText('Sell')).toBeInTheDocument();
     expect(within(sell!).getByText('—')).toBeInTheDocument();
   });
 
   it('a loss is exact, signed and coloured as a loss', async () => {
     fetchPosition.mockResolvedValue({ ...detail, exitSolLamports: '78000000', exitReason: 'stopLoss' });
     renderPage();
-    expect(await screen.findByText('−0,0220 SOL')).toHaveClass('st-badge--down');
+    expect(await screen.findByText('−0.0220 SOL')).toHaveClass('st-badge--down');
   });
 
   it('an open position has no PnL and no exit', async () => {
     fetchPosition.mockResolvedValue({ ...detail, status: 'open', closedAt: null, exitSolLamports: null, exitReason: null, trades: [] });
     renderPage();
-    expect(await screen.findByText('Ouverte')).toBeInTheDocument();
+    expect(await screen.findByText('Open')).toBeInTheDocument();
     expect(dd('PnL')).toHaveTextContent('—');
-    expect(dd('Raison de sortie')).toHaveTextContent('—');
-    expect(dd('Reçu à la sortie')).toHaveTextContent('—');
-    expect(screen.getByText('Aucune exécution.')).toBeInTheDocument();
+    expect(dd('Exit reason')).toHaveTextContent('—');
+    expect(dd('Received at the exit')).toHaveTextContent('—');
+    expect(screen.getByText('No execution.')).toBeInTheDocument();
   });
 
   it('the mint links to its token page', async () => {
@@ -98,29 +98,29 @@ describe('PositionDetailPage', () => {
   it('"back" returns to the filtered list the user came from', async () => {
     fetchPosition.mockResolvedValue(detail);
     renderPage('p1', { status: 'unevaluable' });
-    await screen.findByText('+0,0500 SOL');
-    await userEvent.click(screen.getByRole('button', { name: '← Portefeuille' }));
+    await screen.findByText('+0.0500 SOL');
+    await userEvent.click(screen.getByRole('button', { name: 'Back to the portfolio' }));
     expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/portfolio?status=unevaluable');
   });
 
   it('a malformed id (400) is "not found" too', async () => {
     fetchPosition.mockRejectedValue(new HttpError(400, ''));
     renderPage('not-an-object-id');
-    expect(await screen.findByText('Position introuvable')).toBeInTheDocument();
+    expect(await screen.findByText('Position not found')).toBeInTheDocument();
   });
 
   it('unknown id (404): a clean state with the way back', async () => {
     fetchPosition.mockRejectedValue(new HttpError(404, ''));
     renderPage('nope');
-    expect(await screen.findByText('Position introuvable')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '← Portefeuille' }));
+    expect(await screen.findByText('Position not found')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to the portfolio' }));
     expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/portfolio');
   });
 
-  it('a server error is a French banner, not the "not found" state', async () => {
+  it('a server error is a banner, not the "not found" state', async () => {
     fetchPosition.mockRejectedValue(new HttpError(500, ''));
     renderPage();
-    expect(await screen.findByText('Erreur du serveur (500)')).toBeInTheDocument();
-    expect(screen.queryByText('Position introuvable')).not.toBeInTheDocument();
+    expect(await screen.findByText('Server error (500)')).toBeInTheDocument();
+    expect(screen.queryByText('Position not found')).not.toBeInTheDocument();
   });
 });

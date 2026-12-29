@@ -11,7 +11,7 @@ export function formatPaid({ paidLamports, paidStableUnits }: WalletTradeDto): s
   if (paidLamports !== null) return formatSol(paidLamports);
   if (paidStableUnits === null) return NOT_A_NUMBER;
   const dollars: string = formatFixedPoint(paidStableUnits, STABLE_DECIMALS, 2);
-  return dollars === NOT_A_NUMBER ? dollars : `${dollars} $`;
+  return dollars === NOT_A_NUMBER ? dollars : `$${dollars}`;
 }
 
 /** Tokens received, with the decimals of that token; nothing known → "—". */

@@ -58,9 +58,10 @@ export function TimeSeriesChart({ points, markers, height = 320 }: TimeSeriesCha
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
         textColor: token('--st-text-muted'),
+        fontFamily: token('--st-font-sans'),
       },
       grid: {
-        vertLines: { color: token('--st-border') },
+        vertLines: { visible: false },
         horzLines: { color: token('--st-border') },
       },
       timeScale: { borderColor: token('--st-border') },

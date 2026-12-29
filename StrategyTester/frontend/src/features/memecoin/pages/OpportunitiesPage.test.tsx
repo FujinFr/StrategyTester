@@ -38,7 +38,7 @@ function renderPage(url = '/memecoin/opportunities') {
   );
 }
 
-const rows = () => within(screen.getByRole('table', { name: 'Opportunités' })).getAllByRole('row').slice(1);
+const rows = () => within(screen.getByRole('table', { name: 'Opportunities' })).getAllByRole('row').slice(1);
 
 beforeEach(() => {
   fetchOpportunities.mockReset();
@@ -49,10 +49,10 @@ describe('OpportunitiesPage', () => {
   it('shows each token with its score, and opens it', async () => {
     fetchOpportunities.mockResolvedValue({ items: [opportunity(1), opportunity(2)], nextCursor: null });
     renderPage();
-    await screen.findByRole('table', { name: 'Opportunités' });
+    await screen.findByRole('table', { name: 'Opportunities' });
     expect(rows()).toHaveLength(2);
     expect(rows()[0]).toHaveTextContent('60');
-    expect(rows()[0]).toHaveTextContent('Confiance moyenne');
+    expect(rows()[0]).toHaveTextContent('Medium confidence');
     await userEvent.setup().click(screen.getByRole('button', { name: 'SYM2' }));
     expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/tokens/Mint2');
   });
@@ -60,19 +60,19 @@ describe('OpportunitiesPage', () => {
   it('keeps the minimum score in the URL and asks the API for it', async () => {
     fetchOpportunities.mockResolvedValue({ items: [], nextCursor: null });
     renderPage('/memecoin/opportunities?minScore=50');
-    expect(await screen.findByText(/aucun token n'a passé/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no token has passed/i)).toBeInTheDocument();
     expect(fetchOpportunities).toHaveBeenLastCalledWith({ minScore: 50, cursor: undefined });
     await userEvent.setup().selectOptions(screen.getByLabelText('Score'), '80');
     expect(screen.getByTestId('where')).toHaveTextContent('?minScore=80');
     expect(fetchOpportunities).toHaveBeenLastCalledWith({ minScore: 80, cursor: undefined });
   });
 
-  it('"Charger plus" adds the next page', async () => {
+  it('"Load more" adds the next page', async () => {
     fetchOpportunities
       .mockResolvedValueOnce({ items: [opportunity(1)], nextCursor: 'cursor-1' })
       .mockResolvedValueOnce({ items: [opportunity(2)], nextCursor: null });
     renderPage();
-    await userEvent.setup().click(await screen.findByRole('button', { name: /charger plus/i }));
+    await userEvent.setup().click(await screen.findByRole('button', { name: /load more/i }));
     expect(await screen.findByRole('button', { name: 'SYM2' })).toBeInTheDocument();
     expect(fetchOpportunities).toHaveBeenLastCalledWith({ minScore: undefined, cursor: 'cursor-1' });
   });
@@ -87,7 +87,7 @@ describe('OpportunitiesPage', () => {
     fetchOpportunities.mockResolvedValue({ items: [opportunity(1)], nextCursor: null });
     fetchMarketHype.mockRejectedValue(new HttpError(404, '{}'));
     renderPage();
-    expect(await screen.findByText(/pas encore mesurée/i)).toBeInTheDocument();
+    expect(await screen.findByText(/not measured yet/i)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -100,7 +100,7 @@ describe('OpportunitiesPage', () => {
     expect(await screen.findByRole('alert', {}, { timeout: 9_000 })).toHaveTextContent('hype down');
   }, 12_000);
 
-  it('the score filter keeps its label above "Tous"', async () => {
+  it('the score filter keeps its label above "All"', async () => {
     fetchOpportunities.mockResolvedValue({ items: [], nextCursor: null });
     renderPage();
     expect(await screen.findByText('Score', { selector: 'label' })).toHaveAttribute('data-shrink', 'true');

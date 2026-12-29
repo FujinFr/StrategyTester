@@ -4,32 +4,32 @@ import { mergePages } from './pages';
 import { POSITION_STATUSES, type ExitReason, type PositionDto, type PositionStatus, type UnevaluableReason } from '../types';
 
 export const POSITION_STATUS_LABELS: Record<PositionStatus, string> = {
-  open: 'Ouverte',
-  closed: 'Clôturée',
-  unevaluable: 'Inévaluable',
+  open: 'Open',
+  closed: 'Closed',
+  unevaluable: 'Not valued',
 };
 
 export const EXIT_REASON_LABELS: Record<ExitReason, string> = {
   takeProfit: 'Take profit',
   stopLoss: 'Stop loss',
-  maxDuration: 'Durée max',
-  manual: 'Manuelle',
-  unevaluable: 'Inévaluable',
+  maxDuration: 'Max duration',
+  manual: 'Manual',
+  unevaluable: 'Not valued',
 };
 
 export const UNEVALUABLE_REASON_LABELS: Record<UnevaluableReason, string> = {
-  noCurve: 'aucun état de courbe connu',
-  staleCurve: 'courbe trop ancienne',
-  curveComplete: 'courbe terminée (token gradué)',
-  unpriceable: 'prix incalculable sur la courbe',
-  unsortedSnapshots: 'états de courbe mal ordonnés',
+  noCurve: 'no known state of the curve',
+  staleCurve: 'curve data too old',
+  curveComplete: 'curve complete (graduated token)',
+  unpriceable: 'price cannot be computed on the curve',
+  unsortedSnapshots: 'curve states out of order',
 };
 
-/** Why the position ended: "Take profit", "Inévaluable : courbe trop ancienne"; "—" while it is open. */
+/** Why the position ended: "Take profit", "Not valued: curve data too old"; "—" while it is open. */
 export function exitReasonText(position: Pick<PositionDto, 'exitReason' | 'unevaluableReason'>): string {
   if (position.exitReason === null) return '—';
   const label: string = EXIT_REASON_LABELS[position.exitReason];
-  return position.unevaluableReason === null ? label : `${label} : ${UNEVALUABLE_REASON_LABELS[position.unevaluableReason]}`;
+  return position.unevaluableReason === null ? label : `${label}: ${UNEVALUABLE_REASON_LABELS[position.unevaluableReason]}`;
 }
 
 /** The `status` search param as a PositionStatus; anything unknown means "no filter". */
@@ -71,7 +71,6 @@ export interface PositionLocationState {
 }
 
 export const PORTFOLIO_PATH = '/memecoin/portfolio';
-export const PERFORMANCE_PATH = '/memecoin/performance';
 
 /** The portfolio URL "back" goes to: with the status filter the user came from, or the bare page for a direct visit or a foreign state. */
 export function portfolioPath(state: unknown): string {

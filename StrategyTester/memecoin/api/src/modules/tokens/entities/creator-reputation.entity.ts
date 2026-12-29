@@ -14,7 +14,7 @@ export class ReputationPart {
   @Prop({ type: Number, required: true, description: 'Tokens the measure is known for' })
   sample: number;
 
-  @Prop({ type: String, required: true, description: 'What the measure says, one French sentence' })
+  @Prop({ type: String, required: true, description: 'What the measure says, one English sentence' })
   text: string;
 }
 

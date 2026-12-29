@@ -8,14 +8,14 @@ type WithMetrics = { metrics: MetricsDto | null };
 export function metricColumns<Row extends WithMetrics>(): DataTableColumn<Row>[] {
   return [
     {
-      ...metric<Row>('totalReturnPct', 'Rendement', formatPercent),
+      ...metric<Row>('totalReturnPct', 'Return', formatPercent),
       cell: ({ metrics }) => (metrics
         ? <Badge tone={metrics.totalReturnPct > 0 ? 'up' : metrics.totalReturnPct < 0 ? 'down' : 'neutral'}>{formatPercent(metrics.totalReturnPct)}</Badge>
         : NOT_A_NUMBER),
     },
     metric<Row>('sharpe', 'Sharpe', formatNumber),
     metric<Row>('maxDDPct', 'Max drawdown', formatPercent),
-    metric<Row>('winRatePct', 'Trades gagnants', formatPercent),
+    metric<Row>('winRatePct', 'Winning trades', formatPercent),
     metric<Row>('numTrades', 'Trades', String),
   ];
 }

@@ -27,7 +27,7 @@ function verdictOf(n: number) {
     evaluatedAt: new Date(T0 + Math.floor(n / 2) * 60_000),
     isFinal: false,
     status: isStopped ? 'rejected' : 'watched',
-    reasons: isStopped ? ['part du créateur : 30 % (10 % au plus)'] : [],
+    reasons: isStopped ? ['creator share: 30% (10% at most)'] : [],
     score: isStopped ? null : {
       total: n * 10, uncappedTotal: n * 10, security: part, exit: part, activity: part, distribution: part,
       positives: [], risks: [{ text: 'un risque', isCritical: false }], missing: [], confidence: 'medium', coverageBps: 7_000,
@@ -60,7 +60,7 @@ if (!docker) {
     Assessments = app.get<Model<TokenAssessment>>(getModelToken(TokenAssessment.name));
     const numbers = [1, 2, 3, 4, 5, 6, 7, 8];
     await app.get<Model<Token>>(getModelToken(Token.name)).insertMany(numbers.map((n) => ({
-      mint: mintOf(n), name: `Token ${n}`, symbol: `T${n}`, creator: mintOf(100), createdAt: new Date(T0), status: 'watched', isMayhem: n === 7 ? true : null,
+      mint: mintOf(n), name: `Token ${n}`, symbol: `T${n}`, creator: mintOf(100), createdAt: new Date(T0), status: 'watched', isMayhem: n === 7 ? true : null, xAccount: n === 7 ? 'ada' : null,
     })));
     await Assessments.collection.insertMany(numbers.map(verdictOf));
   }, 180_000);
@@ -92,7 +92,7 @@ if (!docker) {
 
   it('serves the token and its verdict, amounts as exact text', async () => {
     const [item] = ((await get(`${URL}?limit=1`)).body as PageBody).items;
-    expect(item).toMatchObject({ mint: mintOf(7), isMayhem: true, name: 'Token 7' });
+    expect(item).toMatchObject({ mint: mintOf(7), isMayhem: true, xHandle: 'ada', name: 'Token 7' });
     expect(item!.assessment).toEqual({
       ...verdictOf(7), mint: undefined, evaluatedAt: '2026-12-24T10:03:00.000Z',
       measures: { ...verdictOf(7).measures, realSolLamports: '9007199254740993' },
@@ -105,7 +105,7 @@ if (!docker) {
 
   it('gives the verdict with the detail of a token, also when it has no score', async () => {
     const res = await get(`/api/memecoin/tokens/${mintOf(4)}`);
-    expect(res.body).toMatchObject({ assessment: { status: 'rejected', score: null, reasons: ['part du créateur : 30 % (10 % au plus)'] } });
+    expect(res.body).toMatchObject({ assessment: { status: 'rejected', score: null, reasons: ['creator share: 30% (10% at most)'] } });
   });
 
   it('a measure absent from the document is served as null', async () => {

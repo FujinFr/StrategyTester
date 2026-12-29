@@ -9,6 +9,8 @@
 #   make run-backend    => API Node :8080 (recompile la lib C++ avant)
 #   make test-backend   => tests du backend (pont koffi + HTTP)
 #   make smoke-ollama   => test de fumee opt-in avec un vrai Ollama (OLLAMA_MODEL requis), hors CI
+#   make run-accounts   => service des comptes :3002 (accounts/.env requis, voir .env.example)
+#   make test-accounts  => ses tests (Docker requis pour ceux qui parlent a Mongo)
 #   make run-frontend   => front Vite :5173
 
 ENGINE_BUILD := engine/build
@@ -96,4 +98,10 @@ clean:
 	rm -rf $(ENGINE_BUILD) $(TESTS_BUILD)
 	rm -rf backend/dist
 
-.PHONY: build-engine run-engine test-engine test-rules test-guards test-equivalence test-indicators test-catalogue test-parser run-backend test-backend run-frontend clean
+.PHONY: build-engine run-engine test-engine test-rules test-guards test-equivalence test-indicators test-catalogue test-parser run-backend test-backend run-accounts test-accounts run-frontend clean
+
+run-accounts:
+	cd accounts && bun run dev
+
+test-accounts:
+	cd accounts && bun run test

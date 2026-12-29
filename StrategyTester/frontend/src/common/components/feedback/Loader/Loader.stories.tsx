@@ -8,4 +8,4 @@ const meta: Meta<typeof Loader> = {
 export default meta;
 type Story = StoryObj<typeof Loader>;
 
-export const Active: Story = { args: { active: true, label: 'Backtest en cours' } };
+export const Active: Story = { args: { active: true, label: 'Backtest running' } };

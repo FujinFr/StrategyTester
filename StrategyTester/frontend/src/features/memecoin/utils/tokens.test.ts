@@ -113,7 +113,7 @@ describe('backLink', () => {
 
 describe('backLink from the opportunities', () => {
   it('goes back there with the minimum score, an unknown one dropped', () => {
-    expect(backLink({ from: 'opportunities', minScore: '65' })).toEqual({ path: '/memecoin/opportunities?minScore=65', label: '← Opportunités' });
+    expect(backLink({ from: 'opportunities', minScore: '65' })).toEqual({ path: '/memecoin/opportunities?minScore=65', label: 'Back to the opportunities' });
     expect(backLink({ from: 'opportunities', minScore: '65&x=1' }).path).toBe('/memecoin/opportunities');
     expect(backLink({ from: 'opportunities' }).path).toBe('/memecoin/opportunities');
   });

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { coinsError, defaultComparisonFields, mostTraded, toCoinList } from './comparison';
+import { coinsError, mostTraded, toCoinList } from './comparison';
 
 afterEach(() => vi.useRealTimers());
 
@@ -15,10 +15,4 @@ it('coinsError accepts 2 to 10 coins', () => {
 it('mostTraded takes the first 10 of the ranking', () => {
   const ranked = Array.from({ length: 12 }, (_, k) => ({ coin: `C${k}`, dayVolumeUsd: 100 - k }));
   expect(mostTraded(ranked)).toEqual(ranked.slice(0, 10).map(({ coin }) => coin));
-});
-
-it('compares the last 365 days by default', () => {
-  // noon on the machine: the default end is the user's own day
-  vi.useFakeTimers({ now: new Date(2026, 11, 28, 12) });
-  expect(defaultComparisonFields()).toMatchObject({ beginDate: '2025-12-28', endDate: '2026-12-28' });
 });

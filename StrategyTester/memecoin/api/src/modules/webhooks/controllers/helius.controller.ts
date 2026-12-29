@@ -5,6 +5,7 @@ import {
   ApiBadRequestResponse, ApiBody, ApiHeader, ApiOkResponse, ApiPayloadTooLargeResponse, ApiTags,
   ApiTooManyRequestsResponse, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { WithoutSession } from '../../session/decorators/without-session.decorator';
 import { HeliusAcceptedDto } from '../dto/helius-accepted.dto';
 import { HeliusEventDto } from '../dto/helius-webhook.dto';
 import { HeliusAuthGuard } from '../guards/helius-auth.guard';
@@ -23,6 +24,7 @@ export class HeliusController {
   @ApiBadRequestResponse({ description: 'The body is not a JSON array of valid events (nothing is queued)' })
   @ApiPayloadTooLargeResponse({ description: `Body over ${HELIUS_BODY_LIMIT}` })
   @ApiTooManyRequestsResponse({ description: 'Per-IP rate limit reached, see Retry-After' })
+  @WithoutSession()
   @UseGuards(HeliusAuthGuard)
   @HttpCode(HttpStatus.OK)
   @Post(HELIUS_ROUTE)

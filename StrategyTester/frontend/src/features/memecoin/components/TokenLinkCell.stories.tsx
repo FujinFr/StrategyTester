@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { XContactsContext } from '../context/x-contacts';
 import { TokenLinkCell } from './TokenLinkCell';
 
 const meta = {
@@ -9,3 +10,7 @@ const meta = {
 export default meta;
 
 export const Default: StoryObj<typeof meta> = {};
+export const NamesAContact: StoryObj<typeof meta> = {
+  args: { token: { ...meta.args.token, xHandle: 'ada' } },
+  decorators: [(Story) => <XContactsContext.Provider value={new Set(['ada'])}><Story /></XContactsContext.Provider>],
+};

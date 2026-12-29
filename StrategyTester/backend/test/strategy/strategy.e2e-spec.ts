@@ -1,11 +1,8 @@
 // HTTP contract of POST /api/strategy/parse through the real Nest pipeline; Ollama is a mocked fetch.
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { AppModule } from '../../src/app.module';
-import { ENV } from '../../src/config/config.constants';
-import { configureApp } from '../../src/app.setup';
 import { MAX_PARSE_ATTEMPTS, MAX_STRATEGY_TEXT_LENGTH } from '../../src/strategy/strategy.constants';
+import { createTestApp } from '../utils/test-app';
 import { testEnv } from '../utils/test-env';
 
 const valid = { version: 1, long: { type: 'gt', left: { type: 'sma', period: 10 }, right: { type: 'sma', period: 30 } } };
@@ -17,12 +14,7 @@ const reply = (content: string) => ({
 
 describe('POST /api/strategy/parse', () => {
   let app: INestApplication;
-  beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(ENV).useValue(testEnv).compile();
-    app = moduleRef.createNestApplication({ logger: false });
-    configureApp(app);
-    await app.init();
-  });
+  beforeAll(async () => { app = await createTestApp(testEnv); });
   afterAll(async () => { await app.close(); });
   afterEach(() => jest.restoreAllMocks());
 

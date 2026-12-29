@@ -15,7 +15,7 @@ export class HypePartDto {
   @ApiProperty({ type: Number, nullable: true, example: 11200, description: 'Now over the average of its own history, in basis points (10000 = as usual); null when it cannot be compared' })
   ratioBps: number | null;
 
-  @ApiProperty({ example: 'prix du SOL : 12 % au-dessus de sa moyenne', description: 'What the measure says, in French' })
+  @ApiProperty({ example: 'SOL price: 12% above its average', description: 'What the measure says, in English' })
   text: string;
 }
 

@@ -70,14 +70,14 @@ describe('TokenDetailPage', () => {
     renderPage();
 
     expect(await screen.findByText('Pepe Two (PEPE2)')).toBeInTheDocument();
-    expect(screen.getByText('Quarantaine')).toBeInTheDocument();
+    expect(screen.getByText('Quarantine')).toBeInTheDocument();
     expect(screen.getByText('CREATOR1')).toBeInTheDocument();
-    expect(screen.getByText('0,0213 SOL')).toBeInTheDocument(); // real SOL of the latest snapshot
-    expect(screen.getByText('30,0000 SOL')).toBeInTheDocument(); // virtual SOL
+    expect(screen.getByText('0.0213 SOL')).toBeInTheDocument(); // real SOL of the latest snapshot
+    expect(screen.getByText('30.0000 SOL')).toBeInTheDocument(); // virtual SOL
     const chart = await screen.findByTestId('chart');
     expect(chart.dataset.values).toBe('27.958993,27.958993'); // the price comes first, in lamports per token
-    await userEvent.setup().click(screen.getByRole('button', { name: 'SOL réels' }));
-    expect(chart.dataset.values).toBe('1,0.0213'); // chronological: the last point is the latestSnapshot (0,0213 SOL)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Real SOL' }));
+    expect(chart.dataset.values).toBe('1,0.0213'); // chronological: the last point is the latestSnapshot (0.0213 SOL)
     const times = (chart.dataset.times ?? '').split(',').map(Number);
     expect(times).toEqual([...times].sort((a, b) => a - b));
     expect(fetchToken).toHaveBeenCalledWith('MINT1');
@@ -88,41 +88,41 @@ describe('TokenDetailPage', () => {
     fetchToken.mockResolvedValue(detail(null));
     fetchTokenHistory.mockResolvedValue(history([]));
     renderPage();
-    expect(await screen.findByText(/aucun snapshot de la courbe/i)).toBeInTheDocument();
-    expect(await screen.findByText(/aucun historique/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no snapshot of the curve/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no history yet/i)).toBeInTheDocument();
     expect(screen.queryByTestId('chart')).not.toBeInTheDocument();
   });
 
   it('shows a loader while the token loads', async () => {
     fetchToken.mockReturnValue(new Promise(() => undefined));
     renderPage();
-    expect(screen.getByRole('progressbar', { name: /chargement du token/i })).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: /loading the token/i })).toBeInTheDocument();
   });
 
   it('an unknown mint (404) is a clean "not found" state, with a way back, and no history request', async () => {
     fetchToken.mockRejectedValue(new HttpError(404, JSON.stringify({ detail: 'Token not found' })));
     const user = userEvent.setup();
     renderPage('UNKNOWN');
-    expect(await screen.findByRole('heading', { name: 'Token introuvable' })).toBeInTheDocument();
-    expect(screen.getByText(/Aucun token ne correspond/)).toHaveTextContent('UNKNOWN');
+    expect(await screen.findByRole('heading', { name: 'Token not found' })).toBeInTheDocument();
+    expect(screen.getByText(/No token matches/)).toHaveTextContent('UNKNOWN');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(fetchTokenHistory).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: /tous les tokens/i }));
+    await user.click(screen.getByRole('button', { name: /back to the tokens/i }));
     expect(await screen.findByText('list page')).toBeInTheDocument();
   });
 
   it('a string that is not an address (400) is the same "not found" state', async () => {
     fetchToken.mockRejectedValue(new HttpError(400, JSON.stringify({ detail: 'mint must be a Solana address' })));
     renderPage('nope');
-    expect(await screen.findByRole('heading', { name: 'Token introuvable' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Token not found' })).toBeInTheDocument();
   });
 
   it('any other failure is an error banner, not a 404', async () => {
     fetchToken.mockRejectedValue(new HttpError(500, 'boom'));
     renderPage();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Erreur du serveur (500)');
-    expect(screen.queryByRole('heading', { name: 'Token introuvable' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server error (500)');
+    expect(screen.queryByRole('heading', { name: 'Token not found' })).not.toBeInTheDocument();
   });
 
   it('a failing history keeps the token and shows its own error', async () => {
@@ -133,23 +133,23 @@ describe('TokenDetailPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('db down');
   });
 
-  it('"Charger plus d\'historique" goes back in time: the older page is added on the left of the same chart', async () => {
+  it('"Load more history" goes back in time: the older page is added on the left of the same chart', async () => {
     fetchToken.mockResolvedValue(detail(null));
     fetchTokenHistory
       .mockResolvedValueOnce(history([snapshot('2026-12-01T10:05:00.000Z', '2000000000')], 'cursor-1'))
       .mockResolvedValueOnce(history([snapshot('2026-12-01T10:00:00.000Z', '1000000000')], null));
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole('button', { name: 'SOL réels' }));
+    await user.click(await screen.findByRole('button', { name: 'Real SOL' }));
     expect((await screen.findByTestId('chart')).dataset.values).toBe('2');
-    expect(screen.queryByText(/début de l'historique/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/start of the history/i)).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /charger plus d'historique/i }));
+    await user.click(screen.getByRole('button', { name: /load more history/i }));
     await waitFor(() => expect(screen.getByTestId('chart').dataset.values).toBe('1,2'));
     expect(fetchTokenHistory).toHaveBeenLastCalledWith('MINT1', { cursor: 'cursor-1', order: 'desc' });
-    expect(screen.queryByRole('button', { name: /charger plus d'historique/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /load more history/i })).not.toBeInTheDocument();
     // the last page was loaded: the end is announced and takes the focus the button left
-    expect(screen.getByText("Début de l'historique atteint.")).toHaveFocus();
+    expect(screen.getByText("Start of the history reached.")).toHaveFocus();
   });
 
   it('the back button leads to the list', async () => {
@@ -157,7 +157,7 @@ describe('TokenDetailPage', () => {
     fetchTokenHistory.mockResolvedValue(history([]));
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole('button', { name: /tous les tokens/i }));
+    await user.click(await screen.findByRole('button', { name: /back to the tokens/i }));
     expect(await screen.findByText('list page')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/memecoin$/);
   });
@@ -167,7 +167,7 @@ describe('TokenDetailPage', () => {
     fetchTokenHistory.mockResolvedValue(history([]));
     const user = userEvent.setup();
     renderPage('MINT1', { status: 'rejected' });
-    await user.click(await screen.findByRole('button', { name: /tous les tokens/i }));
+    await user.click(await screen.findByRole('button', { name: /back to the tokens/i }));
     expect(await screen.findByText('list page')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent('/memecoin?status=rejected');
   });
@@ -176,8 +176,8 @@ describe('TokenDetailPage', () => {
     fetchToken.mockRejectedValue(new HttpError(404, ''));
     const user = userEvent.setup();
     renderPage('NOPE', { status: 'watched' });
-    expect(await screen.findByText('Token introuvable')).toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: /tous les tokens/i }));
+    expect(await screen.findByText('Token not found')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: /back to the tokens/i }));
     expect(await screen.findByText('list page')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent('/memecoin?status=watched');
   });
@@ -190,7 +190,7 @@ describe('TokenDetailPage', () => {
       author: 'jack', postedAt: null, requestedAt: '2026-12-23T10:00:00.000Z', checkedAt: '2026-12-23T10:00:02.000Z',
     }] });
     const { unmount } = renderPage();
-    expect(await screen.findByText('Invérifiable')).toBeInTheDocument();
+    expect(await screen.findByText('Unverifiable')).toBeInTheDocument();
     expect(fetchTweetVerifications).toHaveBeenCalledWith('MINT1');
     unmount();
 
@@ -204,7 +204,7 @@ describe('TokenDetailPage', () => {
     fetchToken.mockResolvedValue(detail(null));
     fetchTokenHistory.mockResolvedValue(history([]));
     const { unmount } = renderPage();
-    expect(await screen.findByText('14 tokens connus')).toBeInTheDocument();
+    expect(await screen.findByText('14 known tokens')).toBeInTheDocument();
     expect(fetchTokenCreator).toHaveBeenCalledWith('MINT1');
     unmount();
 
@@ -222,11 +222,11 @@ describe('TokenDetailPage', () => {
     try {
       renderPage();
       expect(await screen.findByTestId('chart')).toBeInTheDocument();
-      expect(screen.queryByText('Données anciennes')).not.toBeInTheDocument();
+      expect(screen.queryByText('Stale data')).not.toBeInTheDocument();
       const asked = fetchTokenHistory.mock.calls.length;
       await vi.advanceTimersByTimeAsync(65_000);
       expect(screen.getByRole('alert')).toBeInTheDocument();
-      expect(screen.getByText('Données anciennes')).toBeInTheDocument();
+      expect(screen.getByText('Stale data')).toBeInTheDocument();
       expect(screen.getByTestId('chart')).toBeInTheDocument();
       expect(fetchTokenHistory.mock.calls.length).toBeGreaterThan(asked);
     } finally {

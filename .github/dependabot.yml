@@ -108,6 +108,35 @@ updates:
       outils-dev:
         patterns: ["typescript", "@types/*", "jest", "ts-jest", "supertest", "@testcontainers/*"]
 
+  # ---------- Comptes : API TS (Bun) ----------
+  # Dependabot met a jour les VERSIONS d'un bun.lock, pas les correctifs de SECURITE : c'est
+  # `bun audit`, dans accounts.yml, qui signale les failles.
+  - package-ecosystem: "bun"
+    directory: "/StrategyTester/accounts"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    ignore:
+      # Meme raison que le backend : NestJS 12 est ESM seul, incompatible avec Jest.
+      - dependency-name: "@nestjs/*"
+        update-types: ["version-update:semver-major"]
+      # Meme raison que le front : ts-jest plafonne a `typescript <7`, l'installation refuse le lot
+      # (ERESOLVE, vu sur la PR #150 le 23/12/2026).
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # @types/node suit la version de Node executee (22) : une majeure plus haute laisse
+      # passer au typecheck des fonctions absentes a l'execution (PR #146, #193, #197).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      nestjs:
+        patterns: ["@nestjs/*"]
+      outils-dev:
+        patterns: ["typescript", "@types/*", "jest", "ts-jest", "supertest", "@testcontainers/*"]
+
   # ---------- Memecoin : workspace Rust (cargo) ----------
   - package-ecosystem: "cargo"
     directory: "/StrategyTester/memecoin"

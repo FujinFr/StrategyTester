@@ -1,36 +1,69 @@
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { createQueryClient } from './query-client';
+import { RequireSession } from './RequireSession';
 
-function renderAt(path: string) {
+const USER = { id: '1', email: 'ada@example.com', name: 'Ada' };
+
+function renderAt(path: string, session: () => Response) {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => session());
   render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route element={<App />}>
-          <Route path="*" element={<p>page</p>} />
-        </Route>
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={createQueryClient()}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<App />}>
+            <Route index element={<p>home</p>} />
+            <Route path="sign-in" element={<SignInStub />} />
+            <Route element={<RequireSession />}>
+              <Route path="*" element={<p>page</p>} />
+            </Route>
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
-const link = (name: string) => screen.getByRole('link', { name });
+const SignInStub = () => <p>sign-in form {useLocation().search}</p>;
+const signedIn = () => new Response(JSON.stringify(USER));
+const signedOut = () => new Response('{"detail":"sign in first"}', { status: 401 });
 
-describe('App top bar', () => {
-  it.each(['/memecoin', '/memecoin/tokens/abc', '/memecoin/my-buys'])(
-    'lights "Memecoins" only on %s',
-    (path) => {
-      renderAt(path);
-      expect(link('Memecoins')).toHaveClass('active');
-      expect(link('Paper')).not.toHaveClass('active');
-    },
-  );
+afterEach(() => vi.restoreAllMocks());
 
-  it.each(['/memecoin/portfolio', '/memecoin/positions/42', '/memecoin/performance'])('lights "Paper" only on %s', (path) => {
-    renderAt(path);
-    expect(link('Paper')).toHaveClass('active');
-    expect(link('Paper')).toHaveAttribute('aria-current', 'page');
-    expect(link('Memecoins')).not.toHaveClass('active');
+describe('App', () => {
+  it('signed in: opens the page, shows the pages of its space and lights the current one', async () => {
+    renderAt('/memecoin/positions/42', signedIn);
+    expect(await screen.findByText('page')).toBeInTheDocument();
+    const spaces = within(screen.getByRole('navigation', { name: 'Spaces' }));
+    expect(spaces.getByRole('link', { name: 'Memecoins' })).toHaveAttribute('aria-current', 'true');
+    expect(spaces.getByRole('link', { name: 'Backtest' })).not.toHaveAttribute('aria-current');
+    expect(spaces.getByRole('link', { name: 'Account' })).toHaveAttribute('href', '/account');
+    const tabs = within(screen.getByRole('navigation', { name: 'Memecoins' }));
+    expect(tabs.getAllByRole('link')).toHaveLength(5);
+    expect(tabs.getByRole('link', { current: 'page' })).toHaveTextContent('Paper portfolio');
+  });
+
+  it('signed out: goes to the sign-in page, which knows where to come back', async () => {
+    renderAt('/memecoin?status=watched', signedOut);
+    expect(await screen.findByText('sign-in form ?next=%2Fmemecoin%3Fstatus%3Dwatched')).toBeInTheDocument();
+    expect(screen.queryByText('page')).not.toBeInTheDocument();
+  });
+
+  it('signed out: the bar offers to sign in, not the two spaces', async () => {
+    renderAt('/', signedOut);
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Backtest' })).not.toBeInTheDocument();
+  });
+
+  it('session unknown (service down): neither the page nor the sign-in form, but the reason', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderAt('/backtest', () => new Response('{"detail":"database down"}', { status: 503 }));
+    await vi.advanceTimersByTimeAsync(10_000); // the two retries
+    expect(await screen.findByRole('alert')).toHaveTextContent('database down');
+    expect(screen.queryByText('page')).not.toBeInTheDocument();
+    vi.useRealTimers();
   });
 });

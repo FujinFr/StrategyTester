@@ -15,17 +15,17 @@ describe('paper utils', () => {
   });
 
   it('formatSignedSol: explicit sign, exact, zero unsigned, garbage → —', () => {
-    expect(formatSignedSol('-21300000')).toBe('−0,0213 SOL');
-    expect(formatSignedSol('1500000000')).toBe('+1,5000 SOL');
-    expect(formatSignedSol('5')).toBe('+< 0,0001 SOL');
-    expect(formatSignedSol('0')).toBe('0,0000 SOL');
-    expect(formatSignedSol('-0')).toBe('0,0000 SOL');
+    expect(formatSignedSol('-21300000')).toBe('−0.0213 SOL');
+    expect(formatSignedSol('1500000000')).toBe('+1.5000 SOL');
+    expect(formatSignedSol('5')).toBe('+< 0.0001 SOL');
+    expect(formatSignedSol('0')).toBe('0.0000 SOL');
+    expect(formatSignedSol('-0')).toBe('0.0000 SOL');
     expect(formatSignedSol('1e3')).toBe('—');
     expect(formatSignedSol('--1')).toBe('—');
   });
 
   it('formatSignedSol: beyond 2^53 stays exact (never through number)', () => {
-    expect(formatSignedSol('-18446744073709551615', 9)).toBe('−18\u202f446\u202f744\u202f073,709551615 SOL');
+    expect(formatSignedSol('-18446744073709551615', 9)).toBe('−18,446,744,073.709551615 SOL');
   });
 
   it('signOfLamports: -1 / 0 / 1, unreadable → 0', () => {

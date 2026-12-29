@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { formatFixedPoint, formatInstant, formatInstantSeconds, formatNumber, formatPercent, formatUtc } from './format';
 
-// fr-FR uses narrow no-break spaces: normalise them for readable assertions
 const plain = (s: string) => s.replace(/[\u202f\u00a0]/g, ' ');
 
 describe('format', () => {
-  it('formatPercent: fixed digits, French decimal comma', () => {
-    expect(plain(formatPercent(39.98891))).toBe('39,99 %');
-    expect(plain(formatPercent(-3.2, 1))).toBe('-3,2 %');
+  it('formatPercent: fixed digits, decimal point', () => {
+    expect(plain(formatPercent(39.98891))).toBe('39.99%');
+    expect(plain(formatPercent(-3.2, 1))).toBe('-3.2%');
   });
 
   it('formatNumber: thousands separator', () => {
-    expect(plain(formatNumber(13998.891))).toBe('13 998,89');
+    expect(plain(formatNumber(13998.891))).toBe('13,998.89');
+  });
+
+  it('formatNumber: what rounds to zero has no sign', () => {
+    expect(formatNumber(-0.001)).toBe('0.00');
+    expect(formatNumber(-0.01)).toBe('-0.01');
   });
 
   it('non-finite → em dash, never "NaN %"', () => {
@@ -52,8 +56,8 @@ describe('format', () => {
 
 describe('formatFixedPoint', () => {
   it('reads a u64 string as raw / 10^decimals, whatever the unit', () => {
-    expect(plain(formatFixedPoint('123456', 2, 2))).toBe('1 234,56');
-    expect(plain(formatFixedPoint('1234', 0, 2))).toBe('1 234');
+    expect(plain(formatFixedPoint('123456', 2, 2))).toBe('1,234.56');
+    expect(plain(formatFixedPoint('1234', 0, 2))).toBe('1,234');
     expect(plain(formatFixedPoint('4', 1, 0))).toBe('< 1');
     expect(formatFixedPoint('-1', 2, 2)).toBe('—');
   });

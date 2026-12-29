@@ -13,12 +13,12 @@ export function TokenInfo({ token }: TokenInfoProps) {
   return (
     <DefinitionList
       rows={[
-        { label: 'Nom', value: `${token.name} (${token.symbol})` },
-        { label: 'Statut', value: <TokenStatusBadge status={token.status} /> },
+        { label: 'Name', value: `${token.name} (${token.symbol})` },
+        { label: 'Status', value: <TokenStatusBadge status={token.status} /> },
         ...(token.isMayhem ? [{ label: 'Mode', value: <Badge tone="warn">Mayhem</Badge> }] : []),
         { label: 'Mint', value: token.mint, address: true },
-        { label: 'Créateur', value: token.creator, address: true },
-        { label: 'Créé le (heure locale)', value: <span className="st-num">{formatInstant(token.createdAt)}</span> },
+        { label: 'Creator', value: token.creator, address: true },
+        { label: 'Created (local time)', value: <span className="st-num">{formatInstant(token.createdAt)}</span> },
       ]}
     />
   );

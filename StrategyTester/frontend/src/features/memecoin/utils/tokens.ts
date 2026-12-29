@@ -9,10 +9,10 @@ import { TOKEN_STATUSES, type CurveSnapshotDto, type TokenDetailDto, type TokenD
 
 /** Label of each status, shown by the badge and the filter. */
 export const STATUS_LABELS: Record<TokenStatus, string> = {
-  rejected: 'Rejeté',
-  quarantined: 'Quarantaine',
-  watched: 'Surveillé',
-  paper_eligible: 'Éligible paper',
+  rejected: 'Rejected',
+  quarantined: 'Quarantine',
+  watched: 'Watched',
+  paper_eligible: 'Paper eligible',
 };
 
 /** The `status` search param as a TokenStatus; anything unknown (hand-edited URL) means "no filter". */
@@ -117,11 +117,11 @@ export function backLink(state: unknown): { path: string; label: string } {
   const { from, status, minScore }: Record<string, unknown> = typeof state === 'object' && state !== null ? { ...state } : {};
   if (from === 'opportunities') {
     const known: MinScore | undefined = parseMinScore(textOrNull(minScore));
-    return { path: known === undefined ? OPPORTUNITIES_PATH : `${OPPORTUNITIES_PATH}?minScore=${known}`, label: '← Opportunités' };
+    return { path: known === undefined ? OPPORTUNITIES_PATH : `${OPPORTUNITIES_PATH}?minScore=${known}`, label: 'Back to the opportunities' };
   }
-  if (from === 'my-buys') return { path: MY_BUYS_PATH, label: '← Mes achats' };
+  if (from === 'my-buys') return { path: MY_BUYS_PATH, label: 'Back to my buys' };
   const known: TokenStatus | undefined = parseStatus(textOrNull(status));
-  return { path: known === undefined ? TOKENS_PATH : `${TOKENS_PATH}?status=${known}`, label: '← Tous les tokens' };
+  return { path: known === undefined ? TOKENS_PATH : `${TOKENS_PATH}?status=${known}`, label: 'Back to the tokens' };
 }
 
 function textOrNull(value: unknown): string | null {

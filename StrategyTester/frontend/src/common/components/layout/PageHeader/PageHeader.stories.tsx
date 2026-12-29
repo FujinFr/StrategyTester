@@ -9,4 +9,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = { args: { title: 'Memecoins', subtitle: 'Tokens Pump.fun en bonding curve' } };
+export const Default: Story = { args: { title: 'Memecoins', subtitle: 'Pump.fun tokens on the bonding curve' } };

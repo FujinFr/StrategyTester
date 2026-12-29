@@ -7,23 +7,23 @@ import { utc } from '@date-fns/utc';
 /** What every formatter of this file shows for a value it cannot read. */
 export const NOT_A_NUMBER = '—';
 
-/** 1234.5 → "1 234,50" (fr-FR); -0.001 → "0,00", never "-0,00"; NaN/±Infinity → "—". */
+/** 1234.5 → "1,234.50"; -0.001 → "0.00", never "-0.00"; NaN/±Infinity → "—". */
 export function formatNumber(value: number, digits = 2): string {
   if (!Number.isFinite(value)) return NOT_A_NUMBER;
   const shown: number = Number(value.toFixed(digits)) === 0 ? 0 : value;
-  return shown.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return shown.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-/** 39.988 → "39,99 %" (the value is already a percentage); NaN/±Infinity → "—". */
+/** 39.988 → "39.99%" (the value is already a percentage); NaN/±Infinity → "—". */
 export function formatPercent(value: number, digits = 2): string {
-  return Number.isFinite(value) ? `${formatNumber(value, digits)} %` : NOT_A_NUMBER;
+  return Number.isFinite(value) ? `${formatNumber(value, digits)}%` : NOT_A_NUMBER;
 }
 
 const U64_MAX = 18446744073709551615n;
 
 /**
  * A u64 (decimal string, 20 digits at most, ≤ 2^64 - 1) read as `raw / 10^decimals`, rounded half up to `digits`
- * decimals, fr-FR; anything else → "—". `digits` is brought into 0..decimals (NaN → 0). Never goes through `number`. A non-zero amount that rounds to zero shows "< 0,0001" instead of a false "0,0000".
+ * decimals; anything else → "—". `digits` is brought into 0..decimals (NaN → 0). Never goes through `number`. A non-zero amount that rounds to zero shows "< 0.0001" instead of a false "0.0000".
  */
 export function formatFixedPoint(raw: string, decimals: number, digits: number): string {
   if (!/^\d{1,20}$/.test(raw)) return NOT_A_NUMBER;
@@ -33,9 +33,9 @@ export function formatFixedPoint(raw: string, decimals: number, digits: number):
   const dropped = 10n ** BigInt(decimals - shown);
   const rounded = (value + dropped / 2n) / dropped;
   const scale = 10n ** BigInt(shown);
-  const whole = (rounded / scale).toLocaleString('fr-FR');
-  const fraction = shown === 0 ? '' : `,${(rounded % scale).toString().padStart(shown, '0')}`;
-  if (rounded === 0n && value > 0n) return `< ${shown === 0 ? '1' : `0,${'0'.repeat(shown - 1)}1`}`;
+  const whole = (rounded / scale).toLocaleString('en-US');
+  const fraction = shown === 0 ? '' : `.${(rounded % scale).toString().padStart(shown, '0')}`;
+  if (rounded === 0n && value > 0n) return `< ${shown === 0 ? '1' : `0.${'0'.repeat(shown - 1)}1`}`;
   return `${whole}${fraction}`;
 }
 
@@ -59,7 +59,7 @@ function zoneFormatter(withSeconds: boolean, timeZone: string | undefined): Intl
   const cacheKey = `${timeZone ?? ''}|${withSeconds}`;
   let formatter: Intl.DateTimeFormat | undefined = zoneFormatters.get(cacheKey);
   if (formatter === undefined) {
-    formatter = new Intl.DateTimeFormat('fr-FR', {
+    formatter = new Intl.DateTimeFormat('en-GB', {
       timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
       second: withSeconds ? '2-digit' : undefined, hourCycle: 'h23',
     });

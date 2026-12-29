@@ -58,48 +58,47 @@ function RuleBacktestPage() {
   return (
     <div className="st-stack">
       <PageHeader
-        overline="Voie B · IA locale"
-        title="Décrivez votre stratégie"
-        subtitle="L'IA la traduit en règle ; vous la relisez avant de lancer le backtest."
+        title="Describe your strategy"
+        subtitle="The AI turns it into a rule; you check it before running the backtest."
       />
-      <Card title="Stratégie">
+      <Card title="Strategy">
         <Stack spacing={2}>
           <TextField
             id="strategyText"
-            label="Votre stratégie, en une phrase"
+            label="Your strategy, in one sentence"
             multiline
             minRows={4}
             value={text}
             onChange={(e) => { setText(e.target.value); setParsed(null); }}
             disabled={loading !== null}
-            placeholder="Long quand la SMA 10 croise au-dessus de la SMA 30 et que le RSI(14) est sous 70"
+            placeholder="Long when the SMA 10 crosses above the SMA 30 and the RSI(14) is under 70"
             slotProps={{ htmlInput: { maxLength: 2000 }, inputLabel: { shrink: true } }}
           />
           <div>
-            <Button onClick={handleTranslate} disabled={text.trim() === '' || loading !== null}>
-              {loading === 'parse' ? 'Traduction…' : 'Traduire'}
+            <Button onClick={handleTranslate} disabled={text.trim() === ''} busy={loading !== null}>
+              {loading === 'parse' ? 'Translating…' : 'Translate'}
             </Button>
           </div>
         </Stack>
       </Card>
 
-      <Loader active={loading !== null} label={loading === 'parse' ? 'Traduction en cours' : 'Backtest en cours'} />
+      <Loader active={loading !== null} label={loading === 'parse' ? 'Translating' : 'Backtest running'} />
 
       {parsed && (
         <>
           <RulePreview rule={parsed.rule} attempts={parsed.attempts} />
-          <Card title="Marché">
-            <Stack spacing={2} sx={{ maxWidth: 480 }}>
+          <Card title="Market">
+            <Stack spacing={2}>
               <MarketFields value={market} onChange={setMarket} errors={marketErrors} disabled={loading !== null} />
-              <Stack direction="row" useFlexGap spacing={1.5} sx={{ flexWrap: 'wrap' }}>
-                <Button onClick={handleRun} disabled={loading !== null}>
-                  {loading === 'run' ? 'Backtest en cours…' : 'Lancer le backtest'}
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                <Button onClick={handleRun} busy={loading !== null}>
+                  {loading === 'run' ? 'Backtest running…' : 'Run the backtest'}
                 </Button>
-                <Button variant="ghost" onClick={() => navigate('/backtest/compare', { state: { rule: parsed.rule } })} disabled={loading !== null}>
-                  Comparer plusieurs actifs
+                <Button variant="ghost" onClick={() => navigate('/backtest/compare', { state: { rule: parsed.rule } })} busy={loading !== null}>
+                  Compare several assets
                 </Button>
-                <Button variant="ghost" onClick={() => navigate('/backtest/portfolio', { state: { rule: parsed.rule } })} disabled={loading !== null}>
-                  Combiner avec d'autres stratégies
+                <Button variant="ghost" onClick={() => navigate('/backtest/portfolio', { state: { rule: parsed.rule } })} busy={loading !== null}>
+                  Combine with other strategies
                 </Button>
               </Stack>
             </Stack>

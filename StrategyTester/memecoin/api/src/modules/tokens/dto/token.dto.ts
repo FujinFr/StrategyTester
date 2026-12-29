@@ -23,4 +23,7 @@ export class TokenDto {
 
   @ApiProperty({ type: Boolean, nullable: true, description: 'True when launched in Pump.fun\'s mayhem mode (as many tokens again are minted outside of the curve), null when unknown' })
   isMayhem: boolean | null;
+
+  @ApiProperty({ type: String, nullable: true, description: 'X account named by the metadata of the token, lower case without @; written by its creator, it proves no link with the account. Null when they name none or were not read' })
+  xHandle: string | null;
 }

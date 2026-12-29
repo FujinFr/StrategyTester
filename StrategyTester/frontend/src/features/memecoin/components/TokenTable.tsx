@@ -19,8 +19,8 @@ export function TokenTable({ tokens, onSelect }: TokenTableProps) {
       cell: (t) => <TokenLinkCell token={t} onSelect={onSelect} />,
     },
     { id: 'mint', header: 'Mint', mono: true, cell: (t) => <span title={t.mint}>{shortAddress(t.mint)}</span> },
-    { id: 'status', header: 'Statut', cell: (t) => <TokenStatusBadge status={t.status} /> },
-    { id: 'createdAt', header: 'Créé le (heure locale)', align: 'right', mono: true, cell: (t) => formatInstant(t.createdAt) },
+    { id: 'status', header: 'Status', cell: (t) => <TokenStatusBadge status={t.status} /> },
+    { id: 'createdAt', header: 'Created (local time)', align: 'right', mono: true, cell: (t) => formatInstant(t.createdAt) },
   ];
-  return <DataTable rows={tokens} columns={columns} rowKey={(t) => t.mint} ariaLabel="Tokens" empty="Aucun token." />;
+  return <DataTable rows={tokens} columns={columns} rowKey={(t) => t.mint} ariaLabel="Tokens" empty="No token." />;
 }

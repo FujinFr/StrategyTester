@@ -15,6 +15,7 @@ export function toTokenDto(token: ITokenRecord): TokenDto {
     createdAt: token.createdAt.toISOString(),
     status: token.status,
     isMayhem: token.isMayhem ?? null,
+    xHandle: token.xAccount ?? null,
   };
 }
 

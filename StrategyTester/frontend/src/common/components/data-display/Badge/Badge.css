@@ -1,5 +1,5 @@
 /* Styles of <Badge/>. */
-.st-badge { display: inline-block; padding: 2px var(--st-space-2); border-radius: 999px; font-family: var(--st-font-mono); font-size: var(--st-text-xs); font-weight: 600; letter-spacing: 0.04em; }
+.st-badge { display: inline-block; padding: 2px var(--st-space-2); border-radius: var(--st-radius-sm); font-size: var(--st-text-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
 .st-badge--up { color: var(--st-up); background: var(--st-up-soft); }
 .st-badge--down { color: var(--st-down); background: var(--st-down-soft); }
 .st-badge--warn { color: var(--st-warn); background: var(--st-warn-soft); }

@@ -14,18 +14,18 @@ export function ScoreBreakdown({ score }: ScoreBreakdownProps) {
     <Stack spacing={2}>
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
         <StatTile label="Score" value={`${score.total} / 100`} hint={capHint(score)} />
-        <StatTile label="Sécurité" value={points(score.security)} />
-        <StatTile label="Sortie" value={points(score.exit)} hint="facilité à revendre" />
-        <StatTile label="Activité" value={points(score.activity)} />
-        <StatTile label="Répartition" value={points(score.distribution)} />
+        <StatTile label="Safety" value={points(score.security)} />
+        <StatTile label="Exit" value={points(score.exit)} hint="how easy it is to sell back" />
+        <StatTile label="Activity" value={points(score.activity)} />
+        <StatTile label="Distribution" value={points(score.distribution)} />
       </Box>
       <Box>
         <Badge tone={score.confidence === 'high' ? 'neutral' : 'warn'}>{CONFIDENCE_LABELS[score.confidence]}</Badge>{' '}
-        {formatBps(score.coverageBps)} du score repose sur des mesures.
+        {formatBps(score.coverageBps)} of the score rests on measures.
       </Box>
-      <SentenceList title="Points forts" sentences={score.positives} />
-      <SentenceList title="Risques" sentences={score.risks.map((risk) => (risk.isCritical ? `Critique : ${risk.text}` : risk.text))} />
-      <SentenceList title="Non mesuré" sentences={score.missing} />
+      <SentenceList title="Strengths" sentences={score.positives} />
+      <SentenceList title="Risks" sentences={score.risks.map((risk) => (risk.isCritical ? `Critical: ${risk.text}` : risk.text))} />
+      <SentenceList title="Not measured" sentences={score.missing} />
     </Stack>
   );
 }
@@ -35,5 +35,5 @@ function points({ points: earned, max }: SubScoreDto): string {
 }
 
 function capHint({ total, uncappedTotal }: ScoreDto): string | undefined {
-  return uncappedTotal > total ? `${uncappedTotal} avant plafond (risque critique)` : undefined;
+  return uncappedTotal > total ? `${uncappedTotal} before the cap (critical risk)` : undefined;
 }

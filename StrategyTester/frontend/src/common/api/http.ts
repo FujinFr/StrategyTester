@@ -40,6 +40,12 @@ export async function postJson<T>(path: string, body: unknown): Promise<T> {
   return readResponse<T>(response);
 }
 
+/** DELETE answered by an empty 204. */
+export async function deleteResource(path: string): Promise<void> {
+  const response: Response = await fetch(path, { method: 'DELETE' });
+  if (!response.ok) await readResponse(response); // throws the HttpError
+}
+
 async function readResponse<T>(response: Response): Promise<T> {
   const text: string = await response.text();
   if (!response.ok) throw new HttpError(response.status, text, parseRetryAfter(response.headers.get('Retry-After')));

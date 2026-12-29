@@ -1,0 +1,6 @@
+// isolatedModules: without it ts-jest compiles `await import()` to require(), and Better Auth is ESM only.
+// The types are checked by `bun run typecheck`, tests included.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "isolatedModules": true, "rootDir": "." }
+}

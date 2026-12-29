@@ -65,27 +65,27 @@ describe('PortfolioPage', () => {
     fetchPortfolio.mockResolvedValue(portfolio);
     fetchPositions.mockResolvedValue(page([]));
     renderPage();
-    expect(await screen.findByText('−0,0220 SOL')).toBeInTheDocument();
-    expect(screen.getByText('10,00 SOL')).toBeInTheDocument();
-    expect(screen.getByText('pas encore de prix courant')).toBeInTheDocument();
-    expect(screen.getByText('drawdown réalisé : voir Résultats')).toBeInTheDocument();
-    expect(screen.getByText('1 ouverte(s) · 2 clôturée(s) · 1 inévaluable(s)')).toBeInTheDocument();
+    expect(await screen.findByText('−0.0220 SOL')).toBeInTheDocument();
+    expect(screen.getByText('10.00 SOL')).toBeInTheDocument();
+    expect(screen.getByText('no current price yet')).toBeInTheDocument();
+    expect(screen.getByText('realised drawdown: see Paper results')).toBeInTheDocument();
+    expect(screen.getByText('1 open · 2 closed · 1 not valued')).toBeInTheDocument();
   });
 
   it('warns that the realised PnL is partial when closed positions could not be summed', async () => {
     fetchPortfolio.mockResolvedValue({ ...portfolio, skippedPositions: 2 });
     fetchPositions.mockResolvedValue(page([]));
     renderPage();
-    expect(await screen.findByText('PnL partiel : 2 position(s) clôturée(s) sans montant lisible')).toBeInTheDocument();
+    expect(await screen.findByText('Partial PnL: 2 closed position(s) without a readable amount')).toBeInTheDocument();
   });
 
   it('once a current price exists: signed latent PnL, drawdown, and no "no price" hint', async () => {
     fetchPortfolio.mockResolvedValue({ ...portfolio, unrealizedPnlLamports: '5000000', maxDrawdownPct: 12.5 });
     fetchPositions.mockResolvedValue(page([]));
     renderPage();
-    expect(await screen.findByText('+0,0050 SOL')).toBeInTheDocument();
-    expect(screen.getByText('12,50 %')).toBeInTheDocument();
-    expect(screen.queryByText('pas encore de prix courant')).not.toBeInTheDocument();
+    expect(await screen.findByText('+0.0050 SOL')).toBeInTheDocument();
+    expect(screen.getByText('12.50%')).toBeInTheDocument();
+    expect(screen.queryByText('no current price yet')).not.toBeInTheDocument();
   });
 
   it('one row per position with its exact PnL; an open one shows "—"', async () => {
@@ -95,9 +95,9 @@ describe('PortfolioPage', () => {
     await screen.findByRole('table', { name: 'Positions' });
     const [closed, open] = rowsOf();
     // The loss is coloured as a loss, the sign stays in the text.
-    expect(within(closed!).getByText('−0,0220 SOL')).toHaveClass('st-badge--down');
+    expect(within(closed!).getByText('−0.0220 SOL')).toHaveClass('st-badge--down');
     expect(within(closed!).getByText('Stop loss')).toBeInTheDocument();
-    expect(within(open!).getByText('Ouverte')).toBeInTheDocument();
+    expect(within(open!).getByText('Open')).toBeInTheDocument();
     expect(within(open!).getAllByText('—')).toHaveLength(2);
   });
 
@@ -107,7 +107,7 @@ describe('PortfolioPage', () => {
     renderPage('/memecoin/portfolio?status=closed');
     await screen.findByRole('table', { name: 'Positions' });
     expect(fetchPositions).toHaveBeenCalledWith({ status: 'closed', cursor: undefined });
-    await userEvent.selectOptions(screen.getByLabelText('Statut'), 'unevaluable');
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'unevaluable');
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/portfolio?status=unevaluable'));
     expect(fetchPositions).toHaveBeenLastCalledWith({ status: 'unevaluable', cursor: undefined });
   });
@@ -116,16 +116,16 @@ describe('PortfolioPage', () => {
     fetchPortfolio.mockResolvedValue(portfolio);
     fetchPositions.mockResolvedValue(page([]));
     renderPage('/memecoin/portfolio?status=bogus');
-    await screen.findByText('Aucune position.');
+    await screen.findByText('No position.');
     expect(fetchPositions).toHaveBeenCalledWith({ status: undefined, cursor: undefined });
   });
 
-  it('"Charger plus" asks the next cursor and appends', async () => {
+  it('"Load more" asks the next cursor and appends', async () => {
     fetchPortfolio.mockResolvedValue(portfolio);
     fetchPositions.mockResolvedValueOnce(page([position(1)], 'c1')).mockResolvedValueOnce(page([position(2)]));
     renderPage();
     await screen.findByRole('table', { name: 'Positions' });
-    await userEvent.click(screen.getByRole('button', { name: 'Charger plus' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
     await waitFor(() => expect(rowsOf()).toHaveLength(2));
     expect(fetchPositions).toHaveBeenLastCalledWith({ status: undefined, cursor: 'c1' });
   });
@@ -141,19 +141,11 @@ describe('PortfolioPage', () => {
     expect(screen.getByTestId('detail-state')).toHaveTextContent('{"status":"closed"}');
   });
 
-  it('leads to the results page', async () => {
-    fetchPortfolio.mockResolvedValue(portfolio);
-    fetchPositions.mockResolvedValue(page([]));
-    renderPage();
-    await userEvent.click(screen.getByRole('button', { name: 'Résultats →' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/performance');
-  });
-
-  it('each failing query shows its own French error, the other part still renders', async () => {
+  it('each failing query shows its own error, the other part still renders', async () => {
     fetchPortfolio.mockRejectedValue(new HttpError(503, '{"detail":"db down"}'));
     fetchPositions.mockResolvedValue(page([position(1)]));
     renderPage();
-    expect(await screen.findByText('Service indisponible')).toBeInTheDocument();
+    expect(await screen.findByText('Service unavailable')).toBeInTheDocument();
     expect(await screen.findByRole('table', { name: 'Positions' })).toBeInTheDocument();
   });
 });

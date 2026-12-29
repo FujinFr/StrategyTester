@@ -48,13 +48,13 @@ if (!docker) {
       purchase('oldest', 0, UNKNOWN!),
       purchase('same-minute-1', 1, KNOWN!),
       purchase('same-minute-2', 1, KNOWN!),
-      { ...purchase('doubtful', 2, KNOWN!), kind: 'unclassified', reason: 'plusieurs tokens reçus à la fois', mint: null, tokenAmount: null, tokenDecimals: null, paidLamports: null },
+      { ...purchase('doubtful', 2, KNOWN!), kind: 'unclassified', reason: 'several tokens received at once', mint: null, tokenAmount: null, tokenDecimals: null, paidLamports: null },
     ]);
     await app.get<Model<Token>>(getModelToken(Token.name)).insertMany([
       { mint: KNOWN, name: 'Known', symbol: 'KNW', creator: addressOf(9), createdAt: new Date(T0), status: 'rejected' },
     ]);
     await app.get<Model<TokenAssessment>>(getModelToken(TokenAssessment.name)).collection.insertOne({
-      mint: KNOWN, evaluatedAt: new Date(T0), isFinal: true, status: 'rejected', reasons: ['âge : 5 s (60 s au moins)'], score: null, measures: {},
+      mint: KNOWN, evaluatedAt: new Date(T0), isFinal: true, status: 'rejected', reasons: ['age: 5 s (60 s at least)'], score: null, measures: {},
     });
     const tweet = { account: 'jack', mint: KNOWN, status: 'done', nextAttemptAt: new Date(T0) };
     await app.get<Model<TweetVerification>>(getModelToken(TweetVerification.name)).insertMany([
@@ -100,7 +100,7 @@ if (!docker) {
     const { items } = (await get('')).body as PageBody;
     const nothing = { symbol: null, assessment: null, tweetVerdicts: [] };
     expect(items[3]).toMatchObject({ signature: 'oldest', mint: UNKNOWN, ...nothing });
-    expect(items[0]).toMatchObject({ kind: 'unclassified', reason: 'plusieurs tokens reçus à la fois', mint: null, tokenAmount: null, paidLamports: null, ...nothing });
+    expect(items[0]).toMatchObject({ kind: 'unclassified', reason: 'several tokens received at once', mint: null, tokenAmount: null, paidLamports: null, ...nothing });
   });
 
   it.each(['?cursor=x', '?limit=0', '?limit=x'])('answers 400 on %s', async (query) => {

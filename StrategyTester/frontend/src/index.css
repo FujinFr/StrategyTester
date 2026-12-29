@@ -1,9 +1,9 @@
 /*
- * Global layer: page background, layout column, a few shared helpers.
+ * Global layer: page background, layout column, the top bar, a few shared helpers.
  * Colours and sizes come ONLY from tokens.css (white + brown identity).
  * No color-mix() / :has() — old Safari/iOS must render the same page.
  */
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 body {
   margin: 0;
@@ -17,94 +17,92 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* the content column: narrow, generous margins */
+/* the content column */
 .st-main {
   width: 100%;
-  max-width: 1040px;
+  max-width: var(--st-column);
   margin: 0 auto;
-  padding: 0 var(--st-space-6) var(--st-space-12);
+  padding: var(--st-space-8) var(--st-space-6) var(--st-space-16);
   box-sizing: border-box;
 }
-@media (max-width: 600px) {
-  .st-main { padding: 0 var(--st-space-4) var(--st-space-8); }
-}
 
-/* top bar */
+/* top bar: the two spaces of the app, then the pages of the open one */
 .st-nav {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: rgb(250 248 245 / 0.88); /* --st-bg, translucent */
-  -webkit-backdrop-filter: saturate(1.4) blur(12px);
-  backdrop-filter: saturate(1.4) blur(12px);
+  background: var(--st-bg);
   border-bottom: 1px solid var(--st-border);
 }
-.st-nav__inner {
+.st-nav__row {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: var(--st-space-6);
-  max-width: 1040px;
+  max-width: var(--st-column);
   margin: 0 auto;
-  padding: var(--st-space-3) var(--st-space-6);
+  padding: 0 var(--st-space-6);
   box-sizing: border-box;
 }
+.st-nav__row--tabs { overflow-x: auto; scrollbar-width: none; }
+.st-nav__row--tabs::-webkit-scrollbar { display: none; }
 .st-brand {
   display: flex;
   align-items: center;
   gap: var(--st-space-2);
-  margin-right: auto;
+  margin-right: var(--st-space-4);
+  padding: var(--st-space-4) 0;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  font-stretch: var(--st-title-stretch);
   color: var(--st-text);
   text-decoration: none;
 }
-.st-brand__mark {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  background: var(--st-accent);
-  box-shadow: 0 0 0 4px var(--st-accent-soft);
-}
-.st-nav__link {
-  font-size: var(--st-text-sm);
-  font-weight: 500;
+.st-brand:hover { color: var(--st-text); }
+.st-brand__mark { display: block; width: 22px; height: 22px; }
+.st-space-link {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--st-space-1);
+  font-weight: 600;
   color: var(--st-text-muted);
   text-decoration: none;
-  padding: var(--st-space-1) 0;
-  border-bottom: 2px solid transparent;
-  transition: color 0.15s, border-color 0.15s;
+  box-shadow: none;
 }
-.st-nav__link:hover { color: var(--st-text); }
-.st-nav__link.active { color: var(--st-accent); border-bottom-color: var(--st-accent); }
-/* narrow screens: the brand on its own line, the links wrap under it instead of widening the page */
-@media (max-width: 760px) {
-  .st-nav__inner { flex-wrap: wrap; gap: var(--st-space-1) var(--st-space-4); padding: var(--st-space-2) var(--st-space-4); }
-  .st-brand { flex-basis: 100%; }
-  .st-nav__link { white-space: nowrap; }
+.st-space-link--end { margin-left: auto; }
+.st-space-link:hover { color: var(--st-text); }
+.st-space-link.active { color: var(--st-text); box-shadow: inset 0 -3px 0 var(--st-accent); }
+.st-tab-link {
+  flex: none;
+  padding: var(--st-space-2) 0 var(--st-space-3);
+  font-size: var(--st-text-sm);
+  color: var(--st-text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.st-tab-link:hover { color: var(--st-text); }
+.st-tab-link.active { font-weight: 650; color: var(--st-accent); }
+/* inside: the scrolling row would cut an outer ring */
+.st-tab-link:focus-visible { outline-offset: -2px; }
+
+@media (max-width: 600px) {
+  .st-main { padding: var(--st-space-6) var(--st-space-4) var(--st-space-12); }
+  .st-nav__row { gap: var(--st-space-4); padding: 0 var(--st-space-4); }
+  .st-brand { margin-right: 0; }
+  .st-brand__name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
-/* small uppercase mono label — section names, tile labels */
-.st-overline {
-  display: block;
-  font-family: var(--st-font-mono);
-  font-size: var(--st-text-xs);
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--st-text-muted);
-}
+/* secondary text: labels, empty states */
+/* margin 0: also set on paragraphs */
+.st-label { display: block; margin: 0; font-size: var(--st-text-sm); font-weight: 500; color: var(--st-text-muted); }
 
 /* vertical rhythm between page sections */
 .st-stack > * + * { margin-top: var(--st-space-6); }
 
-/* metric tiles grid */
-.st-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--st-space-3);
-}
+/* form fields side by side, as many per row as fit */
+.st-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: var(--st-space-4); align-items: start; }
 
-.st-num { font-family: var(--st-font-mono); }
+/* every figure: digits of equal width, so that columns line up */
+.st-num { font-variant-numeric: tabular-nums; }
 
 a { color: var(--st-accent); }
 a:hover { color: var(--st-accent-strong); }
+:focus-visible { outline: 2px solid var(--st-accent); outline-offset: 2px; }

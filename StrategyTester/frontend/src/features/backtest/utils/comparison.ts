@@ -1,6 +1,5 @@
-// The comparison of a rule on several coins: choice of the coins and default values. Pure, no React.
-import type { CoinDto, MarketFieldsValue, Rule } from '../types';
-import { defaultMarketFields } from './market';
+// The comparison of a rule on several coins: choice of the coins and default rule. Pure, no React.
+import type { CoinDto, Rule } from '../types';
 
 export const MIN_COINS = 2;
 export const MAX_COINS = 10;
@@ -8,8 +7,8 @@ export const MAX_COINS = 10;
 /** Compared when the page is opened without a rule: schema/examples/06-breakout-volume.json (example-rules.test.ts keeps the conditions equal). */
 export const BREAKOUT_RULE: Rule = {
   version: 1,
-  name: 'Cassure confirmée par le volume',
-  description: "Long quand la clôture atteint son plus haut sur 20 barres avec un volume supérieur à 1,5 fois sa moyenne.",
+  name: 'Breakout confirmed by volume',
+  description: "Long when the close reaches its 20-bar high with a volume above 1.5 times its average.",
   long: {
     type: 'and',
     operands: [
@@ -35,18 +34,10 @@ export function toCoinList(names: string[]): string[] {
 
 /** The message of the coins field, or undefined when their number is right. */
 export function coinsError(coins: string[]): string | undefined {
-  return coins.length < MIN_COINS || coins.length > MAX_COINS ? `Choisissez entre ${MIN_COINS} et ${MAX_COINS} actifs.` : undefined;
+  return coins.length < MIN_COINS || coins.length > MAX_COINS ? `Choose between ${MIN_COINS} and ${MAX_COINS} assets.` : undefined;
 }
 
 /** The first `MAX_COINS` of a list ranked by volume. */
 export function mostTraded(coins: CoinDto[]): string[] {
   return coins.slice(0, MAX_COINS).map(({ coin }) => coin);
-}
-
-/** The last 365 days: a history every coin of some age has, unlike the default window of a single coin. */
-export function defaultComparisonFields(): MarketFieldsValue {
-  const fields: MarketFieldsValue = defaultMarketFields();
-  const end = new Date(`${fields.endDate}T00:00:00Z`);
-  end.setUTCDate(end.getUTCDate() - 365);
-  return { ...fields, beginDate: end.toISOString().slice(0, 10) };
 }

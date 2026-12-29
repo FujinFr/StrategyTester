@@ -19,24 +19,24 @@ export default function RulePicker({ rules, value, onChange, error, disabled = f
   return (
     <Stack spacing={1}>
       <FormControl component="fieldset" error={Boolean(error)} disabled={disabled}>
-        <FormLabel component="legend">À tester ensemble</FormLabel>
+        <FormLabel component="legend">To test together</FormLabel>
         <FormGroup>
           {rules.map((rule, index) => (
             <FormControlLabel
               key={index}
               control={<Checkbox checked={value.includes(index)} onChange={() => toggle(index)} />}
-              label={<><strong>{rule.name ?? UNNAMED_RULE}</strong>{rule.description && <> — {rule.description}</>}</>}
+              label={<><strong>{rule.name ?? UNNAMED_RULE}</strong>{rule.description && <>: {rule.description}</>}</>}
             />
           ))}
         </FormGroup>
-        <FormHelperText>{error ?? `De ${MIN_RULES} à ${MAX_RULES} stratégies ; ${value.length} choisies.`}</FormHelperText>
+        <FormHelperText>{error ?? `From ${MIN_RULES} to ${MAX_RULES} strategies, ${value.length} picked.`}</FormHelperText>
       </FormControl>
       <div>
         <Button variant="ghost" onClick={() => onChange(rules.slice(0, MAX_RULES).map((_, index) => index))} disabled={disabled}>
-          Choisir les {MAX_RULES} premières
+          Pick the first {MAX_RULES}
         </Button>
         {' '}
-        <Button variant="ghost" onClick={() => onChange([])} disabled={disabled || value.length === 0}>Tout décocher</Button>
+        <Button variant="ghost" onClick={() => onChange([])} disabled={disabled || value.length === 0}>Clear all</Button>
       </div>
     </Stack>
   );

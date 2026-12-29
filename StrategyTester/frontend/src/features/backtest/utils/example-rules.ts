@@ -6,22 +6,22 @@ import { BREAKOUT_RULE } from './comparison';
 export const EXAMPLE_RULES: Rule[] = [
   {
     version: 1,
-    name: 'Croisement de moyennes',
-    description: 'Long quand la SMA 20 passe au-dessus de la SMA 50, short quand elle repasse dessous.',
+    name: 'Moving average crossover',
+    description: 'Long when the SMA 20 crosses above the SMA 50, short when it crosses back below.',
     long: { type: 'crosses_above', left: { type: 'sma', period: 20 }, right: { type: 'sma', period: 50 } },
     short: { type: 'crosses_below', left: { type: 'sma', period: 20 }, right: { type: 'sma', period: 50 } },
   },
   {
     version: 1,
-    name: 'Retour à la moyenne (RSI)',
-    description: 'Achat en survente, vente en surachat.',
+    name: 'Mean reversion (RSI)',
+    description: 'Long when oversold, short when overbought.',
     long: { type: 'lt', left: { type: 'rsi', period: 14 }, right: { type: 'const', value: 30 } },
     short: { type: 'gt', left: { type: 'rsi', period: 14 }, right: { type: 'const', value: 70 } },
   },
   {
     version: 1,
-    name: 'MACD dans le sens de la tendance',
-    description: 'Croisement du MACD, seulement du côté de la SMA 200.',
+    name: 'MACD with the trend',
+    description: 'MACD crossover, only on the side of the SMA 200.',
     long: {
       type: 'and',
       operands: [
@@ -47,8 +47,8 @@ export const EXAMPLE_RULES: Rule[] = [
   },
   {
     version: 1,
-    name: 'Cassure de Bollinger',
-    description: 'Clôture au-dessus de la bande haute, avec un volume supérieur à 1,5 fois sa moyenne.',
+    name: 'Bollinger breakout',
+    description: 'Long when the close is above the upper band, with a volume above 1.5 times its average.',
     long: {
       type: 'and',
       operands: [
@@ -71,8 +71,8 @@ export const EXAMPLE_RULES: Rule[] = [
   },
   {
     version: 1,
-    name: 'Stochastique en zone basse',
-    description: 'Rebond du stochastique dans une tendance longue qui monte, hors forte volatilité.',
+    name: 'Stochastic in its low zone',
+    description: 'Long when the stochastic rebounds in a rising long trend, outside high volatility.',
     long: {
       type: 'and',
       operands: [
@@ -106,8 +106,8 @@ export const EXAMPLE_RULES: Rule[] = [
   BREAKOUT_RULE,
   {
     version: 1,
-    name: 'Tendance forte (ADX)',
-    description: "Du côté de l'EMA 50, seulement quand l'ADX dépasse 25.",
+    name: 'Strong trend (ADX)',
+    description: "On the side of the EMA 50, only when the ADX is above 25.",
     long: {
       type: 'and',
       operands: [
@@ -125,15 +125,15 @@ export const EXAMPLE_RULES: Rule[] = [
   },
   {
     version: 1,
-    name: 'Momentum sur 90 bougies',
-    description: "Long si le prix a monté depuis 90 bougies, short s'il a baissé.",
+    name: '90-candle momentum',
+    description: "Long if the price rose over the last 90 candles, short if it fell.",
     long: { type: 'gt', left: { type: 'roc', period: 90 }, right: { type: 'const', value: 0 } },
     short: { type: 'lt', left: { type: 'roc', period: 90 }, right: { type: 'const', value: 0 } },
   },
   {
     version: 1,
     name: 'Accumulation (OBV)',
-    description: "Long quand l'OBV monte et dépasse sa moyenne : le volume est du côté des hausses.",
+    description: "Long when the OBV rises and is above its average: the volume is on the buying side.",
     long: {
       type: 'and',
       operands: [
@@ -144,8 +144,8 @@ export const EXAMPLE_RULES: Rule[] = [
   },
   {
     version: 1,
-    name: 'Hausse dans le calme',
-    description: 'Long au-dessus de la SMA 100, seulement quand la volatilité est sous sa moyenne.',
+    name: 'Calm uptrend',
+    description: 'Long above the SMA 100, only when the volatility is below its average.',
     long: {
       type: 'and',
       operands: [

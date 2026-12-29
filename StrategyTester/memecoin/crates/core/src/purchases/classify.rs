@@ -54,7 +54,7 @@ pub struct Payment {
     pub stable_units: Option<u64>,
 }
 
-/// Why it cannot be called a purchase. Written in French by `wording`.
+/// Why it cannot be called a purchase. Written in English by `wording`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Doubt {
     SeveralTokensGained,

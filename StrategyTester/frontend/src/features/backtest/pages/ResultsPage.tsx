@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom';
 import { type BacktestResponse } from '../types';
 import { Button, Card, PageHeader } from '@/common/components';
 import { formatNumber } from '@/common/utils/format';
@@ -8,15 +8,16 @@ import TradeTable from '../components/TradeTable';
 
 // "/results" — the report: final capital, equity curve, metrics, trades.
 function ResultsPage() {
-  const location = useLocation();
-  const navigate = useNavigate();
+  const location: Location = useLocation();
+  const navigate: NavigateFunction = useNavigate();
   const result = location.state as BacktestResponse | null;
 
   if (!result) {
     return (
       <PageHeader
-        title="Aucun résultat à afficher."
-        actions={<Link to="/backtest">Lancer un backtest</Link>}
+        title="No result to show"
+        subtitle="Reports are not kept: they show right after a backtest."
+        actions={<Button onClick={() => navigate('/backtest')}>Run a backtest</Button>}
       />
     );
   }
@@ -26,15 +27,14 @@ function ResultsPage() {
   return (
     <div className="st-stack">
       <PageHeader
-        overline="Résultats"
-        title={`Capital final : ${formatNumber(finalCapital)}`}
-        subtitle="Un backtest mesure un edge crédible sur le passé, pas une garantie future."
-        actions={<Button variant="ghost" onClick={() => navigate('/backtest')}>Nouveau backtest</Button>}
+        title={`Final capital: ${formatNumber(finalCapital)}`}
+        subtitle="A backtest measures a credible edge on the past, not a guarantee for the future."
+        actions={<Button variant="ghost" onClick={() => navigate('/backtest')}>New backtest</Button>}
       />
-      <Card title="Courbe d'equity">
+      <MetricsPanel resultMetrics={result.metrics} />
+      <Card title="Capital over time">
         <EquityChart equity={result.equity} trades={result.trades} />
       </Card>
-      <MetricsPanel resultMetrics={result.metrics} />
       <Card title={`Trades (${result.trades.length})`}>
         <TradeTable trades={result.trades} />
       </Card>

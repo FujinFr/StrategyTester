@@ -11,10 +11,10 @@ describe('verdict helpers', () => {
   });
 
   it('a missing measure is a dash, a measured zero stays a zero', () => {
-    expect([formatBps(null), plain(formatBps(0)), plain(formatBps(1_250))]).toEqual(['—', '0,00 %', '12,50 %']);
+    expect([formatBps(null), plain(formatBps(0)), plain(formatBps(1_250))]).toEqual(['—', '0.00%', '12.50%']);
     const rows = measureRows({ ...SCORED.measures, trades: 0, volumeLamports: null });
     const valueOf = (label: string) => rows.find((row) => row.label === label)?.value;
-    expect([valueOf('Échanges (5 min)'), valueOf('Volume (5 min)'), valueOf('Volume en allers-retours')]).toEqual(['0', '—', '—']);
+    expect([valueOf('Trades (5 min)'), valueOf('Volume (5 min)'), valueOf('Round-trip volume')]).toEqual(['0', '—', '—']);
   });
 });
 

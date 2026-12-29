@@ -13,7 +13,7 @@ type Props = {
   disabled?: boolean;
 };
 
-const VOLUME = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
+const VOLUME = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
 export default function CoinPicker({ available, value, onChange, error, disabled = false }: Props) {
   const volumes = new Map<string, number>(available.map(({ coin, dayVolumeUsd }) => [coin, dayVolumeUsd]));
@@ -30,20 +30,20 @@ export default function CoinPicker({ available, value, onChange, error, disabled
         onChange={(_, coins) => onChange(toCoinList(coins))}
         disabled={disabled}
         renderOption={({ key, ...props }, coin) => (
-          <li key={key} {...props}>{coin}&nbsp;<span className="st-overline">{VOLUME.format(volumes.get(coin) ?? 0)} $ / 24 h</span></li>
+          <li key={key} {...props}>{coin}&nbsp;<span className="st-label">{VOLUME.format(volumes.get(coin) ?? 0)} $ / 24 h</span></li>
         )}
         renderInput={(params) => (
           <TextField
             {...params}
-            label="Actifs (perps Hyperliquid)"
+            label="Assets (Hyperliquid perps)"
             error={Boolean(error)}
-            helperText={error ?? `De ${MIN_COINS} à ${MAX_COINS}, triés par volume sur 24 h.`}
+            helperText={error ?? `${MIN_COINS} to ${MAX_COINS}, sorted by 24 h volume.`}
           />
         )}
       />
       <div>
         <Button variant="ghost" onClick={() => onChange(mostTraded(available))} disabled={disabled || available.length === 0}>
-          Les {MAX_COINS} plus échangés
+          The {MAX_COINS} most traded
         </Button>
       </div>
     </Stack>
