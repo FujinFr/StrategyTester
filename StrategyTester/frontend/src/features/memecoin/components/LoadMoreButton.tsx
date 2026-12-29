@@ -1,4 +1,4 @@
-// LoadMoreButton — "Charger plus" of a cursor-paginated list.
+// LoadMoreButton — "Load more" of a cursor-paginated list.
 // Accessibility: `aria-busy` while the next page loads; the button stays focusable then but is `aria-disabled` and
 // ignores clicks (no double request, and a keyboard user keeps their place). A polite live region announces the end
 // once the user's own "load more" has brought the last page, and receives the focus the button leaves behind (a focused
@@ -18,7 +18,7 @@ export interface LoadMoreButtonProps {
   loading: boolean;
   /** There is a next page. On the last page the button goes away and `endMessage` is announced. */
   hasMore: boolean;
-  /** Announced, and focused, when the user has just loaded the last page (e.g. "Début de l'historique atteint."). */
+  /** Announced, and focused, when the user has just loaded the last page (e.g. "Start of the history reached."). */
   endMessage: string;
   onClick: () => void;
 }
@@ -46,7 +46,7 @@ export function LoadMoreButton({ label, loading, hasMore, endMessage, onClick }:
 
   return (
     <div ref={wrapperRef} aria-busy={loading}>
-      {hasMore && <Button variant="ghost" busy={loading} onClick={handleClick}>{loading ? 'Chargement…' : label}</Button>}
+      {hasMore && <Button variant="ghost" busy={loading} onClick={handleClick}>{loading ? 'Loading…' : label}</Button>}
       {/* always mounted: a live region is only announced when its content changes after it exists */}
       <Typography ref={endRef} component="p" variant="caption" role="status" aria-live="polite" tabIndex={-1}>
         {ended ? endMessage : ''}

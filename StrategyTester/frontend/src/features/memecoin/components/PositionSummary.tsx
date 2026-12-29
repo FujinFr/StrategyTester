@@ -17,19 +17,19 @@ export interface PositionSummaryProps {
 /** Needs a router (the mint is a link). */
 export function PositionSummary({ position }: PositionSummaryProps) {
   const rows: DefinitionRow[] = [
-    { label: 'Statut', value: <PositionStatusBadge status={position.status} /> },
+    { label: 'Status', value: <PositionStatusBadge status={position.status} /> },
     {
       label: 'Mint', address: true,
       value: <Link component={RouterLink} to={tokenPath(position.mint)} underline="hover">{position.mint}</Link>,
     },
-    { label: 'Ouverte le (heure locale)', value: formatInstant(position.openedAt) },
-    { label: 'Clôturée le (heure locale)', value: position.closedAt === null ? '—' : formatInstant(position.closedAt) },
-    { label: 'Mise', value: formatSol(position.entrySolLamports) },
+    { label: 'Opened (local time)', value: formatInstant(position.openedAt) },
+    { label: 'Closed (local time)', value: position.closedAt === null ? '—' : formatInstant(position.closedAt) },
+    { label: 'Stake', value: formatSol(position.entrySolLamports) },
     { label: 'Tokens', value: formatTokens(position.tokensQty) },
-    { label: 'Reçu à la sortie', value: position.exitSolLamports === null ? '—' : formatSol(position.exitSolLamports) },
+    { label: 'Received at the exit', value: position.exitSolLamports === null ? '—' : formatSol(position.exitSolLamports) },
     { label: 'PnL', value: <PnlBadge lamports={positionPnl(position)} /> },
-    { label: 'Raison de sortie', value: exitReasonText(position) },
-    { label: 'Raisons de la décision', value: position.decisionReasons.join(' · ') || '—' },
+    { label: 'Exit reason', value: exitReasonText(position) },
+    { label: 'Reasons for the decision', value: position.decisionReasons.join(' · ') || '—' },
   ];
   return <DefinitionList rows={rows} />;
 }

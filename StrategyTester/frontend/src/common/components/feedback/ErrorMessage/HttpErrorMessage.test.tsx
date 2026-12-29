@@ -7,12 +7,12 @@ describe('HttpErrorMessage', () => {
   it('shows the title and the backend detail of an HttpError', () => {
     render(<HttpErrorMessage error={new HttpError(503, JSON.stringify({ detail: 'database down' }))} />);
     const alert: HTMLElement = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('Service indisponible');
+    expect(alert).toHaveTextContent('Service unavailable');
     expect(alert).toHaveTextContent('database down');
   });
 
   it('a network failure (TypeError) says the server cannot be reached', () => {
     render(<HttpErrorMessage error={new TypeError('Failed to fetch')} />);
-    expect(screen.getByRole('alert')).toHaveTextContent('Serveur injoignable');
+    expect(screen.getByRole('alert')).toHaveTextContent('Server unreachable');
   });
 });

@@ -15,7 +15,7 @@ function renderAt(path: string, session: () => Response) {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route element={<App />}>
-            <Route index element={<p>accueil</p>} />
+            <Route index element={<p>home</p>} />
             <Route path="sign-in" element={<SignInStub />} />
             <Route element={<RequireSession />}>
               <Route path="*" element={<p>page</p>} />
@@ -27,7 +27,7 @@ function renderAt(path: string, session: () => Response) {
   );
 }
 
-const SignInStub = () => <p>connexion {useLocation().search}</p>;
+const SignInStub = () => <p>sign-in form {useLocation().search}</p>;
 const signedIn = () => new Response(JSON.stringify(USER));
 const signedOut = () => new Response('{"detail":"sign in first"}', { status: 401 });
 
@@ -48,7 +48,7 @@ describe('App', () => {
 
   it('signed out: goes to the sign-in page, which knows where to come back', async () => {
     renderAt('/memecoin?status=watched', signedOut);
-    expect(await screen.findByText('connexion ?next=%2Fmemecoin%3Fstatus%3Dwatched')).toBeInTheDocument();
+    expect(await screen.findByText('sign-in form ?next=%2Fmemecoin%3Fstatus%3Dwatched')).toBeInTheDocument();
     expect(screen.queryByText('page')).not.toBeInTheDocument();
   });
 

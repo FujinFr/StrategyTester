@@ -19,11 +19,11 @@ export function describeBacktestError(error: unknown): ErrorDescription {
 /** Engine codes 1-5; anything else (-1, unknown, absent) → undefined, the status decides. */
 function describeEngineCode(engineCode: number | undefined, detail: string | undefined): ErrorDescription | undefined {
   switch (engineCode) {
-    case ENGINE_USER_VALUE_INCORRECT: return { title: 'Valeur impossible', detail };
-    case ENGINE_UNKNOWN_STRAT: return { title: 'Stratégie inconnue du moteur', detail };
-    case ENGINE_PARAM_NOT_VALID: return { title: 'Erreur de calcul du moteur', detail };
-    case ENGINE_INTERNAL_ERROR: return { title: 'Erreur interne du moteur', detail };
-    case ENGINE_INVALID_RULE: return { title: 'Règle invalide', detail };
+    case ENGINE_USER_VALUE_INCORRECT: return { title: 'Impossible value', detail };
+    case ENGINE_UNKNOWN_STRAT: return { title: 'Strategy unknown to the engine', detail };
+    case ENGINE_PARAM_NOT_VALID: return { title: 'Calculation error in the engine', detail };
+    case ENGINE_INTERNAL_ERROR: return { title: 'Internal error in the engine', detail };
+    case ENGINE_INVALID_RULE: return { title: 'Invalid rule', detail };
     default: return undefined;
   }
 }
@@ -31,12 +31,12 @@ function describeEngineCode(engineCode: number | undefined, detail: string | und
 /** The statuses whose meaning is specific to the backtest routes; undefined → the generic text. */
 function describeBacktestStatus(status: number, detail: string | undefined): ErrorDescription | undefined {
   switch (status) {
-    case 422: return { title: "L'IA n'a pas produit de règle valide", detail: joinLines('Reformulez votre stratégie.', detail) };
+    case 422: return { title: "The AI did not produce a valid rule", detail: joinLines('Rephrase your strategy.', detail) };
     case 504:
     case 408:
       return {
-        title: "Le serveur n'a pas répondu à temps",
-        detail: 'Le calcul est trop long ou le serveur est surchargé : réessayez dans un instant.',
+        title: "The server did not answer in time",
+        detail: 'The calculation takes too long or the server is overloaded: try again in a moment.',
       };
     default: return undefined;
   }

@@ -11,16 +11,16 @@ const metric = (id: keyof MetricsDto, header: string, format: (value: number) =>
 });
 
 const COLUMNS: DataTableColumn<CoinResult>[] = [
-  { id: 'coin', header: 'Actif', cell: ({ coin }) => <strong>{coin}</strong> },
+  { id: 'coin', header: 'Asset', cell: ({ coin }) => <strong>{coin}</strong> },
   {
-    ...metric('totalReturnPct', 'Rendement', formatPercent),
+    ...metric('totalReturnPct', 'Return', formatPercent),
     cell: ({ metrics }) => (metrics
       ? <Badge tone={metrics.totalReturnPct > 0 ? 'up' : metrics.totalReturnPct < 0 ? 'down' : 'neutral'}>{formatPercent(metrics.totalReturnPct)}</Badge>
       : NOT_A_NUMBER),
   },
   metric('sharpe', 'Sharpe', formatNumber),
   metric('maxDDPct', 'Max drawdown', formatPercent),
-  metric('winRatePct', 'Trades gagnants', formatPercent),
+  metric('winRatePct', 'Winning trades', formatPercent),
   metric('numTrades', 'Trades', String),
 ];
 
@@ -30,19 +30,19 @@ export default function ComparisonPanel({ comparison }: { comparison: Comparison
   return (
     <Stack spacing={2}>
       <StatStrip>
-        <StatTile label="Rendement médian" value={formatPercent(medianReturnPct ?? NaN)} delta={medianReturnPct ?? undefined} />
-        <StatTile label="Actifs gagnants" value={formatPercent(winningCoinsPct ?? NaN, 0)} />
-        <StatTile label="Actifs testés" value={`${coins.length - failed.length} sur ${coins.length}`} />
+        <StatTile label="Median return" value={formatPercent(medianReturnPct ?? NaN)} delta={medianReturnPct ?? undefined} />
+        <StatTile label="Winning assets" value={formatPercent(winningCoinsPct ?? NaN, 0)} />
+        <StatTile label="Assets tested" value={`${coins.length - failed.length} of ${coins.length}`} />
       </StatStrip>
       <Alert severity="warning">
-        Choisir des actifs parce qu'ils sont très échangés aujourd'hui embellit le résultat : ceux qui se sont effondrés depuis ne sont pas dans la liste.
+        Picking assets because they are heavily traded today flatters the result: the ones that collapsed since are not in the list.
       </Alert>
-      <Card title="Par actif">
-        <DataTable rows={coins} columns={COLUMNS} rowKey={({ coin }) => coin} ariaLabel="Résultat par actif" />
+      <Card title="By asset">
+        <DataTable rows={coins} columns={COLUMNS} rowKey={({ coin }) => coin} ariaLabel="Result by asset" />
       </Card>
       {failed.length > 0 && (
-        <Card title="Actifs non testés">
-          <ul>{failed.map(({ coin, error }) => <li key={coin}><strong>{coin}</strong> : {error}</li>)}</ul>
+        <Card title="Assets not tested">
+          <ul>{failed.map(({ coin, error }) => <li key={coin}><strong>{coin}</strong>: {error}</li>)}</ul>
         </Card>
       )}
     </Stack>

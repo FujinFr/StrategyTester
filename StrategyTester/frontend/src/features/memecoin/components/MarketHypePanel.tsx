@@ -19,8 +19,8 @@ export interface MarketHypePanelProps {
 
 export function MarketHypePanel({ hype, checkedAt }: MarketHypePanelProps) {
   return (
-    <Card title="Hype du marché">
-      {hype === null ? <p>Pas encore mesurée : le worker n'a écrit aucun rapport.</p> : <Report hype={hype} checkedAt={checkedAt} />}
+    <Card title="Market hype">
+      {hype === null ? <p>Not measured yet: the worker has not written any report.</p> : <Report hype={hype} checkedAt={checkedAt} />}
     </Card>
   );
 }
@@ -29,11 +29,11 @@ function Report({ hype, checkedAt }: { hype: HypeDto; checkedAt: number }) {
   return (
     <Stack spacing={2}>
       <div>
-        <span className="st-num">Mesurée le {formatInstant(hype.computedAt)}</span> (heure locale){' '}
+        <span className="st-num">Measured on {formatInstant(hype.computedAt)}</span> (local time){' '}
         <DataFreshnessBadge stale={isStale(hype.computedAt, checkedAt, MAX_REPORT_AGE_MS)} />
       </div>
-      {hype.score === null ? <p>Pas encore de note : voir ce qui manque ci-dessous.</p> : <Gauge score={hype.score} />}
-      <SentenceList title="Détail" sentences={hype.parts.map(partSentence)} />
+      {hype.score === null ? <p>No score yet: see what is missing below.</p> : <Gauge score={hype.score} />}
+      <SentenceList title="Detail" sentences={hype.parts.map(partSentence)} />
     </Stack>
   );
 }
@@ -41,8 +41,8 @@ function Report({ hype, checkedAt }: { hype: HypeDto; checkedAt: number }) {
 function Gauge({ score }: { score: number }) {
   return (
     <div>
-      <strong className="st-num">{score} / 100</strong> (50 = un marché habituel)
-      <LinearProgress variant="determinate" value={score} aria-label="Hype du marché" sx={{ mt: 0.5, height: 8, borderRadius: 4 }} />
+      <strong className="st-num">{score} / 100</strong> (50 = a usual market)
+      <LinearProgress variant="determinate" value={score} aria-label="Market hype" sx={{ mt: 0.5, height: 8, borderRadius: 4 }} />
     </div>
   );
 }

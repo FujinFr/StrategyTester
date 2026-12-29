@@ -3,10 +3,10 @@ import type { TweetVerdict, TweetVerificationDto } from '../types';
 import { IDLE_REFRESH_MS, LIVE_REFRESH_MS } from './tokens';
 
 export const TWEET_VERDICT_LABELS: Record<TweetVerdict, string> = {
-  authentic: 'Authentique',
-  doubtful: 'Douteux',
-  fake_or_deleted: 'Faux ou supprimé',
-  unverifiable: 'Invérifiable',
+  authentic: 'Authentic',
+  doubtful: 'Doubtful',
+  fake_or_deleted: 'Fake or deleted',
+  unverifiable: 'Unverifiable',
 };
 
 /** The tweet itself, by its id only: the account written in the verified link can be a lie, and X finds the tweet without it. */

@@ -37,7 +37,7 @@ function renderPage() {
   );
 }
 
-const rows = () => within(screen.getByRole('table', { name: 'Portefeuilles suivis' })).getAllByRole('row').slice(1);
+const rows = () => within(screen.getByRole('table', { name: 'Tracked wallets' })).getAllByRole('row').slice(1);
 
 beforeEach(() => {
   fetchWatchedWallets.mockReset().mockResolvedValue({ items: [], nextCursor: null });
@@ -48,12 +48,12 @@ describe('MyBuysPage', () => {
   it('lists the purchases with what the system thinks of them', async () => {
     fetchWalletTrades.mockResolvedValue({ items: [PURCHASE, UNKNOWN_TOKEN, UNCLASSIFIED], nextCursor: null });
     renderPage();
-    const table = await screen.findByRole('table', { name: 'Achats détectés' });
+    const table = await screen.findByRole('table', { name: 'Buys detected' });
     const [known, unknown, unclassified] = within(table).getAllByRole('row').slice(1);
-    for (const text of ['0,5000 SOL', '60/100', 'Surveillé', 'Authentique', 'Douteux']) expect(within(known!).getByText(text)).toBeInTheDocument();
-    expect(within(unknown!).getByText('25,00 $')).toBeInTheDocument();
+    for (const text of ['0.5000 SOL', '60/100', 'Watched', 'Authentic', 'Doubtful']) expect(within(known!).getByText(text)).toBeInTheDocument();
+    expect(within(unknown!).getByText('$25.00')).toBeInTheDocument();
     expect(within(unknown!).queryByRole('button')).toBeNull(); // no page for a token that was never stored
-    expect(within(unclassified!).getByText('Non compté comme achat : plusieurs tokens reçus')).toBeInTheDocument();
+    expect(within(unclassified!).getByText('Not counted as a buy: several tokens received')).toBeInTheDocument();
   });
 
   it('opens the token, which knows the way back', async () => {
@@ -75,8 +75,8 @@ describe('MyBuysPage', () => {
     fetchWatchedWallets.mockResolvedValue({ items: [wallet('WalletA'), wallet('WalletB', '2026-12-21T09:30:00.000Z')], nextCursor: null });
     renderPage();
     await screen.findByText('WalletA');
-    expect(within(rows()[0]!).getByText('Suivi')).toBeInTheDocument();
-    expect(within(rows()[1]!).getByText('Retiré')).toBeInTheDocument();
+    expect(within(rows()[0]!).getByText('Tracked')).toBeInTheDocument();
+    expect(within(rows()[1]!).getByText('Removed')).toBeInTheDocument();
   });
 
   it('loads the next page after the first one', async () => {
@@ -84,7 +84,7 @@ describe('MyBuysPage', () => {
       .mockResolvedValueOnce({ items: [wallet('WalletA')], nextCursor: 'next' })
       .mockResolvedValueOnce({ items: [wallet('WalletB')], nextCursor: null });
     renderPage();
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Charger plus' }));
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Load more' }));
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(fetchWatchedWallets).toHaveBeenLastCalledWith({ cursor: 'next' });
   });
@@ -92,7 +92,7 @@ describe('MyBuysPage', () => {
   it('says when there is none, and shows a failure as an error', async () => {
     fetchWatchedWallets.mockResolvedValueOnce({ items: [], nextCursor: null });
     const { unmount } = renderPage();
-    expect(await screen.findByText('Aucun portefeuille suivi.')).toBeInTheDocument();
+    expect(await screen.findByText('No tracked wallet.')).toBeInTheDocument();
     unmount();
     fetchWatchedWallets.mockRejectedValue(new HttpError(500, 'boom'));
     renderPage();

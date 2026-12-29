@@ -32,7 +32,7 @@ export interface DataTableProps<T> {
   empty?: string;
 }
 
-export function DataTable<T>({ rows, columns, rowKey, ariaLabel, empty = 'Aucune donnée.' }: DataTableProps<T>) {
+export function DataTable<T>({ rows, columns, rowKey, ariaLabel, empty = 'No data.' }: DataTableProps<T>) {
   const [sort, setSort] = useState<Sort | null>(null);
   if (rows.length === 0) return <p className="st-label">{empty}</p>;
   return (

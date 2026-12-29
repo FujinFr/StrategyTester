@@ -16,8 +16,8 @@ import { tokenPath, type DetailLocationState } from '../utils/tokens';
 export default function MyBuysPage() {
   return (
     <Stack spacing={3}>
-      <PageHeader title="Mes achats"
-        subtitle="Les achats des portefeuilles suivis, en lecture seule, avec la dernière analyse de chaque token." />
+      <PageHeader title="My buys"
+        subtitle="The buys of the tracked wallets, read-only, with the last analysis of each token." />
       <Purchases />
       <Wallets />
     </Stack>
@@ -33,15 +33,15 @@ function Purchases() {
     void navigate(tokenPath(mint), { state });
   };
   return (
-    <Card title="Achats détectés">
+    <Card title="Buys detected">
       <Stack spacing={2}>
-        <Loader active={query.isPending} label="Chargement des achats" />
+        <Loader active={query.isPending} label="Loading the buys" />
         {query.isError && <HttpErrorMessage error={query.error} />}
         {query.data && (
           <>
             <WalletTradeTable trades={trades} onSelect={openToken} />
-            <LoadMoreButton label="Charger plus d'achats" loading={query.isFetchingNextPage} hasMore={query.hasNextPage}
-              endMessage="Tous les achats sont chargés." onClick={() => void query.fetchNextPage()} />
+            <LoadMoreButton label="Load more buys" loading={query.isFetchingNextPage} hasMore={query.hasNextPage}
+              endMessage="All the buys are loaded." onClick={() => void query.fetchNextPage()} />
           </>
         )}
       </Stack>
@@ -53,15 +53,15 @@ function Wallets() {
   const query = useWatchedWallets();
   const wallets: WatchedWalletDto[] = useMemo(() => mergePages(query.data?.pages ?? [], (wallet) => wallet.address), [query.data]);
   return (
-    <Card title="Portefeuilles suivis">
+    <Card title="Tracked wallets">
       <Stack spacing={2}>
-        <Loader active={query.isPending} label="Chargement des portefeuilles suivis" />
+        <Loader active={query.isPending} label="Loading the tracked wallets" />
         {query.isError && <HttpErrorMessage error={query.error} />}
         {query.data && (
           <>
             <WatchedWalletTable wallets={wallets} />
-            <LoadMoreButton label="Charger plus" loading={query.isFetchingNextPage} hasMore={query.hasNextPage}
-              endMessage="Tous les portefeuilles sont chargés." onClick={() => void query.fetchNextPage()} />
+            <LoadMoreButton label="Load more" loading={query.isFetchingNextPage} hasMore={query.hasNextPage}
+              endMessage="All the wallets are loaded." onClick={() => void query.fetchNextPage()} />
           </>
         )}
       </Stack>

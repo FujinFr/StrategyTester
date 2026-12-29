@@ -9,4 +9,4 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = { args: { title: 'Performance', children: 'Contenu de la carte' } };
+export const Default: Story = { args: { title: 'Performance', children: 'Card content' } };

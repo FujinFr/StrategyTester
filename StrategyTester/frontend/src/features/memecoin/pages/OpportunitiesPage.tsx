@@ -27,17 +27,17 @@ export default function OpportunitiesPage() {
   };
   return (
     <Stack spacing={3}>
-      <PageHeader title="Opportunités"
-        subtitle="Les tokens qui ont passé les filtres, du dernier analysé au plus ancien. Un score résume des mesures : ce n'est pas un conseil d'achat."
+      <PageHeader title="Opportunities"
+        subtitle="The tokens that passed the filters, latest analysis first. A score sums up measures: it is not advice to buy."
         actions={<StatusFilter label="Score" value={minScore} statuses={MIN_SCORES} labels={MIN_SCORE_LABELS} onChange={setMinScore} />} />
       <MarketHype />
-      <Loader active={query.isPending} label="Chargement des opportunités" />
+      <Loader active={query.isPending} label="Loading the opportunities" />
       {query.isError && <HttpErrorMessage error={query.error} />}
       {query.data && (
         <>
           <OpportunityTable opportunities={opportunities} onSelect={openToken} />
-          <LoadMoreButton key={minScore ?? 'all'} label="Charger plus" loading={query.isFetchingNextPage} hasMore={query.hasNextPage}
-            endMessage="Toutes les opportunités sont chargées." onClick={() => void query.fetchNextPage()} />
+          <LoadMoreButton key={minScore ?? 'all'} label="Load more" loading={query.isFetchingNextPage} hasMore={query.hasNextPage}
+            endMessage="All the opportunities are loaded." onClick={() => void query.fetchNextPage()} />
         </>
       )}
     </Stack>
@@ -47,7 +47,7 @@ export default function OpportunitiesPage() {
 /** On its own: the opportunities are shown whether the hype answers or not. */
 function MarketHype() {
   const { data, error, isPending, dataUpdatedAt, errorUpdatedAt } = useMarketHype();
-  if (isPending) return <Loader active label="Chargement de la hype du marché" />;
+  if (isPending) return <Loader active label="Loading the market hype" />;
   if (data === undefined && !isNotComputed(error)) return <HttpErrorMessage error={error} />;
   return <MarketHypePanel hype={data ?? null} checkedAt={Math.max(dataUpdatedAt, errorUpdatedAt)} />;
 }

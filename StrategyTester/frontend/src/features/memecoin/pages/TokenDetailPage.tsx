@@ -27,27 +27,27 @@ export default function TokenDetailPage() {
   const { path, label }: { path: string; label: string } = backLink(location.state);
   const back = <Button variant="ghost" onClick={() => void navigate(path)}>{label}</Button>;
   if (tokenQuery.isError && isTokenNotFound(tokenQuery.error)) {
-    return <PageHeader title="Token introuvable" subtitle={`Aucun token ne correspond à « ${mint} ».`} actions={back} />;
+    return <PageHeader title="Token not found" subtitle={`No token matches “${mint}”.`} actions={back} />;
   }
   return (
     <Stack spacing={3}>
       <PageHeader title={tokenQuery.data ? tokenQuery.data.symbol : 'Token'}
         actions={back} />
-      <Loader active={tokenQuery.isPending} label="Chargement du token" />
+      <Loader active={tokenQuery.isPending} label="Loading the token" />
       {tokenQuery.isError && <HttpErrorMessage error={tokenQuery.error} />}
       {tokenQuery.data && (
         <>
           <Card title="Token"><TokenInfo token={tokenQuery.data} /></Card>
-          <Card title="Analyse"><AssessmentPanel assessment={tokenQuery.data.assessment ?? null} /></Card>
-          <Card title="Créateur">
-            <Loader active={creator.isPending} label="Chargement du créateur" />
+          <Card title="Analysis"><AssessmentPanel assessment={tokenQuery.data.assessment ?? null} /></Card>
+          <Card title="Creator">
+            <Loader active={creator.isPending} label="Loading the creator" />
             {creator.isError && <HttpErrorMessage error={creator.error} />}
             {creator.data && <CreatorPanel creator={creator.data} />}
           </Card>
-          <Card title="Dernier snapshot de la courbe"><CurveSnapshotPanel snapshot={tokenQuery.data.latestSnapshot} checkedAt={checkedAt} /></Card>
-          <Card title="La courbe dans le temps"><CurveHistory {...history} resetKey={mint} /></Card>
-          <Card title="Tweets vérifiés">
-            <Loader active={tweets.isPending} label="Chargement des tweets vérifiés" />
+          <Card title="Latest curve snapshot"><CurveSnapshotPanel snapshot={tokenQuery.data.latestSnapshot} checkedAt={checkedAt} /></Card>
+          <Card title="The curve over time"><CurveHistory {...history} resetKey={mint} /></Card>
+          <Card title="Checked tweets">
+            <Loader active={tweets.isPending} label="Loading the checked tweets" />
             {tweets.isError && <HttpErrorMessage error={tweets.error} />}
             {tweets.data && <TweetVerificationTable verifications={tweets.data.items} />}
           </Card>

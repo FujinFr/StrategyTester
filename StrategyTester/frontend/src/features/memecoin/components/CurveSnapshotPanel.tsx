@@ -17,24 +17,24 @@ export interface CurveSnapshotPanelProps {
 }
 
 export function CurveSnapshotPanel({ snapshot, checkedAt }: CurveSnapshotPanelProps) {
-  if (snapshot === null) return <p className="st-label">Aucun snapshot de la courbe pour l'instant.</p>;
+  if (snapshot === null) return <p className="st-label">No snapshot of the curve yet.</p>;
   const progress: number | null = snapshot.isCurveComplete ? 1 : curveProgress(snapshot);
   return (
     <div className="st-curve-panel">
       <p className="st-curve-panel__meta">
-        <span className="st-num">Lu le {formatInstantSeconds(snapshot.capturedAt)}</span>{' '}
+        <span className="st-num">Read on {formatInstantSeconds(snapshot.capturedAt)}</span>{' '}
         <Badge tone={snapshot.isCurveComplete ? 'accent' : 'neutral'}>
-          {snapshot.isCurveComplete ? 'Courbe terminée' : 'Courbe en cours'}
+          {snapshot.isCurveComplete ? 'Curve complete' : 'Curve in progress'}
         </Badge>{' '}
         <DataFreshnessBadge stale={isStale(snapshot.capturedAt, checkedAt)} />
       </p>
       {progress !== null && <div className="st-curve-panel__progress"><CurveProgress progress={progress} /></div>}
       <StatStrip>
-        <StatTile label="Prix d'un token" value={formatPrice(snapshot)} hint="avant frais et slippage" />
-        <StatTile label="SOL virtuels" value={formatSol(snapshot.virtualSolReserves)} />
-        <StatTile label="SOL réels" value={formatSol(snapshot.realSolReserves)} />
-        <StatTile label="Tokens virtuels" value={formatTokens(snapshot.virtualTokenReserves)} />
-        <StatTile label="Tokens réels" value={formatTokens(snapshot.realTokenReserves)} />
+        <StatTile label="Price of a token" value={formatPrice(snapshot)} hint="before fees and slippage" />
+        <StatTile label="Virtual SOL" value={formatSol(snapshot.virtualSolReserves)} />
+        <StatTile label="Real SOL" value={formatSol(snapshot.realSolReserves)} />
+        <StatTile label="Virtual tokens" value={formatTokens(snapshot.virtualTokenReserves)} />
+        <StatTile label="Real tokens" value={formatTokens(snapshot.realTokenReserves)} />
       </StatStrip>
     </div>
   );

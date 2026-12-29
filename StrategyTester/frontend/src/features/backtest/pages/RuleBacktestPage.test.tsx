@@ -25,13 +25,13 @@ function renderPage() {
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
 async function translate(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText(/votre stratégie/i), 'long when sma 10 is above sma 30');
-  await user.click(screen.getByRole('button', { name: /traduire/i }));
+  await user.type(screen.getByLabelText(/your strategy/i), 'long when sma 10 is above sma 30');
+  await user.click(screen.getByRole('button', { name: /^translate/i }));
 }
 
 async function fillMarket(user: ReturnType<typeof userEvent.setup>) {
-  await user.clear(screen.getByLabelText(/capital initial/i));
-  await user.type(screen.getByLabelText(/capital initial/i), '10000');
+  await user.clear(screen.getByLabelText(/initial capital/i));
+  await user.type(screen.getByLabelText(/initial capital/i), '10000');
 }
 
 describe('RuleBacktestPage', () => {
@@ -48,7 +48,7 @@ describe('RuleBacktestPage', () => {
     expect(JSON.parse(String(spy.mock.calls[0]?.[1]?.body))).toEqual({ text: 'long when sma 10 is above sma 30' });
 
     await fillMarket(user);
-    await user.click(screen.getByRole('button', { name: /lancer le backtest/i }));
+    await user.click(screen.getByRole('button', { name: /run the backtest/i }));
 
     expect(await screen.findByTestId('results-state')).toHaveTextContent('"trades":[]');
     expect(spy.mock.calls[1]?.[0]).toBe('/api/backtest/rule');
@@ -61,7 +61,7 @@ describe('RuleBacktestPage', () => {
 
   it('does not offer to run the backtest before a rule is translated', () => {
     renderPage();
-    expect(screen.queryByRole('button', { name: /lancer le backtest/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /run the backtest/i })).not.toBeInTheDocument();
   });
 
   it('shows a targeted message when the AI is unavailable', async () => {
@@ -69,7 +69,7 @@ describe('RuleBacktestPage', () => {
     const user = userEvent.setup();
     renderPage();
     await translate(user);
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Service indisponible.*Local AI unavailable/s);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Service unavailable.*Local AI unavailable/s);
   });
 
   it('shows the engine message when the backtest rejects the rule', async () => {
@@ -81,8 +81,8 @@ describe('RuleBacktestPage', () => {
     await translate(user);
     await screen.findByText('SMA(10) > SMA(30)');
     await fillMarket(user);
-    await user.click(screen.getByRole('button', { name: /lancer le backtest/i }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Valeur impossible.*window too short/s);
+    await user.click(screen.getByRole('button', { name: /run the backtest/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Impossible value.*window too short/s);
   });
 
   it('shows the targeted message with the JSON path when the rule is invalid (400, engineCode 5)', async () => {
@@ -94,9 +94,9 @@ describe('RuleBacktestPage', () => {
     await translate(user);
     await screen.findByText('SMA(10) > SMA(30)');
     await fillMarket(user);
-    await user.click(screen.getByRole('button', { name: /lancer le backtest/i }));
+    await user.click(screen.getByRole('button', { name: /run the backtest/i }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Règle invalide');
+    expect(alert).toHaveTextContent('Invalid rule');
     expect(alert).toHaveTextContent('long.left.period: must be in [1, 5000], got 0');
   });
 
@@ -106,9 +106,9 @@ describe('RuleBacktestPage', () => {
     renderPage();
     await translate(user);
     await screen.findByText('SMA(10) > SMA(30)');
-    await user.type(screen.getByLabelText(/votre stratégie/i), ' and rsi');
+    await user.type(screen.getByLabelText(/your strategy/i), ' and rsi');
     expect(screen.queryByText('SMA(10) > SMA(30)')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /lancer le backtest/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /run the backtest/i })).not.toBeInTheDocument();
   });
 
   it('asks to rephrase when the AI produced no valid rule (422)', async () => {
@@ -116,7 +116,7 @@ describe('RuleBacktestPage', () => {
     const user = userEvent.setup();
     renderPage();
     await translate(user);
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Reformulez votre stratégie/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Rephrase your strategy/);
   });
 
   it('reports a network failure', async () => {
@@ -124,12 +124,12 @@ describe('RuleBacktestPage', () => {
     const user = userEvent.setup();
     renderPage();
     await translate(user);
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Serveur injoignable.*Failed to fetch/s);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Server unreachable.*Failed to fetch/s);
   });
 
   it('disables Translate while the text is blank', () => {
     renderPage();
-    expect(screen.getByRole('button', { name: /traduire/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^translate/i })).toBeDisabled();
   });
 
   it('an empty capital is shown on the field and nothing is sent', async () => {
@@ -138,9 +138,9 @@ describe('RuleBacktestPage', () => {
     renderPage();
     await translate(user);
     await screen.findByText('SMA(10) > SMA(30)');
-    await user.clear(screen.getByLabelText(/capital initial/i));
-    await user.click(screen.getByRole('button', { name: /lancer le backtest/i }));
-    expect(await screen.findByText(/capital strictement positif/i)).toBeInTheDocument();
+    await user.clear(screen.getByLabelText(/initial capital/i));
+    await user.click(screen.getByRole('button', { name: /run the backtest/i }));
+    expect(await screen.findByText(/capital must be above zero/i)).toBeInTheDocument();
     expect(spy).toHaveBeenCalledTimes(1); // the parse only
   });
 });

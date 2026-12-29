@@ -7,8 +7,8 @@ interface Row { symbol: string; score: number; change: number }
 const columns: DataTableColumn<Row>[] = [
   { id: 'symbol', header: 'Token', cell: (row) => row.symbol },
   { id: 'score', header: 'Score', align: 'right', mono: true, cell: (row) => row.score },
-  { id: 'change', header: 'Var. 5 min', align: 'right', mono: true,
-    cell: (row) => <Badge tone={row.change >= 0 ? 'up' : 'down'}>{`${row.change} %`}</Badge> },
+  { id: 'change', header: '5 min change', align: 'right', mono: true,
+    cell: (row) => <Badge tone={row.change >= 0 ? 'up' : 'down'}>{`${row.change}%`}</Badge> },
 ];
 
 const rows: Row[] = [
@@ -27,8 +27,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
-/** A click on « Score » sorts, largest first. */
+/** A click on "Score" sorts, largest first. */
 export const Sortable: Story = {
   args: { columns: columns.map((column) => (column.id === 'score' ? { ...column, sortValue: (row: Row) => row.score } : column)) },
 };
-export const Empty: Story = { args: { rows: [], empty: 'Aucun token détecté' } };
+export const Empty: Story = { args: { rows: [], empty: 'No token detected' } };

@@ -30,7 +30,7 @@ export function toBacktestRequest(values: BacktestFormValues): BacktestFormResul
   return { ok: true, request: { ...market.request, strategyId: SMA_CROSSOVER, params: [fast, slow] } };
 }
 
-const PERIOD_ERROR = 'Nombre entier de bougies, 1 au moins.';
+const PERIOD_ERROR = 'Whole number of candles, 1 at least.';
 
 function isPeriod(value: number): boolean {
   return Number.isInteger(value) && value >= 1;

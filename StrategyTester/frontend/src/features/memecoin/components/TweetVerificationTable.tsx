@@ -12,20 +12,20 @@ const COLUMNS: DataTableColumn<TweetVerificationDto>[] = [
     id: 'tweet', header: 'Tweet', mono: true,
     cell: (v) => (
       <Link href={tweetUrl(v.tweetId)} target="_blank" rel="noopener noreferrer" underline="hover"
-        aria-label={`Ouvrir le tweet ${v.tweetId} sur X (nouvel onglet)`}>
+        aria-label={`Open tweet ${v.tweetId} on X (new tab)`}>
         {v.tweetId}
       </Link>
     ),
   },
-  { id: 'account', header: 'Compte annoncé', cell: (v) => atName(v.account) },
-  { id: 'author', header: 'Auteur réel', cell: (v) => atName(v.author) },
-  { id: 'reasons', header: 'Constats', cell: (v) => v.reasons.join(' · ') || '—' },
-  { id: 'postedAt', header: 'Publié le (heure locale)', align: 'right', mono: true, cell: (v) => instantOrDash(v.postedAt) },
-  { id: 'checkedAt', header: 'Vérifié le (heure locale)', align: 'right', mono: true, cell: (v) => instantOrDash(v.checkedAt) },
+  { id: 'account', header: 'Announced account', cell: (v) => atName(v.account) },
+  { id: 'author', header: 'Real author', cell: (v) => atName(v.author) },
+  { id: 'reasons', header: 'Findings', cell: (v) => v.reasons.join(' · ') || '—' },
+  { id: 'postedAt', header: 'Posted (local time)', align: 'right', mono: true, cell: (v) => instantOrDash(v.postedAt) },
+  { id: 'checkedAt', header: 'Checked (local time)', align: 'right', mono: true, cell: (v) => instantOrDash(v.checkedAt) },
 ];
 
 export function TweetVerificationTable({ verifications }: { verifications: TweetVerificationDto[] }) {
-  return <DataTable rows={verifications} columns={COLUMNS} rowKey={(v) => v.id} ariaLabel="Tweets vérifiés" empty="Aucun tweet vérifié pour ce token." />;
+  return <DataTable rows={verifications} columns={COLUMNS} rowKey={(v) => v.id} ariaLabel="Checked tweets" empty="No checked tweet for this token." />;
 }
 
 /** A check under way does not hide the verdict of the former one. */
@@ -33,7 +33,7 @@ function Verdict({ verification: { status, verdict } }: { verification: TweetVer
   return (
     <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
       {verdict !== null && <TweetVerdictBadge verdict={verdict} />}
-      {status === 'pending' && <Badge tone="neutral">Vérification en cours</Badge>}
+      {status === 'pending' && <Badge tone="neutral">Being checked</Badge>}
     </Stack>
   );
 }

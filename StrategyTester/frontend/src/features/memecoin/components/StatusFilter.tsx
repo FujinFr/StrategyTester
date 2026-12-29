@@ -12,7 +12,7 @@ export interface StatusFilterProps<S extends string> {
   onChange: (status: S | undefined) => void;
 }
 
-export function StatusFilter<S extends string>({ value, statuses, labels, label = 'Statut', onChange }: StatusFilterProps<S>) {
+export function StatusFilter<S extends string>({ value, statuses, labels, label = 'Status', onChange }: StatusFilterProps<S>) {
   return (
     <TextField
       select
@@ -20,11 +20,11 @@ export function StatusFilter<S extends string>({ value, statuses, labels, label 
       label={label}
       value={value ?? ''}
       onChange={(event) => onChange(statuses.find((status) => status === event.target.value))}
-      // the label stays above: MUI believes an empty value is an empty field, and would draw it over "Tous"
+      // the label stays above: MUI believes an empty value is an empty field, and would draw it over "All"
       slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
       sx={{ minWidth: 180 }}
     >
-      <option value="">Tous</option>
+      <option value="">All</option>
       {statuses.map((status) => (
         <option key={status} value={status}>{labels[status]}</option>
       ))}

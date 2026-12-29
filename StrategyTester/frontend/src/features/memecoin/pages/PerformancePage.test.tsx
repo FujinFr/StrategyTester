@@ -43,15 +43,15 @@ describe('PerformancePage', () => {
   it('shows every figure in its unit: signed SOL, percents from bps, the profit factor as a ratio', async () => {
     fetchPerformance.mockResolvedValue(report);
     renderPage();
-    expect(await screen.findByText('−1,2500 SOL')).toBeInTheDocument();
-    expect(tile('PnL net')).toHaveClass('st-stat--down');
-    expect(tile('Taux de réussite')).toHaveTextContent('36,66 %88 gagnante(s) · 150 perdante(s)');
-    expect(tile('Gain moyen par position')).toHaveTextContent('−0,0052 SOL');
-    expect(tile('Profit factor')).toHaveTextContent('0,82total gagné / total perdu');
-    expect(tile('Drawdown max')).toHaveTextContent('15,80 %1,6000 SOL, sur 10,00 SOL de départ');
-    expect(tile('Exposition max')).toHaveTextContent('0,5000 SOL');
-    expect(tile('Hors résultats')).toHaveTextContent('1,5000 SOL4 graduée(s) · 11 sans prix de sortie');
-    expect(tile('Encore ouvertes')).toHaveTextContent('7');
+    expect(await screen.findByText('−1.2500 SOL')).toBeInTheDocument();
+    expect(tile('Net PnL')).toHaveClass('st-stat--down');
+    expect(tile('Win rate')).toHaveTextContent('36.66%88 won · 150 lost');
+    expect(tile('Average gain per position')).toHaveTextContent('−0.0052 SOL');
+    expect(tile('Profit factor')).toHaveTextContent('0.82total won / total lost');
+    expect(tile('Max drawdown')).toHaveTextContent('15.80%1.6000 SOL, from 10.00 SOL at the start');
+    expect(tile('Max exposure')).toHaveTextContent('0.5000 SOL');
+    expect(tile('Left out of the results')).toHaveTextContent('1.5000 SOL4 graduated · 11 without an exit price');
+    expect(tile('Still open')).toHaveTextContent('7');
     expect(screen.getByText(new RegExp(formatInstant(report.computedAt)))).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -59,30 +59,30 @@ describe('PerformancePage', () => {
   it('warns when the sample is too small, and when stored positions could not be read', async () => {
     fetchPerformance.mockResolvedValue({ ...report, closedPositions: 12, isSampleTooSmall: true, unreadablePositions: 2 });
     renderPage();
-    expect(await screen.findByText(/Échantillon trop petit : 12 position\(s\) clôturée\(s\) sur 100/)).toBeInTheDocument();
-    expect(screen.getByText('Résultats partiels : 2 position(s) enregistrée(s) inexploitable(s).')).toBeInTheDocument();
+    expect(await screen.findByText(/Sample too small: 12 closed position\(s\) out of the 100/)).toBeInTheDocument();
+    expect(screen.getByText('Partial results: 2 stored position(s) could not be read.')).toBeInTheDocument();
   });
 
   it('a ratio that does not exist is "—", never 0', async () => {
     fetchPerformance.mockResolvedValue({ ...report, winRateBps: null, expectancyLamports: null, profitFactorBps: null });
     renderPage();
-    await screen.findByText('Taux de réussite');
-    expect(tile('Taux de réussite')).toHaveTextContent('—');
-    expect(tile('Gain moyen par position')).toHaveTextContent('—');
-    expect(tile('Profit factor')).toHaveTextContent('—aucune perte');
+    await screen.findByText('Win rate');
+    expect(tile('Win rate')).toHaveTextContent('—');
+    expect(tile('Average gain per position')).toHaveTextContent('—');
+    expect(tile('Profit factor')).toHaveTextContent('—no loss');
   });
 
   it('with nothing closed, the missing profit factor is not presented as "no loss"', async () => {
     fetchPerformance.mockResolvedValue({ ...report, closedPositions: 0, wins: 0, losses: 0, profitFactorBps: null });
     renderPage();
     await screen.findByText('Profit factor');
-    expect(tile('Profit factor')).toHaveTextContent('—aucune position clôturée');
+    expect(tile('Profit factor')).toHaveTextContent('—no closed position');
   });
 
   it('a 404 means "not computed yet": one request, a plain sentence, no error', async () => {
     fetchPerformance.mockRejectedValue(new HttpError(404, '{"detail":"No paper results yet"}'));
     renderPage();
-    expect(await screen.findByText(/Aucun résultat calculé/)).toBeInTheDocument();
+    expect(await screen.findByText(/No result yet/)).toBeInTheDocument();
     expect(fetchPerformance).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });

@@ -3,7 +3,7 @@ import { LinearProgress } from '@mui/material';
 
 export interface LoaderProps {
   active: boolean;
-  /** Read by screen readers, e.g. "Backtest en cours". */
+  /** Read by screen readers, e.g. "Backtest running". */
   label: string;
 }
 

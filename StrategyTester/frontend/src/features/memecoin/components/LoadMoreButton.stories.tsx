@@ -4,7 +4,7 @@ import { LoadMoreButton } from './LoadMoreButton';
 const meta = {
   title: 'Memecoin/LoadMoreButton',
   component: LoadMoreButton,
-  args: { label: 'Charger plus', loading: false, hasMore: true, endMessage: 'Tout est chargé.', onClick: () => undefined },
+  args: { label: 'Load more', loading: false, hasMore: true, endMessage: 'Everything is loaded.', onClick: () => undefined },
 } satisfies Meta<typeof LoadMoreButton>;
 export default meta;
 

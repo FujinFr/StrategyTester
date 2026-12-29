@@ -11,10 +11,10 @@ export default function PerformancePage() {
   const notComputed: boolean = query.isError && isNotFound(query.error);
   return (
     <Stack spacing={3}>
-      <PageHeader title="Résultats paper"
-        subtitle={query.data ? `Calculés le ${formatInstant(query.data.computedAt)} (heure locale), sur les positions simulées.` : undefined} />
-      <Loader active={query.isPending} label="Chargement des résultats" />
-      {notComputed && <Typography>Aucun résultat calculé pour l'instant : la simulation n'a pas encore tourné.</Typography>}
+      <PageHeader title="Paper results"
+        subtitle={query.data ? `Computed on ${formatInstant(query.data.computedAt)} (local time), from the simulated positions.` : undefined} />
+      <Loader active={query.isPending} label="Loading the results" />
+      {notComputed && <Typography>No result yet: the simulation has not run.</Typography>}
       {query.isError && !notComputed && <HttpErrorMessage error={query.error} />}
       {query.data && <PerformanceSummary performance={query.data} />}
     </Stack>

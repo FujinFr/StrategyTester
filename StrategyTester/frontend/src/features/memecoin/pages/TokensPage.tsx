@@ -26,15 +26,15 @@ export default function TokensPage() {
 
   return (
     <Stack spacing={3}>
-      <PageHeader title="Tokens" subtitle="Les tokens Pump.fun détectés, du plus récent au plus ancien."
+      <PageHeader title="Tokens" subtitle="The Pump.fun tokens detected, newest first."
         actions={<TokenStatusFilter value={status} onChange={setStatus} />} />
-      <Loader active={query.isPending} label="Chargement des tokens" />
+      <Loader active={query.isPending} label="Loading the tokens" />
       {query.isError && <HttpErrorMessage error={query.error} />}
       {query.data && (
         <>
           <TokenTable tokens={tokens} onSelect={openDetail} />
-          <LoadMoreButton key={status ?? 'all'} label="Charger plus" loading={query.isFetchingNextPage} hasMore={query.hasNextPage}
-            endMessage="Tous les tokens sont chargés." onClick={() => void query.fetchNextPage()} />
+          <LoadMoreButton key={status ?? 'all'} label="Load more" loading={query.isFetchingNextPage} hasMore={query.hasNextPage}
+            endMessage="All the tokens are loaded." onClick={() => void query.fetchNextPage()} />
         </>
       )}
     </Stack>

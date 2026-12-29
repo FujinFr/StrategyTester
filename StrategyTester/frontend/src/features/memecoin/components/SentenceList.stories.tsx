@@ -9,5 +9,5 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = { args: { title: 'Risques', sentences: ['part du créateur : 8 %', 'volume en allers-retours : 40 %'] } };
-export const Empty: Story = { args: { title: 'Risques', sentences: [] } };
+export const Default: Story = { args: { title: 'Risks', sentences: ['creator share: 8%', 'round-trip volume: 40%'] } };
+export const Empty: Story = { args: { title: 'Risks', sentences: [] } };
