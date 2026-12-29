@@ -98,7 +98,7 @@ clean:
 	rm -rf $(ENGINE_BUILD) $(TESTS_BUILD)
 	rm -rf backend/dist
 
-.PHONY: build-engine run-engine test-engine test-rules test-guards test-equivalence test-indicators test-catalogue test-parser run-backend test-backend run-frontend clean
+.PHONY: build-engine run-engine test-engine test-rules test-guards test-equivalence test-indicators test-catalogue test-parser run-backend test-backend run-accounts test-accounts run-frontend clean
 
 run-accounts:
 	cd accounts && bun run dev
