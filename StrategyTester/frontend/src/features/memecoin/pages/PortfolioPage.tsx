@@ -28,21 +28,21 @@ export default function PortfolioPage() {
 
   return (
     <Stack spacing={3}>
-      <PageHeader title="Portefeuille paper"
-        subtitle="Positions simulées : aucun ordre réel n'est jamais envoyé." />
-      <Loader active={portfolio.isPending} label="Chargement du portefeuille" />
+      <PageHeader title="Paper portfolio"
+        subtitle="Simulated positions: no real order is ever sent." />
+      <Loader active={portfolio.isPending} label="Loading the portfolio" />
       {portfolio.isError && <HttpErrorMessage error={portfolio.error} />}
       {portfolio.data && <PortfolioSummary portfolio={portfolio.data} />}
       <Card title="Positions">
         <Stack spacing={2}>
           <StatusFilter value={status} statuses={POSITION_STATUSES} labels={POSITION_STATUS_LABELS} onChange={setStatus} />
-          <Loader active={positions.isPending} label="Chargement des positions" />
+          <Loader active={positions.isPending} label="Loading the positions" />
           {positions.isError && <HttpErrorMessage error={positions.error} />}
           {positions.data && (
             <>
               <PositionTable positions={items} onSelect={openDetail} />
-              <LoadMoreButton key={status ?? 'all'} label="Charger plus" loading={positions.isFetchingNextPage}
-                hasMore={positions.hasNextPage} endMessage="Toutes les positions sont chargées." onClick={() => void positions.fetchNextPage()} />
+              <LoadMoreButton key={status ?? 'all'} label="Load more" loading={positions.isFetchingNextPage}
+                hasMore={positions.hasNextPage} endMessage="All the positions are loaded." onClick={() => void positions.fetchNextPage()} />
             </>
           )}
         </Stack>

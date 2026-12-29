@@ -14,7 +14,7 @@ type Story = StoryObj<typeof meta>;
 const base = {
   unevaluableReason: null,
   id: 'p1', mint: 'So11111111111111111111111111111111111111112', entrySolLamports: '100000000', tokensQty: '3500000000',
-  openedAt: '2026-12-01T10:00:05.000Z', trades: [], decisionReasons: ['score 82', 'courbe saine'],
+  openedAt: '2026-12-01T10:00:05.000Z', trades: [], decisionReasons: ['score 82', 'healthy curve'],
 };
 export const Closed: Story = {
   args: { position: { ...base, status: 'closed', closedAt: '2026-12-01T10:20:05.000Z', exitSolLamports: '150000000', exitReason: 'takeProfit' } },

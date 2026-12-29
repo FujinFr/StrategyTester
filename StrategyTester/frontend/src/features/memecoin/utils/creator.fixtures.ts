@@ -8,9 +8,9 @@ export const PROLIFIC: TokenCreatorDto = {
   reputation: {
     computedAt: '2026-12-28T10:00:00.000Z',
     parts: [
-      { measure: 'rejected', value: 7_500, sample: 12, text: 'rejetés par les filtres : 75 % (12 tokens analysés)' },
-      { measure: 'averageScore', value: 61, sample: 3, text: 'score moyen : 61 sur 100 (3 tokens notés)' },
-      { measure: 'earlySales', value: null, sample: 2, text: 'plus de la moitié revendue en quelques minutes : pas assez de recul (2 sur 3 tokens)' },
+      { measure: 'rejected', value: 7_500, sample: 12, text: 'rejected by the filters: 75% (12 tokens analysed)' },
+      { measure: 'averageScore', value: 61, sample: 3, text: 'average score: 61 out of 100 (3 tokens scored)' },
+      { measure: 'earlySales', value: null, sample: 2, text: 'more than half sold back within minutes: not enough history (2 of 3 tokens)' },
     ],
   },
   xAccount: { handle: 'lamiscope', otherCreators: 3, otherTokens: 5 },

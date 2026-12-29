@@ -35,11 +35,11 @@ function BacktesterPage() {
   return (
     <div className="st-stack">
       <PageHeader
-        title="Nouveau backtest"
-        subtitle="Choisissez l'actif, la période et les réglages ; le moteur rejoue la stratégie bougie par bougie."
+        title="New backtest"
+        subtitle="Choose the asset, the period and the settings; the engine replays the strategy candle by candle."
       />
       <StrategyForm onRun={handleRunBacktest} loading={loading} />
-      <Loader active={loading} label="Backtest en cours" />
+      <Loader active={loading} label="Backtest running" />
       <ErrorMessage title={error?.title} message={error?.detail} />
     </div>
   )

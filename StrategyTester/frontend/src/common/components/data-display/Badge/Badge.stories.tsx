@@ -9,8 +9,8 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Up: Story = { args: { children: 'Authentique', tone: 'up' } };
-export const Down: Story = { args: { children: 'Rejeté', tone: 'down' } };
-export const Warn: Story = { args: { children: 'Quarantaine', tone: 'warn' } };
+export const Up: Story = { args: { children: 'Authentic', tone: 'up' } };
+export const Down: Story = { args: { children: 'Rejected', tone: 'down' } };
+export const Warn: Story = { args: { children: 'Quarantine', tone: 'warn' } };
 export const Mock: Story = { args: { children: 'MOCK', tone: 'mock' } };
-export const Neutral: Story = { args: { children: 'Surveillé', tone: 'neutral' } };
+export const Neutral: Story = { args: { children: 'Watched', tone: 'neutral' } };

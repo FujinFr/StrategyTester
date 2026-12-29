@@ -15,20 +15,20 @@ export default function PositionDetailPage() {
   const navigate: NavigateFunction = useNavigate();
   const location: Location = useLocation();
   const query = usePosition(id);
-  const back = <Button variant="ghost" onClick={() => void navigate(portfolioPath(location.state))}>Retour au portefeuille</Button>;
+  const back = <Button variant="ghost" onClick={() => void navigate(portfolioPath(location.state))}>Back to the portfolio</Button>;
 
   if (query.isError && isNotFound(query.error)) {
-    return <PageHeader title="Position introuvable" subtitle={`Aucune position ne correspond à « ${id} ».`} actions={back} />;
+    return <PageHeader title="Position not found" subtitle={`No position matches “${id}”.`} actions={back} />;
   }
   return (
     <Stack spacing={3}>
-      <PageHeader title={query.data ? `Position sur ${shortAddress(query.data.mint)}` : 'Position'} actions={back} />
-      <Loader active={query.isPending} label="Chargement de la position" />
+      <PageHeader title={query.data ? `Position on ${shortAddress(query.data.mint)}` : 'Position'} actions={back} />
+      <Loader active={query.isPending} label="Loading the position" />
       {query.isError && <HttpErrorMessage error={query.error} />}
       {query.data && (
         <>
-          <Card title="Résumé"><PositionSummary position={query.data} /></Card>
-          <Card title="Exécutions simulées"><TradeTable trades={query.data.trades} /></Card>
+          <Card title="Summary"><PositionSummary position={query.data} /></Card>
+          <Card title="Simulated executions"><TradeTable trades={query.data.trades} /></Card>
         </>
       )}
     </Stack>

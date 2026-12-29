@@ -11,7 +11,7 @@ export type RunResult = Result<Omit<MarketRequest, 'coin'>>;
 export function toMarketRequest(fields: MarketFieldsValue): MarketResult {
   const run: RunResult = toRunRequest(fields);
   const coin = fields.coin.trim();
-  if (!coin) return { ok: false, errors: { ...(run.ok ? {} : run.errors), coin: 'Actif requis (ex. BTC).' } };
+  if (!coin) return { ok: false, errors: { ...(run.ok ? {} : run.errors), coin: 'Asset required (e.g. BTC).' } };
   return run.ok ? { ok: true, request: { coin, ...run.request } } : run;
 }
 
@@ -20,16 +20,16 @@ export function toRunRequest(fields: Omit<MarketFieldsValue, 'coin'>): RunResult
   const errors: MarketFieldErrors = {};
 
   const initialCapital = parseNumber(fields.initialCapital);
-  if (!(Number.isFinite(initialCapital) && initialCapital > 0)) errors.initialCapital = 'Capital strictement positif requis.';
+  if (!(Number.isFinite(initialCapital) && initialCapital > 0)) errors.initialCapital = 'The capital must be above zero.';
 
   const feeBps = parseNumber(fields.feeBps);
-  if (!(Number.isFinite(feeBps) && feeBps >= 0)) errors.feeBps = 'Frais positifs ou nuls requis (en points de base).';
+  if (!(Number.isFinite(feeBps) && feeBps >= 0)) errors.feeBps = 'The fees must be zero or more (in basis points).';
 
   const beginTime = parseUtcDay(fields.beginDate);
   const endTime = parseUtcDay(fields.endDate);
-  if (Number.isNaN(beginTime)) errors.beginDate = 'Date de début invalide.';
-  if (Number.isNaN(endTime)) errors.endDate = 'Date de fin invalide.';
-  else if (beginTime >= endTime) errors.endDate = 'La fin doit être après le début.';
+  if (Number.isNaN(beginTime)) errors.beginDate = 'Invalid start date.';
+  if (Number.isNaN(endTime)) errors.endDate = 'Invalid end date.';
+  else if (beginTime >= endTime) errors.endDate = 'The end must be after the start.';
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, request: { interval: fields.interval, initialCapital, feeBps, beginTime, endTime } };

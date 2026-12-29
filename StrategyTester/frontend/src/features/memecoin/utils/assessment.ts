@@ -9,12 +9,12 @@ export const OPPORTUNITIES_PATH = '/memecoin/opportunities';
 export const MIN_SCORES = ['50', '65', '80'] as const;
 export type MinScore = (typeof MIN_SCORES)[number];
 
-export const MIN_SCORE_LABELS: Record<MinScore, string> = { 50: '50 et plus', 65: '65 et plus', 80: '80 et plus' };
+export const MIN_SCORE_LABELS: Record<MinScore, string> = { 50: '50 and above', 65: '65 and above', 80: '80 and above' };
 
 export const CONFIDENCE_LABELS: Record<ConfidenceLevel, string> = {
-  low: 'Confiance faible',
-  medium: 'Confiance moyenne',
-  high: 'Confiance élevée',
+  low: 'Low confidence',
+  medium: 'Medium confidence',
+  high: 'High confidence',
 };
 
 /** The search param as a known choice; anything else (hand-edited URL) means "no filter". */
@@ -30,16 +30,16 @@ export function formatBps(bps: number | null): string {
 /** Every measure of a verdict as label / value, in the order of its panel. */
 export function measureRows(measures: AssessmentMeasuresDto): Array<{ label: string; value: string }> {
   return [
-    { label: 'SOL dans la courbe', value: solOrDash(measures.realSolLamports) },
+    { label: 'SOL in the curve', value: solOrDash(measures.realSolLamports) },
     { label: 'Volume (5 min)', value: solOrDash(measures.volumeLamports) },
-    { label: 'Échanges (5 min)', value: countOrDash(measures.trades) },
-    { label: 'Acheteurs distincts (5 min)', value: countOrDash(measures.distinctBuyers) },
-    { label: 'Vendeurs distincts (5 min)', value: countOrDash(measures.distinctSellers) },
-    { label: 'Part du créateur', value: formatBps(measures.creatorShareBps) },
-    { label: 'Déjà vendu par le créateur', value: formatBps(measures.creatorSoldBps) },
-    { label: 'Acheté dès les premiers blocs', value: formatBps(measures.earlyBuyShareBps) },
-    { label: 'Part des 10 plus gros', value: formatBps(measures.top10ShareBps) },
-    { label: 'Volume en allers-retours', value: formatBps(measures.roundTripShareBps) },
+    { label: 'Trades (5 min)', value: countOrDash(measures.trades) },
+    { label: 'Distinct buyers (5 min)', value: countOrDash(measures.distinctBuyers) },
+    { label: 'Distinct sellers (5 min)', value: countOrDash(measures.distinctSellers) },
+    { label: 'Creator share', value: formatBps(measures.creatorShareBps) },
+    { label: 'Already sold by the creator', value: formatBps(measures.creatorSoldBps) },
+    { label: 'Bought in the first blocks', value: formatBps(measures.earlyBuyShareBps) },
+    { label: 'Top 10 share', value: formatBps(measures.top10ShareBps) },
+    { label: 'Round-trip volume', value: formatBps(measures.roundTripShareBps) },
   ];
 }
 

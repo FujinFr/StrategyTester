@@ -15,6 +15,6 @@ export const UNKNOWN_TOKEN: WalletTradeDto = {
 };
 
 export const UNCLASSIFIED: WalletTradeDto = {
-  ...UNKNOWN_TOKEN, id: '5f8f8c44b54764421b7156c5', signature: 'sig3', kind: 'unclassified', reason: 'plusieurs tokens reçus',
+  ...UNKNOWN_TOKEN, id: '5f8f8c44b54764421b7156c5', signature: 'sig3', kind: 'unclassified', reason: 'several tokens received',
   mint: null, tokenAmount: null, tokenDecimals: null, paidStableUnits: null,
 };

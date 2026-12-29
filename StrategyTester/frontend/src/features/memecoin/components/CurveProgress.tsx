@@ -11,8 +11,8 @@ export function CurveProgress({ progress }: CurveProgressProps) {
   const percent: number = Math.min(Math.max(progress, 0), 1) * 100;
   return (
     <Box>
-      <span>Courbe remplie à <span className="st-num">{formatPercent(percent, 1)}</span></span>
-      <LinearProgress variant="determinate" value={percent} aria-label="Remplissage de la courbe" sx={{ mt: 0.5, height: 8, borderRadius: 4 }} />
+      <span>Curve filled to <span className="st-num">{formatPercent(percent, 1)}</span></span>
+      <LinearProgress variant="determinate" value={percent} aria-label="Curve filling" sx={{ mt: 0.5, height: 8, borderRadius: 4 }} />
     </Box>
   );
 }

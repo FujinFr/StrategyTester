@@ -5,9 +5,9 @@ export const HOT: HypeDto = {
   computedAt: '2026-12-28T10:00:00.000Z',
   score: 62,
   parts: [
-    { measure: 'solPrice', points: 36, max: 40, ratioBps: 11_200, text: 'prix du SOL : 12 % au-dessus de sa moyenne' },
-    { measure: 'creations', points: 26, max: 30, ratioBps: 13_700, text: 'tokens créés par heure : 37 % au-dessus de sa moyenne' },
-    { measure: 'tokenVolume', points: 0, max: 30, ratioBps: null, text: "volume moyen d'un token : non mesuré" },
+    { measure: 'solPrice', points: 36, max: 40, ratioBps: 11_200, text: 'SOL price: 12% above its average' },
+    { measure: 'creations', points: 26, max: 30, ratioBps: 13_700, text: 'tokens created per hour: 37% above its average' },
+    { measure: 'tokenVolume', points: 0, max: 30, ratioBps: null, text: "average volume of a token: not measured" },
   ],
 };
 
@@ -17,7 +17,7 @@ export const TOO_EARLY: HypeDto = {
   score: null,
   parts: [
     HOT.parts[0],
-    { measure: 'creations', points: 0, max: 30, ratioBps: null, text: 'tokens créés par heure : historique trop court (3 sur 24)' },
-    { measure: 'tokenVolume', points: 0, max: 30, ratioBps: null, text: "volume moyen d'un token : historique trop court (0 sur 24)" },
+    { measure: 'creations', points: 0, max: 30, ratioBps: null, text: 'tokens created per hour: history too short (3 of 24)' },
+    { measure: 'tokenVolume', points: 0, max: 30, ratioBps: null, text: "average volume of a token: history too short (0 of 24)" },
   ],
 };

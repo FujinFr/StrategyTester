@@ -53,7 +53,7 @@ export function useTokenCreator(mint: string, enabled = true) {
   });
 }
 
-/** Newest snapshots first: the first page is always "now", "Charger plus" goes back in time.
+/** Newest snapshots first: the first page is always "now", "Load more" goes back in time.
  * `enabled` lets a page hold the request back (e.g. until the token is known to exist).
  * `refreshMs` asks again by itself while only the first page is loaded: past that, every page would be asked again each time.
  */

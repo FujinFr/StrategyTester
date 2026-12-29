@@ -16,16 +16,16 @@ export interface WalletTradeTableProps {
 
 export function WalletTradeTable({ trades, onSelect }: WalletTradeTableProps) {
   const columns: DataTableColumn<WalletTradeDto>[] = [
-    { id: 'tradedAt', header: 'Date (heure locale)', mono: true, cell: (t) => formatInstantSeconds(t.tradedAt) },
+    { id: 'tradedAt', header: 'Date (local time)', mono: true, cell: (t) => formatInstantSeconds(t.tradedAt) },
     { id: 'token', header: 'Token', cell: (t) => <Token trade={t} onSelect={onSelect} /> },
-    { id: 'paid', header: 'Payé', align: 'right', mono: true, cell: formatPaid },
-    { id: 'bought', header: 'Tokens reçus', align: 'right', mono: true, cell: formatBought },
-    { id: 'assessment', header: 'Dernière analyse', cell: (t) => <Assessment assessment={t.assessment} /> },
+    { id: 'paid', header: 'Paid', align: 'right', mono: true, cell: formatPaid },
+    { id: 'bought', header: 'Tokens received', align: 'right', mono: true, cell: formatBought },
+    { id: 'assessment', header: 'Last analysis', cell: (t) => <Assessment assessment={t.assessment} /> },
     { id: 'tweets', header: 'Tweets', cell: (t) => <Tweets verdicts={t.tweetVerdicts} /> },
-    { id: 'wallet', header: 'Portefeuille', mono: true, cell: (t) => <span title={t.wallet}>{shortAddress(t.wallet)}</span> },
-    { id: 'reason', header: 'Remarque', cell: (t) => (t.kind === 'unclassified' ? `Non compté comme achat : ${t.reason ?? 'raison inconnue'}` : '') },
+    { id: 'wallet', header: 'Wallet', mono: true, cell: (t) => <span title={t.wallet}>{shortAddress(t.wallet)}</span> },
+    { id: 'reason', header: 'Note', cell: (t) => (t.kind === 'unclassified' ? `Not counted as a buy: ${t.reason ?? 'unknown reason'}` : '') },
   ];
-  return <DataTable rows={trades} columns={columns} rowKey={(t) => t.id} ariaLabel="Achats détectés" empty="Aucun achat détecté pour l'instant." />;
+  return <DataTable rows={trades} columns={columns} rowKey={(t) => t.id} ariaLabel="Buys detected" empty="No buy detected yet." />;
 }
 
 /** Only a token the system stored has a page; the address of another one is all there is to show. */
@@ -38,7 +38,7 @@ function Token({ trade: { mint, symbol }, onSelect }: { trade: WalletTradeDto; o
 function Assessment({ assessment }: { assessment: TradeAssessmentDto | null }) {
   if (assessment === null) return NOT_A_NUMBER;
   return (
-    <Stack direction="row" spacing={1} title={`Analysé le ${formatInstantSeconds(assessment.evaluatedAt)}`}>
+    <Stack direction="row" spacing={1} title={`Analysed on ${formatInstantSeconds(assessment.evaluatedAt)}`}>
       <TokenStatusBadge status={assessment.status} />
       {assessment.score !== null && <span>{assessment.score}/100</span>}
     </Stack>

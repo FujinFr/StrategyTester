@@ -58,18 +58,18 @@ describe('TokensPage', () => {
   it('shows a loader, then one row per token', async () => {
     fetchTokens.mockResolvedValue(page([token(1), token(2)]));
     renderPage();
-    expect(screen.getByRole('progressbar', { name: /chargement des tokens/i })).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: /loading the tokens/i })).toBeInTheDocument();
     expect(await screen.findByRole('table', { name: 'Tokens' })).toBeInTheDocument();
     expect(rowsOf()).toHaveLength(2);
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     expect(fetchTokens).toHaveBeenCalledWith({ status: undefined, cursor: undefined });
   });
 
-  it('empty: says so, no "Charger plus"', async () => {
+  it('empty: says so, no "Load more"', async () => {
     fetchTokens.mockResolvedValue(page([]));
     renderPage();
-    expect(await screen.findByText('Aucun token.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /charger plus/i })).not.toBeInTheDocument();
+    expect(await screen.findByText('No token.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /load more/i })).not.toBeInTheDocument();
   });
 
   it('error: the message goes through ErrorMessage (role=alert), no table', async () => {
@@ -79,7 +79,7 @@ describe('TokensPage', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
-  it('"Charger plus" asks for the next cursor, appends the rows and disappears on the last page', async () => {
+  it('"Load more" asks for the next cursor, appends the rows and disappears on the last page', async () => {
     fetchTokens
       .mockResolvedValueOnce(page([token(1), token(2)], 'cursor-1'))
       .mockResolvedValueOnce(page([token(3)], null));
@@ -88,10 +88,10 @@ describe('TokensPage', () => {
     await screen.findByRole('table', { name: 'Tokens' });
     expect(rowsOf()).toHaveLength(2);
 
-    await user.click(screen.getByRole('button', { name: /charger plus/i }));
+    await user.click(screen.getByRole('button', { name: /load more/i }));
     await waitFor(() => expect(rowsOf()).toHaveLength(3));
     expect(fetchTokens).toHaveBeenLastCalledWith({ status: undefined, cursor: 'cursor-1' });
-    expect(screen.queryByRole('button', { name: /charger plus/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /load more/i })).not.toBeInTheDocument();
   });
 
   it('a token present in two pages is shown once', async () => {
@@ -101,7 +101,7 @@ describe('TokensPage', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByRole('table', { name: 'Tokens' });
-    await user.click(screen.getByRole('button', { name: /charger plus/i }));
+    await user.click(screen.getByRole('button', { name: /load more/i }));
     await waitFor(() => expect(rowsOf()).toHaveLength(3));
     expect(screen.getAllByText('SYM2')).toHaveLength(1);
   });
@@ -114,8 +114,8 @@ describe('TokensPage', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByRole('table', { name: 'Tokens' });
-    await user.click(screen.getByRole('button', { name: /charger plus/i }));
-    const loading = await screen.findByRole('button', { name: /chargement/i });
+    await user.click(screen.getByRole('button', { name: /load more/i }));
+    const loading = await screen.findByRole('button', { name: /loading/i });
     expect(loading).toHaveAttribute('aria-disabled', 'true');
     await user.click(loading);
     expect(fetchTokens).toHaveBeenCalledTimes(2);
@@ -123,15 +123,15 @@ describe('TokensPage', () => {
     await waitFor(() => expect(rowsOf()).toHaveLength(2));
   });
 
-  it('a failing "Charger plus" shows the error and keeps the rows already loaded', async () => {
+  it('a failing "Load more" shows the error and keeps the rows already loaded', async () => {
     fetchTokens
       .mockResolvedValueOnce(page([token(1)], 'c'))
       .mockRejectedValueOnce(new HttpError(500, 'boom'));
     const user = userEvent.setup();
     renderPage();
     await screen.findByRole('table', { name: 'Tokens' });
-    await user.click(screen.getByRole('button', { name: /charger plus/i }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Erreur du serveur (500)');
+    await user.click(screen.getByRole('button', { name: /load more/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server error (500)');
     expect(rowsOf()).toHaveLength(1);
   });
 
@@ -140,15 +140,15 @@ describe('TokensPage', () => {
     const user = userEvent.setup();
     renderPage('/memecoin?status=quarantined');
     await screen.findByRole('table', { name: 'Tokens' });
-    expect(screen.getByLabelText('Statut')).toHaveValue('quarantined');
+    expect(screen.getByLabelText('Status')).toHaveValue('quarantined');
     expect(fetchTokens).toHaveBeenCalledWith({ status: 'quarantined', cursor: undefined });
 
-    await user.selectOptions(screen.getByLabelText('Statut'), 'rejected');
+    await user.selectOptions(screen.getByLabelText('Status'), 'rejected');
     expect(screen.getByTestId('where')).toHaveTextContent('/memecoin?status=rejected');
     expect(await screen.findByText('SYM9')).toBeInTheDocument();
     expect(fetchTokens).toHaveBeenLastCalledWith({ status: 'rejected', cursor: undefined });
 
-    await user.selectOptions(screen.getByLabelText('Statut'), 'Tous');
+    await user.selectOptions(screen.getByLabelText('Status'), 'All');
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/memecoin$/);
     expect(await screen.findByText('SYM1')).toBeInTheDocument();
   });
@@ -160,7 +160,7 @@ describe('TokensPage', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByRole('table', { name: 'Tokens' });
-    await user.selectOptions(screen.getByLabelText('Statut'), 'rejected');
+    await user.selectOptions(screen.getByLabelText('Status'), 'rejected');
     await screen.findByText('SYM2');
     expect(fetchTokens).toHaveBeenLastCalledWith({ status: 'rejected', cursor: undefined });
     expect(screen.queryByText('SYM1')).not.toBeInTheDocument();
@@ -170,7 +170,7 @@ describe('TokensPage', () => {
     fetchTokens.mockResolvedValue(page([token(1)]));
     renderPage('/memecoin?status=hacked');
     await screen.findByRole('table', { name: 'Tokens' });
-    expect(screen.getByLabelText('Statut')).toHaveValue('');
+    expect(screen.getByLabelText('Status')).toHaveValue('');
     expect(fetchTokens).toHaveBeenCalledWith({ status: undefined, cursor: undefined });
   });
 

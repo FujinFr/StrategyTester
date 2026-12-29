@@ -15,17 +15,17 @@ export interface AssessmentPanelProps {
 }
 
 export function AssessmentPanel({ assessment }: AssessmentPanelProps) {
-  if (assessment === null) return <p className="st-label">Aucune analyse pour l'instant.</p>;
+  if (assessment === null) return <p className="st-label">No analysis yet.</p>;
   return (
     <Stack spacing={2}>
       <div>
         <TokenStatusBadge status={assessment.status} />{' '}
-        <Badge tone="neutral">{assessment.isFinal ? 'Dernier verdict' : 'Verdict provisoire'}</Badge>{' '}
-        <span className="st-num">Analysé le {formatInstantSeconds(assessment.evaluatedAt)}</span>
+        <Badge tone="neutral">{assessment.isFinal ? 'Final verdict' : 'Provisional verdict'}</Badge>{' '}
+        <span className="st-num">Analysed on {formatInstantSeconds(assessment.evaluatedAt)}</span>
       </div>
-      <SentenceList title="Raisons du statut" sentences={assessment.reasons} />
+      <SentenceList title="Reasons for the status" sentences={assessment.reasons} />
       {assessment.score === null
-        ? <p className="st-label">Pas de score : le token n'a pas passé les filtres.</p>
+        ? <p className="st-label">No score: the token did not pass the filters.</p>
         : <ScoreBreakdown score={assessment.score} />}
       <DefinitionList rows={measureRows(assessment.measures).map((row) => ({ ...row, value: <span className="st-num">{row.value}</span> }))} />
     </Stack>

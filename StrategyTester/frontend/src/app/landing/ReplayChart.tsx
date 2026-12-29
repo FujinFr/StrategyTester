@@ -21,12 +21,12 @@ export function ReplayChart() {
   const position: Position = positionOn(TRADES, day);
   const date: string = formatUtc(dayMs(FIRST_DAY_MS, day), 'dd/MM/yyyy');
   const positionText: string = position === null ? 'None' : POSITION_LABELS[position];
-  const capital: string = `${formatNumber(EQUITY[day]!, 0)} $`;
+  const capital: string = `$${formatNumber(EQUITY[day]!, 0)}`;
   return (
     <figure className="st-replay">
       <dl className="st-replay__readout st-num">
         <div><dt>Day</dt><dd>{date}</dd></div>
-        <div><dt>Bitcoin</dt><dd>{formatNumber(CLOSES[day]!, 0)} $</dd></div>
+        <div><dt>Bitcoin</dt><dd>${formatNumber(CLOSES[day]!, 0)}</dd></div>
         <div><dt>Position</dt><dd>{positionText}</dd></div>
         <div><dt>Capital</dt><dd>{capital}</dd></div>
       </dl>

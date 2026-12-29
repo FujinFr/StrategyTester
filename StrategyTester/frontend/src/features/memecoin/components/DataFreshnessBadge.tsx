@@ -8,6 +8,6 @@ export interface DataFreshnessBadgeProps {
 }
 
 export function DataFreshnessBadge({ stale, mock = false }: DataFreshnessBadgeProps) {
-  if (mock) return <Badge tone="mock">Données fictives</Badge>;
-  return stale ? <Badge tone="warn">Données anciennes</Badge> : null;
+  if (mock) return <Badge tone="mock">Mock data</Badge>;
+  return stale ? <Badge tone="warn">Stale data</Badge> : null;
 }

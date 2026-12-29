@@ -15,9 +15,9 @@ function ResultsPage() {
   if (!result) {
     return (
       <PageHeader
-        title="Aucun résultat à afficher"
-        subtitle="Un rapport n'est pas conservé : il s'affiche juste après un backtest."
-        actions={<Button onClick={() => navigate('/backtest')}>Lancer un backtest</Button>}
+        title="No result to show"
+        subtitle="Reports are not kept: they show right after a backtest."
+        actions={<Button onClick={() => navigate('/backtest')}>Run a backtest</Button>}
       />
     );
   }
@@ -27,12 +27,12 @@ function ResultsPage() {
   return (
     <div className="st-stack">
       <PageHeader
-        title={`Capital final : ${formatNumber(finalCapital)}`}
-        subtitle="Un backtest mesure un avantage crédible sur le passé, pas une garantie future."
-        actions={<Button variant="ghost" onClick={() => navigate('/backtest')}>Nouveau backtest</Button>}
+        title={`Final capital: ${formatNumber(finalCapital)}`}
+        subtitle="A backtest measures a credible edge on the past, not a guarantee for the future."
+        actions={<Button variant="ghost" onClick={() => navigate('/backtest')}>New backtest</Button>}
       />
       <MetricsPanel resultMetrics={result.metrics} />
-      <Card title="Capital au fil du temps">
+      <Card title="Capital over time">
         <EquityChart equity={result.equity} trades={result.trades} />
       </Card>
       <Card title={`Trades (${result.trades.length})`}>

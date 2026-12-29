@@ -9,15 +9,15 @@ export function CreatorPanel({ creator }: { creator: TokenCreatorDto }) {
   return (
     <Stack spacing={2}>
       <div>
-        <strong className="st-num">{knownTokens} {knownTokens > 1 ? 'tokens connus' : 'token connu'}</strong> de ce créateur, celui-ci compris.
+        <strong className="st-num">{knownTokens} {knownTokens > 1 ? 'known tokens' : 'known token'}</strong> from this creator, this one included.
         <br />
-        Observation depuis le <span className="st-num">{formatInstant(observedSince)}</span> (heure locale) : ce qui précède est inconnu.
+        Watched since <span className="st-num">{formatInstant(observedSince)}</span> (local time): what came before is unknown.
       </div>
       {reputation === null
-        ? <p>Pas assez de recul pour juger ce créateur.</p>
-        : <SentenceList title={`Ses derniers tokens, au ${formatInstant(reputation.computedAt)}`} sentences={reputation.parts.map((part) => part.text)} />}
-      <p>{xAccount === null ? 'Aucun compte X connu pour ce token.' : <XAccountUse account={xAccount} />}</p>
-      <p>Affiché à titre d'information : ne compte pas dans le score du token.</p>
+        ? <p>Not enough history to judge this creator.</p>
+        : <SentenceList title={`Their latest tokens, as of ${formatInstant(reputation.computedAt)}`} sentences={reputation.parts.map((part) => part.text)} />}
+      <p>{xAccount === null ? 'No X account known for this token.' : <XAccountUse account={xAccount} />}</p>
+      <p>Shown for information: it does not count in the token's score.</p>
     </Stack>
   );
 }
@@ -26,12 +26,12 @@ function XAccountUse({ account }: { account: AnnouncedXAccountDto }) {
   const { handle, otherCreators, otherTokens }: AnnouncedXAccountDto = account;
   return (
     <>
-      Compte X annoncé : <strong>@{handle}</strong>.{' '}
+      X account announced: <strong>@{handle}</strong>.{' '}
       {otherCreators === 0
-        ? 'Aucun autre créateur connu ne l\'annonce.'
+        ? 'No other known creator announces it.'
         : <>
-          Aussi annoncé par <strong className="st-num">{otherCreators} {otherCreators > 1 ? 'autres créateurs' : 'autre créateur'}</strong> ({otherTokens}{' '}
-          {otherTokens > 1 ? 'tokens' : 'token'}) : même équipe, ou compte connu copié.
+          Also announced by <strong className="st-num">{otherCreators} {otherCreators > 1 ? 'other creators' : 'other creator'}</strong> ({otherTokens}{' '}
+          {otherTokens > 1 ? 'tokens' : 'token'}): the same team, or a known account being copied.
         </>}
     </>
   );

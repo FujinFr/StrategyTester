@@ -17,35 +17,35 @@ describe('CurveSnapshotPanel', () => {
       virtualSolReserves: '18446744073709551615', virtualTokenReserves: '18446744073709551615',
       realSolReserves: '9007199254740993', realTokenReserves: '9007199254740993',
     })} />);
-    expect(shown('SOL virtuels')).toContain('18 446 744 073,7096 SOL'); // 9 decimals shown to 4, rounded half up
-    expect(shown('SOL réels')).toContain('9 007 199,2547 SOL');
-    expect(shown('Tokens virtuels')).toContain('18 446 744 073 709,55');
-    expect(shown('Tokens réels')).toContain('9 007 199 254,74');
+    expect(shown('Virtual SOL')).toContain('18,446,744,073.7096 SOL'); // 9 decimals shown to 4, rounded half up
+    expect(shown('Real SOL')).toContain('9,007,199.2547 SOL');
+    expect(shown('Virtual tokens')).toContain('18,446,744,073,709.55');
+    expect(shown('Real tokens')).toContain('9,007,199,254.74');
   });
 
   it('says whether the curve is complete, and when it was read (reader zone)', () => {
     const { rerender } = render(<CurveSnapshotPanel checkedAt={checkedAt} snapshot={snapshot({ isCurveComplete: true })} />);
-    expect(screen.getByText('Courbe terminée')).toBeInTheDocument();
-    expect(plainText(document.body.textContent)).toContain('Lu le 01/12/2026 11:20');
+    expect(screen.getByText('Curve complete')).toBeInTheDocument();
+    expect(plainText(document.body.textContent)).toContain('Read on 01/12/2026 11:20');
     rerender(<CurveSnapshotPanel checkedAt={checkedAt} snapshot={snapshot({ isCurveComplete: false })} />);
-    expect(screen.getByText('Courbe en cours')).toBeInTheDocument();
+    expect(screen.getByText('Curve in progress')).toBeInTheDocument();
   });
 
   it('shows the price of a new token, far below one lamport-sized SOL display', () => {
     render(<CurveSnapshotPanel checkedAt={checkedAt}
       snapshot={snapshot({ virtualSolReserves: '30000000000', virtualTokenReserves: '1073000000000000' })} />);
-    expect(shown("Prix d'un token")).toContain('0,0000000280 SOL');
+    expect(shown("Price of a token")).toContain('0.0000000280 SOL');
   });
 
   it('flags a reading older than one minute, not a recent one', () => {
     const { rerender } = render(<CurveSnapshotPanel checkedAt={checkedAt} snapshot={snapshot({})} />);
-    expect(screen.queryByText('Données anciennes')).not.toBeInTheDocument();
+    expect(screen.queryByText('Stale data')).not.toBeInTheDocument();
     rerender(<CurveSnapshotPanel checkedAt={checkedAt + 60_000} snapshot={snapshot({})} />);
-    expect(screen.getByText('Données anciennes')).toBeInTheDocument();
+    expect(screen.getByText('Stale data')).toBeInTheDocument();
   });
 
   it('no snapshot yet', () => {
     render(<CurveSnapshotPanel checkedAt={checkedAt} snapshot={null} />);
-    expect(screen.getByText(/aucun snapshot/i)).toBeInTheDocument();
+    expect(screen.getByText(/no snapshot/i)).toBeInTheDocument();
   });
 });

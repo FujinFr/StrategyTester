@@ -34,21 +34,21 @@ export default function StrategyForm({ onRun, loading = false }: Props) {
   return (
     <form noValidate onSubmit={handleSubmit}>
       <Stack spacing={3}>
-        <Card title="Croisement de deux moyennes mobiles">
+        <Card title="Crossover of two moving averages">
           <Stack spacing={2}>
             <div>
-              Long quand la moyenne rapide passe au-dessus de la lente, short quand elle repasse en dessous.
+              Long when the fast average goes above the slow one, short when it goes back below.
             </div>
             <div className="st-fields">
-              <PeriodField id="fast" label="Moyenne rapide (bougies)" value={fast} onChange={setFast} error={errors.fast} disabled={loading} />
-              <PeriodField id="slow" label="Moyenne lente (bougies)" value={slow} onChange={setSlow} error={errors.slow} disabled={loading} />
+              <PeriodField id="fast" label="Fast average (candles)" value={fast} onChange={setFast} error={errors.fast} disabled={loading} />
+              <PeriodField id="slow" label="Slow average (candles)" value={slow} onChange={setSlow} error={errors.slow} disabled={loading} />
             </div>
           </Stack>
         </Card>
-        <Card title="Marché">
+        <Card title="Market">
           <MarketFields value={market} onChange={setMarket} errors={errors} disabled={loading} />
         </Card>
-        <div><Button type="submit" busy={loading}>{loading ? 'Backtest en cours…' : 'Lancer le backtest'}</Button></div>
+        <div><Button type="submit" busy={loading}>{loading ? 'Backtest running…' : 'Run the backtest'}</Button></div>
       </Stack>
     </form>
   );

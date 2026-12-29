@@ -16,19 +16,19 @@ describe('TradeTable', () => {
     expect(first[0]).toBe('LONG');
     expect(first[1]).toBe('14/11/2023 22:13');
     expect(first[2]).toBe('15/11/2023 22:13');
-    expect(first[3]).toBe('100,00');
-    expect(first[4]).toBe('110,00');
-    expect(first[5]).toBe('10,00 %');
+    expect(first[3]).toBe('100.00');
+    expect(first[4]).toBe('110.00');
+    expect(first[5]).toBe('10.00%');
     expect(within(rows[1]!).getAllByRole('cell')[0]).toHaveTextContent('SHORT');
-    expect(within(rows[1]!).getAllByRole('cell')[5]).toHaveTextContent('-2,50');
+    expect(within(rows[1]!).getAllByRole('cell')[5]).toHaveTextContent('-2.50');
   });
 
   it('headers in order, numbers right-aligned in the mono font, text left', () => {
     render(<TradeTable trades={[trade()]} />);
     const table = screen.getByRole('table', { name: 'Trades' });
     const headers = within(table).getAllByRole('columnheader');
-    expect(headers.map((h) => h.textContent)).toEqual(['Sens', 'Entrée', 'Sortie', "Prix d'entrée", 'Prix de sortie', 'Résultat']);
-    const right = ["Prix d'entrée", 'Prix de sortie', 'Résultat'];
+    expect(headers.map((h) => h.textContent)).toEqual(['Side', 'Entry', 'Exit', "Entry price", 'Exit price', 'Result']);
+    const right = ["Entry price", 'Exit price', 'Result'];
     headers.forEach((header) => {
       expect(header.classList.contains('MuiTableCell-alignRight')).toBe(right.includes(header.textContent ?? ''));
     });
@@ -41,7 +41,7 @@ describe('TradeTable', () => {
 
   it('no trade → the empty message, no table', () => {
     render(<TradeTable trades={[]} />);
-    expect(screen.getByText('Aucun trade sur la période.')).toBeInTheDocument();
+    expect(screen.getByText('No trade over the period.')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 });

@@ -28,11 +28,11 @@ function renderPage(state?: { rule: Rule }) {
 }
 
 type User = ReturnType<typeof userEvent.setup>;
-const typeCoins = (user: User, ...coins: string[]) => user.type(screen.getByLabelText(/actifs/i), coins.map((coin) => `${coin}{Enter}`).join(''));
+const typeCoins = (user: User, ...coins: string[]) => user.type(screen.getByLabelText(/assets/i), coins.map((coin) => `${coin}{Enter}`).join(''));
 async function fillAndCompare(user: User) {
-  await user.clear(screen.getByLabelText(/capital initial/i));
-  await user.type(screen.getByLabelText(/capital initial/i), '10000');
-  await user.click(screen.getByRole('button', { name: 'Comparer' }));
+  await user.clear(screen.getByLabelText(/initial capital/i));
+  await user.type(screen.getByLabelText(/initial capital/i), '10000');
+  await user.click(screen.getByRole('button', { name: 'Compare' }));
 }
 const firstCells = () => screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0]!.textContent);
 
@@ -49,30 +49,30 @@ describe('ComparePage', () => {
       medianReturnPct: 9, winningCoinsPct: 200 / 3,
     });
     const user = renderPage();
-    const mostTraded = screen.getByRole('button', { name: /plus échangés/i });
+    const mostTraded = screen.getByRole('button', { name: /most traded/i });
     await vi.waitFor(() => expect(mostTraded).toBeEnabled());
     await user.click(mostTraded);
     await fillAndCompare(user);
 
-    expect(await screen.findByText('3 sur 4')).toBeInTheDocument();
-    expect(screen.getByText(/embellit le résultat/)).toBeInTheDocument();
-    expect(screen.getByText(/listed too late/)).toHaveTextContent('NEW : listed too late');
+    expect(await screen.findByText('3 of 4')).toBeInTheDocument();
+    expect(screen.getByText(/flatters the result/)).toBeInTheDocument();
+    expect(screen.getByText(/listed too late/)).toHaveTextContent('NEW: listed too late');
     const [sent] = compareRule.mock.calls[0]!;
     expect(sent).toMatchObject({ coins: ['BTC', 'ETH'], interval: '1d', initialCapital: 10000, feeBps: 10 });
     expect(sent).not.toHaveProperty('coin');
     expect(JSON.parse(sent.ruleJson)).toEqual(BREAKOUT_RULE);
 
     expect(firstCells()).toEqual(['BTC', 'NEW', 'ETH', 'SOL']);
-    await user.click(screen.getByRole('button', { name: 'Rendement' }));
+    await user.click(screen.getByRole('button', { name: 'Return' }));
     expect(firstCells()).toEqual(['ETH', 'BTC', 'SOL', 'NEW']);
-    await user.click(screen.getByRole('button', { name: 'Rendement' }));
+    await user.click(screen.getByRole('button', { name: 'Return' }));
     expect(firstCells()).toEqual(['SOL', 'BTC', 'ETH', 'NEW']);
   });
 
   it('compares the rule it was opened with, on coins typed by hand when the list is unavailable', async () => {
     fetchCoins.mockRejectedValue(new HttpError(503, ''));
     compareRule.mockResolvedValue({ coins: [], medianReturnPct: null, winningCoinsPct: null });
-    const rule: Rule = { version: 1, name: 'Ma règle', long: { type: 'gt', left: { type: 'sma', period: 10 }, right: { type: 'sma', period: 30 } } };
+    const rule: Rule = { version: 1, name: 'My rule', long: { type: 'gt', left: { type: 'sma', period: 10 }, right: { type: 'sma', period: 30 } } };
     const user = renderPage({ rule });
     expect(screen.getByText('SMA(10) > SMA(30)')).toBeInTheDocument();
     await typeCoins(user, 'BTC', 'kPEPE');
@@ -81,17 +81,17 @@ describe('ComparePage', () => {
     expect(compareRule.mock.calls[0]![0].coins).toEqual(['BTC', 'kPEPE']);
     expect(JSON.parse(compareRule.mock.calls[0]![0].ruleJson)).toEqual(rule);
     // nothing could be tested: no made-up figure
-    expect(await screen.findByText('0 sur 0')).toBeInTheDocument();
+    expect(await screen.findByText('0 of 0')).toBeInTheDocument();
     expect(screen.getAllByText('—')).toHaveLength(2);
   });
 
   it('sends nothing with a single coin or an empty capital, and says why on the fields', async () => {
     const user = renderPage();
     await typeCoins(user, 'BTC');
-    await user.clear(screen.getByLabelText(/capital initial/i));
-    await user.click(screen.getByRole('button', { name: 'Comparer' }));
-    expect(screen.getByText(/entre 2 et 10 actifs/i)).toBeInTheDocument();
-    expect(screen.getByText(/capital strictement positif/i)).toBeInTheDocument();
+    await user.clear(screen.getByLabelText(/initial capital/i));
+    await user.click(screen.getByRole('button', { name: 'Compare' }));
+    expect(screen.getByText(/between 2 and 10 assets/i)).toBeInTheDocument();
+    expect(screen.getByText(/capital must be above zero/i)).toBeInTheDocument();
     expect(compareRule).not.toHaveBeenCalled();
   });
 
@@ -100,6 +100,6 @@ describe('ComparePage', () => {
     const user = renderPage();
     await typeCoins(user, 'BTC', 'ETH');
     await fillAndCompare(user);
-    expect(await screen.findByText('Règle invalide')).toBeInTheDocument();
+    expect(await screen.findByText('Invalid rule')).toBeInTheDocument();
   });
 });

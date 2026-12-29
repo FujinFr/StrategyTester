@@ -36,22 +36,22 @@ function ComparePage() {
   return (
     <div className="st-stack">
       <PageHeader
-        title="Comparez une règle sur plusieurs actifs"
-        subtitle="Une règle qui ne gagne que sur un seul actif doit peut-être tout au hasard."
+        title="Compare a rule across assets"
+        subtitle="A rule that only wins on one asset may owe everything to luck."
       />
       <RulePreview rule={rule} attempts={1} />
-      <Card title="Marché">
+      <Card title="Market">
         <Stack spacing={2}>
           <CoinPicker available={available.data ?? []} value={coins} onChange={setCoins} error={errors.coins} disabled={comparison.isPending} />
           <MarketFields value={market} onChange={setMarket} errors={errors} disabled={comparison.isPending} withCoin={false} />
           <div>
             <Button onClick={handleCompare} busy={comparison.isPending}>
-              {comparison.isPending ? 'Comparaison en cours…' : 'Comparer'}
+              {comparison.isPending ? 'Comparing…' : 'Compare'}
             </Button>
           </div>
         </Stack>
       </Card>
-      <Loader active={comparison.isPending} label="Comparaison en cours" />
+      <Loader active={comparison.isPending} label="Comparing" />
       <ErrorMessage title={error?.title} message={error?.detail} />
       {comparison.data && <ComparisonPanel comparison={comparison.data} />}
     </div>

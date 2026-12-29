@@ -12,15 +12,15 @@ type Props = {
   withCoin?: boolean;
 };
 
-const INTERVAL_LABELS: Record<CandleInterval, string> = { '15m': '15 minutes', '1h': '1 heure', '4h': '4 heures', '1d': '1 jour' };
+const INTERVAL_LABELS: Record<CandleInterval, string> = { '15m': '15 minutes', '1h': '1 hour', '4h': '4 hours', '1d': '1 day' };
 
 type TextFieldName = Exclude<keyof MarketFieldsValue, 'interval'>;
 const FIELDS: { name: TextFieldName; label: string; type: string }[] = [
-  { name: 'beginDate', label: 'Début', type: 'date' },
-  { name: 'endDate', label: 'Fin', type: 'date' },
-  { name: 'coin', label: 'Actif (perp Hyperliquid)', type: 'text' },
-  { name: 'initialCapital', label: 'Capital initial', type: 'number' },
-  { name: 'feeBps', label: 'Frais (bps)', type: 'number' },
+  { name: 'beginDate', label: 'Start', type: 'date' },
+  { name: 'endDate', label: 'End', type: 'date' },
+  { name: 'coin', label: 'Asset (Hyperliquid perp)', type: 'text' },
+  { name: 'initialCapital', label: 'Initial capital', type: 'number' },
+  { name: 'feeBps', label: 'Fees (bps)', type: 'number' },
 ];
 
 export default function MarketFields({ value, onChange, errors = {}, disabled = false, withCoin = true }: Props) {
@@ -29,11 +29,11 @@ export default function MarketFields({ value, onChange, errors = {}, disabled = 
       <TextField
         select
         id="interval"
-        label="Bougies"
+        label="Candles"
         value={value.interval}
         onChange={(e) => onChange(withInterval(value, e.target.value as CandleInterval))}
         disabled={disabled}
-        helperText="Le Sharpe s'annualise selon l'intervalle."
+        helperText="The Sharpe ratio is annualised for this interval."
         slotProps={{ inputLabel: { shrink: true } }}
       >
         {CANDLE_INTERVALS.map((i) => <MenuItem key={i} value={i}>{INTERVAL_LABELS[i]}</MenuItem>)}

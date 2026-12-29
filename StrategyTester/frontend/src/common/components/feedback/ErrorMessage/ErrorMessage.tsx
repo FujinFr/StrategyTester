@@ -2,7 +2,7 @@
 import { Alert, AlertTitle } from '@mui/material';
 
 export interface ErrorMessageProps {
-  /** Short headline (bold), e.g. "Règle invalide". */
+  /** Short headline (bold), e.g. "Invalid rule". */
   title?: string | null;
   /** The precision under the title (or the whole text when there is no title). */
   message?: string | null;
