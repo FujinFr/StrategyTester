@@ -141,7 +141,7 @@ describe('PortfolioPage', () => {
     expect(screen.getByTestId('detail-state')).toHaveTextContent('{"status":"closed"}');
   });
 
-  it('each failing query shows its own French error, the other part still renders', async () => {
+  it('each failing query shows its own error, the other part still renders', async () => {
     fetchPortfolio.mockRejectedValue(new HttpError(503, '{"detail":"db down"}'));
     fetchPositions.mockResolvedValue(page([position(1)]));
     renderPage();

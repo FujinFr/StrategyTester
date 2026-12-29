@@ -1,4 +1,4 @@
-// HttpErrorMessage — the error banner of a failed API call: describeHttpError picks the French title and detail.
+// HttpErrorMessage — the error banner of a failed API call: describeHttpError picks the title and detail.
 import { describeHttpError, type ErrorDescription } from '@/common/api/describe-http-error';
 import { ErrorMessage } from './ErrorMessage';
 

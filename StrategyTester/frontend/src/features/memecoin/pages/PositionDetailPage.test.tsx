@@ -117,7 +117,7 @@ describe('PositionDetailPage', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/portfolio');
   });
 
-  it('a server error is a French banner, not the "not found" state', async () => {
+  it('a server error is a banner, not the "not found" state', async () => {
     fetchPosition.mockRejectedValue(new HttpError(500, ''));
     renderPage();
     expect(await screen.findByText('Server error (500)')).toBeInTheDocument();

@@ -57,7 +57,7 @@ export interface SnapshotPageDto {
 }
 
 // Mirrors of the verdict DTOs of memecoin/api (src/modules/tokens/dto/assessment-response.dto.ts).
-// Bps = 1/100 of a percent. Sentences are in French, written by the Rust core. Null = not measured, never 0.
+// Bps = 1/100 of a percent. Sentences are in English, written by the Rust core. Null = not measured, never 0.
 
 /** Mirror of memecoin/api CONFIDENCE_LEVELS. */
 export type ConfidenceLevel = 'low' | 'medium' | 'high';
@@ -251,7 +251,7 @@ export interface TweetVerificationDto {
   status: TweetVerificationStatus;
   /** Null before the first check; a pending verification can hold the verdict of a former one. */
   verdict: TweetVerdict | null;
-  /** French sentences written by the core. */
+  /** Sentences written by the core. */
   reasons: string[];
   /** Real author given by X, without @. */
   author: string | null;
@@ -300,7 +300,7 @@ export interface WalletTradeDto {
   wallet: string;
   signature: string;
   kind: WalletTradeKind;
-  /** French sentence; null for a purchase. */
+  /** Sentence; null for a purchase. */
   reason: string | null;
   /** Null when several tokens were received. */
   mint: string | null;
@@ -333,7 +333,7 @@ export interface HypePartDto {
   max: number;
   /** Now over the average of its own history (10000 = as usual); null when it cannot be compared. */
   ratioBps: number | null;
-  /** One French sentence. */
+  /** One sentence. */
   text: string;
 }
 
@@ -356,7 +356,7 @@ export interface ReputationPartDto {
   value: number | null;
   /** Tokens the measure is known for. */
   sample: number;
-  /** One French sentence. */
+  /** One sentence. */
   text: string;
 }
 
