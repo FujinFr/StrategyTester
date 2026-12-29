@@ -23,6 +23,12 @@ describe('parseContactsCsv', () => {
       .toEqual([{ handle: 'solana', label: 'Solana' }, { handle: 'jup', label: 'Jupiter' }]);
   });
 
+  it('guesses it despite blank lines and handles without a name', () => {
+    expect(parseContactsCsv('compte;nom\n@solana;Solana, Labs\n\njup\npumpdotfun\nfroge;Froge').contacts).toEqual([
+      { handle: 'solana', label: 'Solana, Labs' }, { handle: 'jup', label: null }, { handle: 'pumpdotfun', label: null }, { handle: 'froge', label: 'Froge' },
+    ]);
+  });
+
   it('finds the columns by name, whatever their order and case, behind a BOM', () => {
     expect(parseContactsCsv('\uFEFFid;Username;Nom\n1;@Solana;"Solana; Labs"').contacts).toEqual([{ handle: 'solana', label: 'Solana; Labs' }]);
   });

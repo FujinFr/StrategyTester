@@ -37,10 +37,26 @@ export function parseContactsCsv(text: string): IParsedContacts {
   return { contacts: [...contacts.values()], rejected };
 }
 
-/** Delimiter guessed among , ; tab |. A lone column has none to guess: Papa then falls back to the comma. */
 function readRows(text: string): string[][] {
   const withoutBom: string = text.replace(/^\uFEFF/, '');
-  return Papa.parse<string[]>(withoutBom).data;
+  return Papa.parse<string[]>(withoutBom, { delimiter: guessDelimiter(withoutBom) }).data;
+}
+
+/** From the least to the most likely to be found inside a name: the first one wins a tie. */
+const DELIMITERS = ['\t', '|', ';', ','] as const;
+
+/**
+ * The one found on the most lines, quoted cells left out; the comma when there is none. Papa's own guess wants the same number
+ * of cells on nearly every line: a blank line, or a few handles without a name, are enough to mislead it.
+ */
+function guessDelimiter(text: string): string {
+  const lines: string[] = text.replace(/"[^"]*"/g, '').split(/\r\n|\r|\n/);
+  let best = { delimiter: ',', lines: 0 };
+  for (const delimiter of DELIMITERS) {
+    const count: number = lines.filter((line) => line.includes(delimiter)).length;
+    if (count > best.lines) best = { delimiter, lines: count };
+  }
+  return best.delimiter;
 }
 
 function isBlank(row: string[]): boolean {
