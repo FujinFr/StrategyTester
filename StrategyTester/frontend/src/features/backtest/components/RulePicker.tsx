@@ -24,8 +24,9 @@ export default function RulePicker({ rules, value, onChange, error, disabled = f
           {rules.map((rule, index) => (
             <FormControlLabel
               key={index}
+              sx={{ py: 0.5 }}
               control={<Checkbox checked={value.includes(index)} onChange={() => toggle(index)} />}
-              label={<><strong>{rule.name ?? UNNAMED_RULE}</strong>{rule.description && <>: {rule.description}</>}</>}
+              label={<><strong>{rule.name ?? UNNAMED_RULE}</strong>{' '}{rule.description && <span className="st-label">{rule.description}</span>}</>}
             />
           ))}
         </FormGroup>
