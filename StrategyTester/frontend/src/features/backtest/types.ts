@@ -45,7 +45,14 @@ export interface TradeDto {
 export interface BacktestResponse {
   metrics: MetricsDto,
   equity: EquityPoint[],
-  trades: TradeDto[]
+  trades: TradeDto[],
+  /** Buying at the start and holding, on the same candles. Absent from a report opened before the API gave it (the browser keeps the page's state). */
+  buyAndHold?: BuyAndHold
+};
+
+export interface BuyAndHold {
+  metrics: MetricsDto,
+  equity: EquityPoint[]
 };
 
 

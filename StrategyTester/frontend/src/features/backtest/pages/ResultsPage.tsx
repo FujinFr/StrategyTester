@@ -5,6 +5,7 @@ import { formatNumber } from '@/common/utils/format';
 import EquityChart from '../components/EquityChart';
 import MetricsPanel from '../components/MetricsPanel';
 import TradeTable from '../components/TradeTable';
+import { versusHolding } from '../utils/versus-holding';
 
 // "/results" — the report: final capital, equity curve, metrics, trades.
 function ResultsPage() {
@@ -31,9 +32,10 @@ function ResultsPage() {
         subtitle="A backtest measures a credible edge on the past, not a guarantee for the future."
         actions={<Button variant="ghost" onClick={() => navigate('/backtest')}>New backtest</Button>}
       />
-      <MetricsPanel resultMetrics={result.metrics} />
+      <MetricsPanel resultMetrics={result.metrics} holding={result.buyAndHold?.metrics} />
       <Card title="Capital over time">
-        <EquityChart equity={result.equity} trades={result.trades} />
+        {result.buyAndHold && <p>{versusHolding(result.metrics, result.buyAndHold.metrics)}</p>}
+        <EquityChart equity={result.equity} trades={result.trades} buyAndHold={result.buyAndHold} />
       </Card>
       <Card title={`Trades (${result.trades.length})`}>
         <TradeTable trades={result.trades} />

@@ -4,7 +4,6 @@ import {
   ApiBadRequestResponse, ApiInternalServerErrorResponse, ApiOkResponse, ApiServiceUnavailableResponse, ApiTags,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
-import type { IBacktestResult } from '../../engine/interfaces/engine.interface';
 import { ComparisonRoute } from '../../common/decorators/comparison-route.decorator';
 import { HeavyRoute } from '../../common/decorators/heavy-route.decorator';
 import { BacktestService } from '../services/backtest.service';
@@ -13,6 +12,7 @@ import { CompareRuleDto } from '../dto/compare-rule.dto';
 import { ComparisonResponseDto } from '../dto/comparison-response.dto';
 import { CreateBacktestDto } from '../dto/create-backtest.dto';
 import { CreateRuleBacktestDto } from '../dto/create-rule-backtest.dto';
+import type { IBacktestReport } from '../interfaces/backtest.interface';
 import type { IComparison } from '../interfaces/comparison.interface';
 
 @ApiTags('Backtest')
@@ -28,7 +28,7 @@ export class BacktestController {
   @ApiServiceUnavailableResponse({ description: 'Market data provider (Hyperliquid) unavailable' })
   @HttpCode(HttpStatus.OK)
   @Post()
-  run(@Body() body: CreateBacktestDto): Promise<IBacktestResult> {
+  run(@Body() body: CreateBacktestDto): Promise<IBacktestReport> {
     const { coin, interval, beginTime, endTime, ...run } = body;
     return this.backtestService.run({ ...run, window: { coin, interval, begin: beginTime, end: endTime } });
   }
@@ -39,7 +39,7 @@ export class BacktestController {
   @ApiServiceUnavailableResponse({ description: 'Market data provider (Hyperliquid) unavailable' })
   @HttpCode(HttpStatus.OK)
   @Post('rule')
-  runRule(@Body() body: CreateRuleBacktestDto): Promise<IBacktestResult> {
+  runRule(@Body() body: CreateRuleBacktestDto): Promise<IBacktestReport> {
     const { coin, interval, beginTime, endTime, ...rule } = body;
     return this.backtestService.runRule({ ...rule, window: { coin, interval, begin: beginTime, end: endTime } });
   }
