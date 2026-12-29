@@ -1,0 +1,19 @@
+/* Styles of the account screens. */
+.st-text-button { padding: var(--st-space-1); border: 0; background: none; font: inherit; font-size: var(--st-text-sm); font-weight: 600; color: var(--st-accent); cursor: pointer; }
+.st-text-button:hover { color: var(--st-accent-strong); text-decoration: underline; }
+
+.st-auth { display: flex; flex-direction: column; gap: var(--st-space-4); }
+.st-auth p { margin: 0; }
+.st-auth .MuiButton-root { width: 100%; }
+.st-auth__or { display: flex; align-items: center; gap: var(--st-space-3); font-size: var(--st-text-sm); color: var(--st-text-muted); }
+.st-auth__or::before, .st-auth__or::after { content: ''; flex: 1; border-top: 1px solid var(--st-border); }
+
+/* the pages with a single form */
+.st-auth-page { max-width: 400px; margin: 0 auto; }
+
+/* out of sight but still focusable: the label next to it is the button */
+.st-file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
+.st-file-button { display: inline-block; margin-right: var(--st-space-3); padding: 7px 15px; border: 1px solid var(--st-border-strong); border-radius: var(--st-radius-md); font-size: var(--st-text-sm); font-weight: 600; color: var(--st-accent); cursor: pointer; }
+.st-file-button:hover { border-color: var(--st-accent); color: var(--st-accent-strong); }
+.st-file-input:focus-visible + .st-file-button { outline: 3px solid var(--st-accent); outline-offset: 2px; }
+.st-file-input:disabled + .st-file-button { color: var(--st-text-muted); cursor: default; }
