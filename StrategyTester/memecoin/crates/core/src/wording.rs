@@ -1,7 +1,7 @@
-//! The reasons of a verdict as sentences, in French like the application that shows them.
+//! The reasons of a verdict as sentences, in English like the application that shows them.
 //!
 //! ```text
-//!  Reason, Risk, Positive, MissingData, Doubt, HypePart, ReputationPart ──► "part du créateur : 25 % (10 % au plus)"
+//!  Reason, Risk, Positive, MissingData, Doubt, HypePart, ReputationPart ──► "creator share: 25% (10% at most)"
 //! ```
 
 use std::cmp::Ordering;
@@ -24,7 +24,7 @@ impl fmt::Display for Reason {
             } => {
                 let unit = criterion.unit();
                 let (value, min) = (unit.of(value), unit.of(min));
-                write!(f, "{criterion} : {value} ({min} au moins)")
+                write!(f, "{criterion}: {value} ({min} at least)")
             }
             Reason::AboveMaximum {
                 criterion,
@@ -33,30 +33,30 @@ impl fmt::Display for Reason {
             } => {
                 let unit = criterion.unit();
                 let (value, max) = (unit.of(value), unit.of(max));
-                write!(f, "{criterion} : {value} ({max} au plus)")
+                write!(f, "{criterion}: {value} ({max} at most)")
             }
-            Reason::CurveComplete => f.write_str("la courbe est terminée : le token l'a quittée"),
+            Reason::CurveComplete => f.write_str("the curve is complete: the token has left it"),
             Reason::BuyNotPossible => {
-                f.write_str("la courbe n'a plus assez de tokens pour l'achat simulé")
+                f.write_str("the curve does not hold enough tokens for the simulated buy")
             }
             Reason::NearThreshold {
                 criterion,
                 value,
                 limit,
             } => near_limit(f, criterion, value, limit),
-            Reason::Missing { criterion } => write!(f, "{criterion} : donnée manquante"),
+            Reason::Missing { criterion } => write!(f, "{criterion}: missing data"),
             Reason::Stale {
                 criterion,
                 age_secs,
                 ..
-            } => write!(f, "{criterion} : donnée trop ancienne ({age_secs} s)"),
+            } => write!(f, "{criterion}: data too old ({age_secs} s)"),
             Reason::ObservedInTheFuture { criterion } => {
-                write!(f, "{criterion} : donnée datée du futur")
+                write!(f, "{criterion}: data dated in the future")
             }
             Reason::ActiveAuthority { mint, freeze } => active_authority(f, mint, freeze),
-            Reason::OutOfRange { criterion, .. } => write!(f, "{criterion} : valeur impossible"),
+            Reason::OutOfRange { criterion, .. } => write!(f, "{criterion}: impossible value"),
             Reason::CurveUnreadable { .. } => {
-                f.write_str("les réserves de la courbe sont incohérentes")
+                f.write_str("the reserves of the curve do not add up")
             }
         }
     }
@@ -73,7 +73,7 @@ impl fmt::Display for Risk {
                 let share = Unit::Share.of(round_trip_share_bps.into());
                 write!(
                     f,
-                    "volume sans doute artificiel : {share} vient de comptes qui achètent et revendent"
+                    "volume probably artificial: {share} comes from accounts that buy and sell back"
                 )
             }
             Risk::NearFilterLimit {
@@ -89,8 +89,8 @@ impl fmt::Display for Positive {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.factor {
             // 0 or 1 is not a measure anybody reads
-            Factor::Authorities => f.write_str("plus personne ne peut créer ni geler de tokens"),
-            factor => write!(f, "{factor} : {}", factor.unit().of(self.value)),
+            Factor::Authorities => f.write_str("nobody can mint or freeze tokens any more"),
+            factor => write!(f, "{factor}: {}", factor.unit().of(self.value)),
         }
     }
 }
@@ -99,10 +99,10 @@ impl fmt::Display for MissingData {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let factor = self.factor;
         match self.absence {
-            Absence::NotObserved => write!(f, "{factor} : non mesuré"),
-            Absence::Stale { age_secs } => write!(f, "{factor} : trop ancien ({age_secs} s)"),
-            Absence::ObservedInTheFuture => write!(f, "{factor} : daté du futur"),
-            Absence::Unusable => write!(f, "{factor} : inutilisable"),
+            Absence::NotObserved => write!(f, "{factor}: not measured"),
+            Absence::Stale { age_secs } => write!(f, "{factor}: too old ({age_secs} s)"),
+            Absence::ObservedInTheFuture => write!(f, "{factor}: dated in the future"),
+            Absence::Unusable => write!(f, "{factor}: unusable"),
         }
     }
 }
@@ -110,20 +110,20 @@ impl fmt::Display for MissingData {
 impl fmt::Display for Doubt {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            Doubt::SeveralTokensGained => f.write_str("plusieurs tokens reçus à la fois"),
-            Doubt::TokenGiven => f.write_str("échange contre un autre token : pas de prix en SOL"),
-            Doubt::NotFeePayer => f.write_str(
-                "un autre compte a payé les frais : signature du portefeuille incertaine",
-            ),
+            Doubt::SeveralTokensGained => f.write_str("several tokens received at once"),
+            Doubt::TokenGiven => f.write_str("swapped for another token: no price in SOL"),
+            Doubt::NotFeePayer => {
+                f.write_str("another account paid the fees: the wallet may not have signed")
+            }
             Doubt::PaidTooLittle { lamports } => {
                 // below 0.005 SOL: two decimals would write 0
                 let millionths = lamports / (LAMPORTS_PER_SOL / 1_000_000);
                 write!(
                     f,
-                    "0,{millionths:06} SOL donnés : trop peu pour distinguer un prix de frais de compte"
+                    "0.{millionths:06} SOL given: too little to tell a price from account fees"
                 )
             }
-            Doubt::AmountTooLarge => f.write_str("montant impossible"),
+            Doubt::AmountTooLarge => f.write_str("impossible amount"),
         }
     }
 }
@@ -136,20 +136,20 @@ impl fmt::Display for HypePart {
                 let usual = u64::from(FULL_BPS);
                 let gap = Unit::Share.of(ratio_bps.abs_diff(usual));
                 match ratio_bps.cmp(&usual) {
-                    Ordering::Equal => write!(f, "{measure} : à sa moyenne"),
-                    Ordering::Greater => write!(f, "{measure} : {gap} au-dessus de sa moyenne"),
-                    Ordering::Less => write!(f, "{measure} : {gap} au-dessous de sa moyenne"),
+                    Ordering::Equal => write!(f, "{measure}: at its average"),
+                    Ordering::Greater => write!(f, "{measure}: {gap} above its average"),
+                    Ordering::Less => write!(f, "{measure}: {gap} below its average"),
                 }
             }
-            HypeOutcome::NotMeasured => write!(f, "{measure} : non mesuré"),
+            HypeOutcome::NotMeasured => write!(f, "{measure}: not measured"),
             HypeOutcome::ShortHistory { points, needed } => {
-                write!(
-                    f,
-                    "{measure} : historique trop court ({points} sur {needed})"
-                )
+                write!(f, "{measure}: history too short ({points} of {needed})")
             }
             HypeOutcome::EmptyHistory => {
-                write!(f, "{measure} : aucun repère, l'historique est vide")
+                write!(
+                    f,
+                    "{measure}: nothing to compare with, the history is empty"
+                )
             }
         }
     }
@@ -158,9 +158,9 @@ impl fmt::Display for HypePart {
 impl fmt::Display for HypeMeasure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            HypeMeasure::SolPrice => "prix du SOL",
-            HypeMeasure::Creations => "tokens créés par heure",
-            HypeMeasure::TokenVolume => "volume moyen d'un token",
+            HypeMeasure::SolPrice => "SOL price",
+            HypeMeasure::Creations => "tokens created per hour",
+            HypeMeasure::TokenVolume => "average volume of a token",
         })
     }
 }
@@ -173,16 +173,16 @@ impl fmt::Display for ReputationPart {
         let Some(value) = self.value else {
             return write!(
                 f,
-                "{measure} : pas assez de recul ({sample} sur {MIN_PAST_TOKENS} tokens)"
+                "{measure}: not enough history ({sample} of {MIN_PAST_TOKENS} tokens)"
             );
         };
         match measure {
             ReputationMeasure::AverageScore => {
-                write!(f, "{measure} : {value} sur 100 ({sample} tokens notés)")
+                write!(f, "{measure}: {value} out of 100 ({sample} tokens scored)")
             }
             ReputationMeasure::Rejected | ReputationMeasure::EarlySales => {
                 let share = Unit::Share.of(value.into());
-                write!(f, "{measure} : {share} ({sample} tokens analysés)")
+                write!(f, "{measure}: {share} ({sample} tokens analysed)")
             }
         }
     }
@@ -191,9 +191,9 @@ impl fmt::Display for ReputationPart {
 impl fmt::Display for ReputationMeasure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            ReputationMeasure::Rejected => "rejetés par les filtres",
-            ReputationMeasure::AverageScore => "score moyen",
-            ReputationMeasure::EarlySales => "plus de la moitié revendue en quelques minutes",
+            ReputationMeasure::Rejected => "rejected by the filters",
+            ReputationMeasure::AverageScore => "average score",
+            ReputationMeasure::EarlySales => "more than half sold back within minutes",
         })
     }
 }
@@ -206,30 +206,30 @@ fn near_limit(
 ) -> fmt::Result {
     let unit = criterion.unit();
     let (value, limit) = (unit.of(value), unit.of(limit));
-    write!(f, "{criterion} : {value}, proche de la limite ({limit})")
+    write!(f, "{criterion}: {value}, close to the limit ({limit})")
 }
 
 fn active_authority(f: &mut fmt::Formatter<'_>, mint: bool, freeze: bool) -> fmt::Result {
     f.write_str(match (mint, freeze) {
-        (true, false) => "le créateur peut encore créer des tokens",
-        (false, true) => "le créateur peut encore geler les comptes",
-        _ => "le créateur peut encore créer des tokens et geler les comptes",
+        (true, false) => "the creator can still mint tokens",
+        (false, true) => "the creator can still freeze accounts",
+        _ => "the creator can still mint tokens and freeze accounts",
     })
 }
 
 impl fmt::Display for Criterion {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Criterion::Age => "âge",
-            Criterion::Curve => "état de la courbe",
-            Criterion::CurveDepth => "SOL déposés dans la courbe",
-            Criterion::Slippage => "slippage de l'achat simulé",
-            Criterion::Buyers => "acheteurs distincts sur 5 min",
-            Criterion::CreatorShare => "part du créateur",
-            Criterion::EarlyBuys => "part achetée dans les premiers blocs",
-            Criterion::TopHolders => "part des 10 premiers détenteurs",
-            Criterion::CreatorSells => "part revendue par le créateur",
-            Criterion::Authorities => "droits sur le token",
+            Criterion::Age => "age",
+            Criterion::Curve => "state of the curve",
+            Criterion::CurveDepth => "SOL deposited in the curve",
+            Criterion::Slippage => "slippage of the simulated buy",
+            Criterion::Buyers => "distinct buyers over 5 min",
+            Criterion::CreatorShare => "creator share",
+            Criterion::EarlyBuys => "share bought in the first blocks",
+            Criterion::TopHolders => "share of the 10 largest holders",
+            Criterion::CreatorSells => "share sold back by the creator",
+            Criterion::Authorities => "rights over the token",
         })
     }
 }
@@ -239,11 +239,11 @@ impl fmt::Display for Factor {
         match self.criterion() {
             Some(criterion) => criterion.fmt(f),
             None => f.write_str(match self {
-                Factor::RoundTrips => "part du volume en allers-retours",
-                Factor::Volume => "volume sur 5 min",
-                Factor::BuyPressure => "part des acheteurs parmi les traders",
-                Factor::AverageTrade => "taille moyenne d'un trade",
-                _ => "trades par acheteur",
+                Factor::RoundTrips => "share of round trips in the volume",
+                Factor::Volume => "volume over 5 min",
+                Factor::BuyPressure => "share of buyers among traders",
+                Factor::AverageTrade => "average trade size",
+                _ => "trades per buyer",
             }),
         }
     }
@@ -328,7 +328,7 @@ impl fmt::Display for Quantity {
             }
             Unit::Share => {
                 hundredths(f, value)?;
-                f.write_str(" %")
+                f.write_str("%")
             }
             Unit::Hundredths => hundredths(f, value),
             Unit::Count => write!(f, "{value}"),
@@ -336,13 +336,13 @@ impl fmt::Display for Quantity {
     }
 }
 
-/// `1250` as `12,5`: the French decimal comma, without useless zeros.
+/// `1250` as `12.5`, without useless zeros.
 fn hundredths(f: &mut fmt::Formatter<'_>, value: u64) -> fmt::Result {
     let (whole, rest) = (value / 100, value % 100);
     match rest {
         0 => write!(f, "{whole}"),
-        _ if rest % 10 == 0 => write!(f, "{whole},{}", rest / 10),
-        _ => write!(f, "{whole},{rest:02}"),
+        _ if rest % 10 == 0 => write!(f, "{whole}.{}", rest / 10),
+        _ => write!(f, "{whole}.{rest:02}"),
     }
 }
 
@@ -357,10 +357,7 @@ mod tests {
             value: 2_505,
             max: 1_000,
         };
-        assert_eq!(
-            share.to_string(),
-            "part du créateur : 25,05 % (10 % au plus)"
-        );
+        assert_eq!(share.to_string(), "creator share: 25.05% (10% at most)");
         let depth = Reason::BelowMinimum {
             criterion: Criterion::CurveDepth,
             value: 4_999_999_999,
@@ -368,7 +365,7 @@ mod tests {
         };
         assert_eq!(
             depth.to_string(),
-            "SOL déposés dans la courbe : 4,99 SOL (5 SOL au moins)"
+            "SOL deposited in the curve: 4.99 SOL (5 SOL at least)"
         );
         let near = Reason::NearThreshold {
             criterion: Criterion::Buyers,
@@ -377,13 +374,13 @@ mod tests {
         };
         assert_eq!(
             near.to_string(),
-            "acheteurs distincts sur 5 min : 16, proche de la limite (15)"
+            "distinct buyers over 5 min: 16, close to the limit (15)"
         );
     }
 
     #[test]
     fn hundredths_are_written_without_useless_zeros() {
-        for (value, text) in [(0, "0"), (5, "0,05"), (250, "2,5"), (10_000, "100")] {
+        for (value, text) in [(0, "0"), (5, "0.05"), (250, "2.5"), (10_000, "100")] {
             assert_eq!(Unit::Hundredths.of(value).to_string(), text);
         }
     }
@@ -408,15 +405,15 @@ mod tests {
         };
         assert_eq!(
             text(ReputationMeasure::Rejected, Some(7_500), 4),
-            "rejetés par les filtres : 75 % (4 tokens analysés)"
+            "rejected by the filters: 75% (4 tokens analysed)"
         );
         assert_eq!(
             text(ReputationMeasure::AverageScore, Some(60), 3),
-            "score moyen : 60 sur 100 (3 tokens notés)"
+            "average score: 60 out of 100 (3 tokens scored)"
         );
         assert_eq!(
             text(ReputationMeasure::EarlySales, None, 2),
-            "plus de la moitié revendue en quelques minutes : pas assez de recul (2 sur 3 tokens)"
+            "more than half sold back within minutes: not enough history (2 of 3 tokens)"
         );
     }
 
@@ -426,23 +423,20 @@ mod tests {
             mint: true,
             freeze: false,
         };
-        assert_eq!(
-            authority.to_string(),
-            "le créateur peut encore créer des tokens"
-        );
+        assert_eq!(authority.to_string(), "the creator can still mint tokens");
         let volume = Positive {
             factor: Factor::Volume,
             value: 12_300_000_000,
             grade_bps: 9_000,
         };
-        assert_eq!(volume.to_string(), "volume sur 5 min : 12,3 SOL");
+        assert_eq!(volume.to_string(), "volume over 5 min: 12.3 SOL");
         let missing = MissingData {
             factor: Factor::RoundTrips,
             absence: Absence::NotObserved,
         };
         assert_eq!(
             missing.to_string(),
-            "part du volume en allers-retours : non mesuré"
+            "share of round trips in the volume: not measured"
         );
     }
 }

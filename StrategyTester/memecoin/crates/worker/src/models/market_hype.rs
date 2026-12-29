@@ -102,11 +102,11 @@ mod tests {
             "score": 50_i64,
             "parts": [
                 { "measure": "solPrice", "points": 20_i64, "max": 40_i64, "ratioBps": 10_000_i64,
-                  "text": "prix du SOL : à sa moyenne" },
+                  "text": "SOL price: at its average" },
                 { "measure": "creations", "points": 30_i64, "max": 30_i64, "ratioBps": 15_000_i64,
-                  "text": "tokens créés par heure : 50 % au-dessus de sa moyenne" },
+                  "text": "tokens created per hour: 50% above its average" },
                 { "measure": "tokenVolume", "points": 0_i64, "max": 30_i64, "ratioBps": Bson::Null,
-                  "text": "volume moyen d'un token : non mesuré" },
+                  "text": "average volume of a token: not measured" },
             ],
         };
         assert_eq!(stored(&input), expected);

@@ -27,7 +27,7 @@ function verdictOf(n: number) {
     evaluatedAt: new Date(T0 + Math.floor(n / 2) * 60_000),
     isFinal: false,
     status: isStopped ? 'rejected' : 'watched',
-    reasons: isStopped ? ['part du créateur : 30 % (10 % au plus)'] : [],
+    reasons: isStopped ? ['creator share: 30% (10% at most)'] : [],
     score: isStopped ? null : {
       total: n * 10, uncappedTotal: n * 10, security: part, exit: part, activity: part, distribution: part,
       positives: [], risks: [{ text: 'un risque', isCritical: false }], missing: [], confidence: 'medium', coverageBps: 7_000,
@@ -105,7 +105,7 @@ if (!docker) {
 
   it('gives the verdict with the detail of a token, also when it has no score', async () => {
     const res = await get(`/api/memecoin/tokens/${mintOf(4)}`);
-    expect(res.body).toMatchObject({ assessment: { status: 'rejected', score: null, reasons: ['part du créateur : 30 % (10 % au plus)'] } });
+    expect(res.body).toMatchObject({ assessment: { status: 'rejected', score: null, reasons: ['creator share: 30% (10% at most)'] } });
   });
 
   it('a measure absent from the document is served as null', async () => {

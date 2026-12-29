@@ -142,6 +142,6 @@ fn a_doubt_is_a_french_sentence() {
     };
     assert_eq!(
         doubt.to_string(),
-        "0,002039 SOL donnés : trop peu pour distinguer un prix de frais de compte"
+        "0.002039 SOL given: too little to tell a price from account fees"
     );
 }

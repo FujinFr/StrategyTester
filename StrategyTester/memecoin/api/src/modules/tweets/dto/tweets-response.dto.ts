@@ -24,7 +24,7 @@ export class TweetVerificationDto {
   @ApiProperty({ enum: TWEET_VERDICTS, nullable: true, description: 'Deterministic verdict of the Rust core, null before the first check; a network error is never "authentic"' })
   verdict: TweetVerdict | null;
 
-  @ApiProperty({ type: [String], description: 'Everything the checks found, one short French sentence each' })
+  @ApiProperty({ type: [String], description: 'Everything the checks found, one short English sentence each' })
   reasons: string[];
 
   @ApiProperty({ type: String, nullable: true, description: 'Real author of the tweet given by X, without @; null while unknown' })

@@ -196,9 +196,9 @@ fn a_part_is_a_sentence() {
     assert_eq!(
         texts(&market_at(112)),
         [
-            "prix du SOL : 12 % au-dessus de sa moyenne",
-            "tokens créés par heure : 12 % au-dessus de sa moyenne",
-            "volume moyen d'un token : 12 % au-dessus de sa moyenne",
+            "SOL price: 12% above its average",
+            "tokens created per hour: 12% above its average",
+            "average volume of a token: 12% above its average",
         ]
     );
     let mut input = market_at(100);
@@ -208,17 +208,17 @@ fn a_part_is_a_sentence() {
     assert_eq!(
         texts(&input),
         [
-            "prix du SOL : 17,7 % au-dessous de sa moyenne",
-            "tokens créés par heure : historique trop court (3 sur 24)",
-            "volume moyen d'un token : non mesuré",
+            "SOL price: 17.7% below its average",
+            "tokens created per hour: history too short (3 of 24)",
+            "average volume of a token: not measured",
         ]
     );
     input.sol_price = series(15_000, 15_000, 30);
     input.creations = series(5, 0, 24);
-    assert_eq!(texts(&input)[0], "prix du SOL : à sa moyenne");
+    assert_eq!(texts(&input)[0], "SOL price: at its average");
     assert_eq!(
         texts(&input)[1],
-        "tokens créés par heure : aucun repère, l'historique est vide"
+        "tokens created per hour: nothing to compare with, the history is empty"
     );
 }
 

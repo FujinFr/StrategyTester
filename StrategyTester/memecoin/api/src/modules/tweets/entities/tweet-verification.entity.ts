@@ -38,7 +38,7 @@ export class TweetVerification extends Document<any> {
   @Prop({ type: String, enum: [...TWEET_VERDICTS, null], default: null, description: 'Last verdict of the Rust core, null before the first check' })
   verdict: TweetVerdict | null;
 
-  @Prop({ type: [String], default: [], required: true, description: 'Every finding behind the verdict, as short French sentences' })
+  @Prop({ type: [String], default: [], required: true, description: 'Every finding behind the verdict, as short English sentences' })
   reasons: string[];
 
   @Prop({ type: String, default: null, description: 'Real author given by X, without @; null while unknown' })

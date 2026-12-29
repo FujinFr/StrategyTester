@@ -249,7 +249,7 @@ mod tests {
             ..healthy()
         });
         assert_eq!(doc.status, TokenStatus::Rejected);
-        assert_eq!(doc.reasons, ["part du créateur : 30 % (10 % au plus)"]);
+        assert_eq!(doc.reasons, ["creator share: 30% (10% at most)"]);
         assert_eq!(doc.score, None);
         assert_eq!(doc.measures.round_trip_share_bps, None);
     }
