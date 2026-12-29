@@ -58,7 +58,6 @@ function RuleBacktestPage() {
   return (
     <div className="st-stack">
       <PageHeader
-        overline="Voie B · IA locale"
         title="Décrivez votre stratégie"
         subtitle="L'IA la traduit en règle ; vous la relisez avant de lancer le backtest."
       />
@@ -76,7 +75,7 @@ function RuleBacktestPage() {
             slotProps={{ htmlInput: { maxLength: 2000 }, inputLabel: { shrink: true } }}
           />
           <div>
-            <Button onClick={handleTranslate} disabled={text.trim() === '' || loading !== null}>
+            <Button onClick={handleTranslate} disabled={text.trim() === ''} busy={loading !== null}>
               {loading === 'parse' ? 'Traduction…' : 'Traduire'}
             </Button>
           </div>
@@ -89,13 +88,13 @@ function RuleBacktestPage() {
         <>
           <RulePreview rule={parsed.rule} attempts={parsed.attempts} />
           <Card title="Marché">
-            <Stack spacing={2} sx={{ maxWidth: 480 }}>
+            <Stack spacing={2}>
               <MarketFields value={market} onChange={setMarket} errors={marketErrors} disabled={loading !== null} />
-              <Stack direction="row" spacing={1.5}>
-                <Button onClick={handleRun} disabled={loading !== null}>
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                <Button onClick={handleRun} busy={loading !== null}>
                   {loading === 'run' ? 'Backtest en cours…' : 'Lancer le backtest'}
                 </Button>
-                <Button variant="ghost" onClick={() => navigate('/backtest/compare', { state: { rule: parsed.rule } })} disabled={loading !== null}>
+                <Button variant="ghost" onClick={() => navigate('/backtest/compare', { state: { rule: parsed.rule } })} busy={loading !== null}>
                   Comparer plusieurs actifs
                 </Button>
               </Stack>

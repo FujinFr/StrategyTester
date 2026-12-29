@@ -30,7 +30,7 @@ export default function CoinPicker({ available, value, onChange, error, disabled
         onChange={(_, coins) => onChange(toCoinList(coins))}
         disabled={disabled}
         renderOption={({ key, ...props }, coin) => (
-          <li key={key} {...props}>{coin}&nbsp;<span className="st-overline">{VOLUME.format(volumes.get(coin) ?? 0)} $ / 24 h</span></li>
+          <li key={key} {...props}>{coin}&nbsp;<span className="st-label">{VOLUME.format(volumes.get(coin) ?? 0)} $ / 24 h</span></li>
         )}
         renderInput={(params) => (
           <TextField

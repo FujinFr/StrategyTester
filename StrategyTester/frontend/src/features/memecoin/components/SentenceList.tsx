@@ -12,7 +12,7 @@ export function SentenceList({ title, sentences }: SentenceListProps) {
   if (sentences.length === 0) return null;
   return (
     <Box>
-      <Typography id={headingId} component="h3" className="st-overline">{title}</Typography>
+      <Typography id={headingId} component="h3" className="st-label">{title}</Typography>
       <List dense disablePadding aria-labelledby={headingId} sx={{ listStyle: 'disc', pl: 3 }}>
         {sentences.map((sentence, index) => <ListItem key={`${index}-${sentence}`} disablePadding sx={{ display: 'list-item' }}>{sentence}</ListItem>)}
       </List>

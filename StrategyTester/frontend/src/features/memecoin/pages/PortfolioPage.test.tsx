@@ -141,14 +141,6 @@ describe('PortfolioPage', () => {
     expect(screen.getByTestId('detail-state')).toHaveTextContent('{"status":"closed"}');
   });
 
-  it('leads to the results page', async () => {
-    fetchPortfolio.mockResolvedValue(portfolio);
-    fetchPositions.mockResolvedValue(page([]));
-    renderPage();
-    await userEvent.click(screen.getByRole('button', { name: 'Résultats →' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/performance');
-  });
-
   it('each failing query shows its own French error, the other part still renders', async () => {
     fetchPortfolio.mockRejectedValue(new HttpError(503, '{"detail":"db down"}'));
     fetchPositions.mockResolvedValue(page([position(1)]));

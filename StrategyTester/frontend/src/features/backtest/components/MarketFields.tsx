@@ -1,7 +1,7 @@
 // MarketFields — the inputs shared by Voie A and Voie B: period, coin, capital, fees. Controlled, MUI.
-import { MenuItem, Stack, TextField } from '@mui/material';
+import { MenuItem, TextField } from '@mui/material';
 import { CANDLE_INTERVALS, type CandleInterval, type MarketFieldsValue } from '../types';
-import type { MarketFieldErrors } from '../utils/market';
+import { withInterval, type MarketFieldErrors } from '../utils/market';
 
 type Props = {
   value: MarketFieldsValue;
@@ -25,13 +25,13 @@ const FIELDS: { name: TextFieldName; label: string; type: string }[] = [
 
 export default function MarketFields({ value, onChange, errors = {}, disabled = false, withCoin = true }: Props) {
   return (
-    <Stack spacing={2}>
+    <div className="st-fields">
       <TextField
         select
         id="interval"
         label="Bougies"
         value={value.interval}
-        onChange={(e) => onChange({ ...value, interval: e.target.value as CandleInterval })}
+        onChange={(e) => onChange(withInterval(value, e.target.value as CandleInterval))}
         disabled={disabled}
         helperText="Le Sharpe s'annualise selon l'intervalle."
         slotProps={{ inputLabel: { shrink: true } }}
@@ -53,6 +53,6 @@ export default function MarketFields({ value, onChange, errors = {}, disabled = 
           slotProps={{ inputLabel: { shrink: true } }}
         />
       ))}
-    </Stack>
+    </div>
   );
 }

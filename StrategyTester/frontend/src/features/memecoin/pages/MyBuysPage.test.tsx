@@ -98,11 +98,4 @@ describe('MyBuysPage', () => {
     renderPage();
     expect(await screen.findByRole('alert')).toBeInTheDocument();
   });
-
-  it('goes back to the tokens', async () => {
-    fetchWatchedWallets.mockResolvedValue({ items: [], nextCursor: null });
-    renderPage();
-    await userEvent.setup().click(screen.getByRole('button', { name: /tous les tokens/i }));
-    expect(await screen.findByText('list page')).toBeInTheDocument();
-  });
 });

@@ -15,14 +15,14 @@ export default function PositionDetailPage() {
   const navigate: NavigateFunction = useNavigate();
   const location: Location = useLocation();
   const query = usePosition(id);
-  const back = <Button variant="ghost" onClick={() => void navigate(portfolioPath(location.state))}>← Portefeuille</Button>;
+  const back = <Button variant="ghost" onClick={() => void navigate(portfolioPath(location.state))}>Retour au portefeuille</Button>;
 
   if (query.isError && isNotFound(query.error)) {
-    return <PageHeader overline="Memecoins" title="Position introuvable" subtitle={`Aucune position ne correspond à « ${id} ».`} actions={back} />;
+    return <PageHeader title="Position introuvable" subtitle={`Aucune position ne correspond à « ${id} ».`} actions={back} />;
   }
   return (
     <Stack spacing={3}>
-      <PageHeader overline="Portefeuille paper" title={query.data ? `Position sur ${shortAddress(query.data.mint)}` : 'Position'} actions={back} />
+      <PageHeader title={query.data ? `Position sur ${shortAddress(query.data.mint)}` : 'Position'} actions={back} />
       <Loader active={query.isPending} label="Chargement de la position" />
       {query.isError && <HttpErrorMessage error={query.error} />}
       {query.data && (

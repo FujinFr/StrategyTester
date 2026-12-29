@@ -99,7 +99,7 @@ describe('PositionDetailPage', () => {
     fetchPosition.mockResolvedValue(detail);
     renderPage('p1', { status: 'unevaluable' });
     await screen.findByText('+0,0500 SOL');
-    await userEvent.click(screen.getByRole('button', { name: '← Portefeuille' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Retour au portefeuille' }));
     expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/portfolio?status=unevaluable');
   });
 
@@ -113,7 +113,7 @@ describe('PositionDetailPage', () => {
     fetchPosition.mockRejectedValue(new HttpError(404, ''));
     renderPage('nope');
     expect(await screen.findByText('Position introuvable')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '← Portefeuille' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Retour au portefeuille' }));
     expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/portfolio');
   });
 

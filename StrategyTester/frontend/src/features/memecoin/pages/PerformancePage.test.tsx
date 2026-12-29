@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
@@ -86,12 +85,5 @@ describe('PerformancePage', () => {
     expect(await screen.findByText(/Aucun résultat calculé/)).toBeInTheDocument();
     expect(fetchPerformance).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
-  it('goes back to the portfolio', async () => {
-    fetchPerformance.mockResolvedValue(report);
-    renderPage();
-    await userEvent.click(screen.getByRole('button', { name: '← Portefeuille' }));
-    expect(screen.getByText('portfolio page')).toBeInTheDocument();
   });
 });

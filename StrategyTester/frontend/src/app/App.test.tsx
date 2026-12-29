@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import App from './App';
@@ -15,22 +15,20 @@ function renderAt(path: string) {
   );
 }
 
-const link = (name: string) => screen.getByRole('link', { name });
+const spaces = () => within(screen.getByRole('navigation', { name: 'Espaces' }));
 
 describe('App top bar', () => {
-  it.each(['/memecoin', '/memecoin/tokens/abc', '/memecoin/my-buys'])(
-    'lights "Memecoins" only on %s',
-    (path) => {
-      renderAt(path);
-      expect(link('Memecoins')).toHaveClass('active');
-      expect(link('Paper')).not.toHaveClass('active');
-    },
-  );
+  it('shows the pages of the open space and lights the current one', () => {
+    renderAt('/memecoin/positions/42');
+    expect(spaces().getByRole('link', { name: 'Memecoins' })).toHaveAttribute('aria-current', 'true');
+    expect(spaces().getByRole('link', { name: 'Backtest' })).not.toHaveAttribute('aria-current');
+    const tabs = within(screen.getByRole('navigation', { name: 'Memecoins' }));
+    expect(tabs.getAllByRole('link')).toHaveLength(5);
+    expect(tabs.getByRole('link', { current: 'page' })).toHaveTextContent('Portefeuille paper');
+  });
 
-  it.each(['/memecoin/portfolio', '/memecoin/positions/42', '/memecoin/performance'])('lights "Paper" only on %s', (path) => {
-    renderAt(path);
-    expect(link('Paper')).toHaveClass('active');
-    expect(link('Paper')).toHaveAttribute('aria-current', 'page');
-    expect(link('Memecoins')).not.toHaveClass('active');
+  it('shows no page tabs outside the two spaces', () => {
+    renderAt('/');
+    expect(screen.getAllByRole('navigation')).toHaveLength(1);
   });
 });

@@ -108,7 +108,7 @@ describe('TokenDetailPage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(fetchTokenHistory).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: /tous les tokens/i }));
+    await user.click(screen.getByRole('button', { name: /retour aux tokens/i }));
     expect(await screen.findByText('list page')).toBeInTheDocument();
   });
 
@@ -157,7 +157,7 @@ describe('TokenDetailPage', () => {
     fetchTokenHistory.mockResolvedValue(history([]));
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole('button', { name: /tous les tokens/i }));
+    await user.click(await screen.findByRole('button', { name: /retour aux tokens/i }));
     expect(await screen.findByText('list page')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/memecoin$/);
   });
@@ -167,7 +167,7 @@ describe('TokenDetailPage', () => {
     fetchTokenHistory.mockResolvedValue(history([]));
     const user = userEvent.setup();
     renderPage('MINT1', { status: 'rejected' });
-    await user.click(await screen.findByRole('button', { name: /tous les tokens/i }));
+    await user.click(await screen.findByRole('button', { name: /retour aux tokens/i }));
     expect(await screen.findByText('list page')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent('/memecoin?status=rejected');
   });
@@ -177,7 +177,7 @@ describe('TokenDetailPage', () => {
     const user = userEvent.setup();
     renderPage('NOPE', { status: 'watched' });
     expect(await screen.findByText('Token introuvable')).toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: /tous les tokens/i }));
+    await user.click(await screen.findByRole('button', { name: /retour aux tokens/i }));
     expect(await screen.findByText('list page')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent('/memecoin?status=watched');
   });
