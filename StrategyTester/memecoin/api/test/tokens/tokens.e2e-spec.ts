@@ -147,7 +147,7 @@ if (!docker) {
     it('serves the documented token shape: ISO date, status, no internal field', async () => {
       const res = await get(`${TOKENS_URL}?limit=1`);
       const [item] = (res.body as PageBody).items;
-      expect(Object.keys(item!).sort()).toEqual(['createdAt', 'creator', 'isMayhem', 'mint', 'name', 'status', 'symbol']);
+      expect(Object.keys(item!).sort()).toEqual(['createdAt', 'creator', 'isMayhem', 'mint', 'name', 'status', 'symbol', 'xHandle']);
       expect(item!.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     });
 
@@ -196,6 +196,7 @@ if (!docker) {
         createdAt: new Date(T0).toISOString(),
         status: 'rejected',
         isMayhem: null,
+        xHandle: null,
         assessment: null,
         latestSnapshot: {
           capturedAt: new Date(T0 + 6 * HOUR_MS).toISOString(),

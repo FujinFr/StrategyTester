@@ -60,7 +60,7 @@ if (!docker) {
     Assessments = app.get<Model<TokenAssessment>>(getModelToken(TokenAssessment.name));
     const numbers = [1, 2, 3, 4, 5, 6, 7, 8];
     await app.get<Model<Token>>(getModelToken(Token.name)).insertMany(numbers.map((n) => ({
-      mint: mintOf(n), name: `Token ${n}`, symbol: `T${n}`, creator: mintOf(100), createdAt: new Date(T0), status: 'watched', isMayhem: n === 7 ? true : null,
+      mint: mintOf(n), name: `Token ${n}`, symbol: `T${n}`, creator: mintOf(100), createdAt: new Date(T0), status: 'watched', isMayhem: n === 7 ? true : null, xAccount: n === 7 ? 'ada' : null,
     })));
     await Assessments.collection.insertMany(numbers.map(verdictOf));
   }, 180_000);
@@ -92,7 +92,7 @@ if (!docker) {
 
   it('serves the token and its verdict, amounts as exact text', async () => {
     const [item] = ((await get(`${URL}?limit=1`)).body as PageBody).items;
-    expect(item).toMatchObject({ mint: mintOf(7), isMayhem: true, name: 'Token 7' });
+    expect(item).toMatchObject({ mint: mintOf(7), isMayhem: true, xHandle: 'ada', name: 'Token 7' });
     expect(item!.assessment).toEqual({
       ...verdictOf(7), mint: undefined, evaluatedAt: '2026-12-24T10:03:00.000Z',
       measures: { ...verdictOf(7).measures, realSolLamports: '9007199254740993' },

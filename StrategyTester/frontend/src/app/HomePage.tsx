@@ -12,7 +12,7 @@ import './landing/landing.css';
 const MEMECOIN_FACTS: { what: string; how: string }[] = [
   { what: 'The curve', how: 'Price and reserves recorded from the first minutes, then a score from 0 to 100 with every point explained.' },
   { what: 'The creator', how: 'Their previous tokens and what became of them; the X account announced, and who else announces it.' },
-  { what: 'Your X contacts', how: 'A list typed by hand or imported from a CSV, kept in your account.' },
+  { what: 'Your X contacts', how: 'A list typed by hand or imported from a CSV: the tokens naming one of them are flagged.' },
   { what: 'Paper trading', how: 'Simulated buys, latency and fees included. No real order is ever sent.' },
 ];
 

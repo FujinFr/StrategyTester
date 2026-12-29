@@ -15,7 +15,7 @@ export function XContactsPanel() {
   const contacts = useXContacts();
   return (
     <Stack spacing={3}>
-      <div>A token that announces an X account of this list is flagged in your memecoin screens.</div>
+      <div>A token that names an X account of this list is flagged in your memecoin screens.</div>
       <AddXContactForm />
       <ImportXContacts />
       <Loader active={contacts.isPending} label="Loading the contacts" />
