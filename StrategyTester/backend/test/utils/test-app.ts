@@ -8,6 +8,7 @@ import { ENV } from '../../src/config/config.constants';
 import type { Env } from '../../src/config/env';
 import type { ICandle } from '../../src/market-data/interfaces/candle.interface';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
+import { SessionService } from '../../src/session/services/session.service';
 
 /** A provider to replace: `provide` is the injection token (a class), `useValue` its stand-in. */
 export interface IProviderOverride {
@@ -20,16 +21,21 @@ export const MARKET = { coin: 'BTC', initialCapital: 10_000, feeBps: 10, beginTi
 
 /**
  * The app, initialised. With `candles`, the market data repository returns them instead of the (absent) real
- * source; `overrides` replaces any other provider (the AI, for instance).
+ * source; `overrides` replaces any other provider (the AI, for instance). Every caller is signed in, unless
+ * `signedIn` is false: the accounts service of `env` is then really asked.
  */
 export async function createTestApp(
   env: Env,
   candles?: ICandle[],
   overrides: IProviderOverride[] = [],
+  signedIn = true,
 ): Promise<INestApplication> {
   let builder: TestingModuleBuilder = Test.createTestingModule({ imports: [AppModule] }).overrideProvider(ENV).useValue(env);
   if (candles) {
     builder = builder.overrideProvider(MarketDataRepository).useValue({ findCandles: async () => candles });
+  }
+  if (signedIn) {
+    builder = builder.overrideProvider(SessionService).useValue({ isSignedIn: async () => true });
   }
   for (const { provide, useValue } of overrides) {
     builder = builder.overrideProvider(provide).useValue(useValue);

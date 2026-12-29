@@ -5,6 +5,8 @@ import { BacktestModule } from './backtest/backtest.module';
 import { ConfigModule } from './config/config.module';
 import { ENV } from './config/config.constants';
 import { throttlerOptions } from './config/throttler.config';
+import { SessionGuard } from './session/guards/session.guard';
+import { SessionModule } from './session/session.module';
 import { StrategyModule } from './strategy/strategy.module';
 
 /**
@@ -15,6 +17,7 @@ import { StrategyModule } from './strategy/strategy.module';
  *   integrations/ one file = one external API call (hyperliquid/POST/info/…)
  *   backtest/     POST /api/backtest — orchestrates market-data + engine
  *   strategy/     POST /api/strategy/parse — text → local AI → schema-validated rule (Voie B)
+ *   session/      SessionGuard: every route needs a signed-in user (the accounts service tells)
  * Every route: helmet headers (app.setup.ts) + per-IP rate limit; @HeavyRoute() adds a stricter one
  * (in-memory store: per-process counters, one backend instance today).
  */
@@ -24,7 +27,9 @@ import { StrategyModule } from './strategy/strategy.module';
     ThrottlerModule.forRootAsync({ inject: [ENV], useFactory: throttlerOptions }),
     BacktestModule,
     StrategyModule,
+    SessionModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  // in this order: a flood is stopped before it reaches the accounts service
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: SessionGuard }],
 })
 export class AppModule {}

@@ -1,10 +1,11 @@
-// Tweet verification (spec §10.6): asking needs the admin token, reading is public. Delegated to TweetsService.
+// Tweet verification (spec §10.6): asking needs the admin token, reading needs a session. Delegated to TweetsService.
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common';
 import {
   ApiAcceptedResponse, ApiBadRequestResponse, ApiBearerAuth, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { AdminGuard } from '../../../common/guards/admin.guard';
+import { WithoutSession } from '../../session/decorators/without-session.decorator';
 import { MintParamsDto } from '../../tokens/dto/tokens.dto';
 import { TweetVerificationDto, TweetVerificationListDto } from '../dto/tweets-response.dto';
 import { TweetVerificationParamsDto, VerifyTweetDto } from '../dto/tweets.dto';
@@ -20,6 +21,7 @@ export class TweetsController {
   @ApiAcceptedResponse({ type: TweetVerificationDto })
   @ApiBadRequestResponse({ description: 'The link is not a tweet, or the mint is not a Solana address' })
   @ApiUnauthorizedResponse({ description: 'Missing or wrong admin token' })
+  @WithoutSession()
   @UseGuards(AdminGuard)
   @HttpCode(HttpStatus.ACCEPTED)
   @Post('tweets/verify')

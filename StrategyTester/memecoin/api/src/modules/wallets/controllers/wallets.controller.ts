@@ -1,4 +1,4 @@
-// /watched-wallets (spec §10.6): the list and the detail are public, POST and DELETE need the admin token.
+// /watched-wallets (spec §10.6): the list and the detail need a session, POST and DELETE the admin token instead.
 // One line per route, delegated to WalletsService.
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
 import {
@@ -6,6 +6,7 @@ import {
   ApiOkResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { AdminGuard } from '../../../common/guards/admin.guard';
+import { WithoutSession } from '../../session/decorators/without-session.decorator';
 import { ListWalletsQueryDto, WalletDto } from '../dto/wallet.dto';
 import { WatchedWalletDto, WatchedWalletPageDto } from '../dto/wallet-response.dto';
 import { WalletsService } from '../services/wallets.service';
@@ -38,6 +39,7 @@ export class WalletsController {
   @ApiBadRequestResponse({ description: 'The address is not a Solana address' })
   @ApiUnauthorizedResponse({ description: 'Missing or wrong admin token' })
   @ApiConflictResponse({ description: 'The address is already watched' })
+  @WithoutSession()
   @UseGuards(AdminGuard)
   @Post()
   watch(@Body() body: WalletDto): Promise<WatchedWalletDto> {
@@ -50,6 +52,7 @@ export class WalletsController {
   @ApiBadRequestResponse({ description: 'The address is not a Solana address' })
   @ApiUnauthorizedResponse({ description: 'Missing or wrong admin token' })
   @ApiNotFoundResponse({ description: 'The address was never added' })
+  @WithoutSession()
   @UseGuards(AdminGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @Delete(':address')
