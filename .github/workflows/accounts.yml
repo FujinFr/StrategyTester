@@ -1,0 +1,53 @@
+# Service des comptes (connexion, session, contacts) : type-check, lint, tests. Aucune image publiee pour l'instant.
+
+name: accounts
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "StrategyTester/accounts/**"
+      - ".github/workflows/accounts.yml"
+  pull_request: # checked before the merge; never pull_request_target (a fork gets no secret, a read-only token)
+    branches: [main]
+    paths:
+      - "StrategyTester/accounts/**"
+      - ".github/workflows/accounts.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  accounts:
+    # A pull request runs the tests only while the repository is public (Actions minutes are free
+    # then); a private repository keeps them for pushes to main. Push and manual runs always pass.
+    if: github.event_name != 'pull_request' || !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: StrategyTester/accounts
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      # Node execute les tests ; Bun installe et lance les scripts.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: StrategyTester/accounts/package.json
+      - name: Install (lock verrouille, scripts desactives)
+        run: bun install --frozen-lockfile --ignore-scripts
+      # Remplace les alertes de securite que Dependabot ne donne pas pour un bun.lock.
+      - name: Failles connues
+        run: bun audit --audit-level=high
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Lint
+        run: bun run lint
+      # `bun run test`, jamais `bun test` : celui-ci lance un autre outil que Jest.
+      - name: Tests
+        run: bun run test
