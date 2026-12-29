@@ -1,6 +1,8 @@
 // CreatorPanel — what became of the tokens a creator already launched. Information only: it is not part of the token's score.
 import { Stack } from '@mui/material';
+import { Badge } from '@/common/components';
 import { formatInstant } from '@/common/utils/format';
+import { useIsXContact } from '../context/x-contacts';
 import type { AnnouncedXAccountDto, TokenCreatorDto } from '../types';
 import { SentenceList } from './SentenceList';
 
@@ -24,9 +26,11 @@ export function CreatorPanel({ creator }: { creator: TokenCreatorDto }) {
 
 function XAccountUse({ account }: { account: AnnouncedXAccountDto }) {
   const { handle, otherCreators, otherTokens }: AnnouncedXAccountDto = account;
+  const isContact: boolean = useIsXContact(handle);
   return (
     <>
       X account announced: <strong>@{handle}</strong>.{' '}
+      {isContact && <><Badge tone="accent">In your X contacts</Badge> Anyone can name an account: check on X that it really talks about this token.{' '}</>}
       {otherCreators === 0
         ? 'No other known creator announces it.'
         : <>

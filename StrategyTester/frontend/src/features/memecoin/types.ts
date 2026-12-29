@@ -22,6 +22,8 @@ export interface TokenDto {
   status: TokenStatus;
   /** Launched in Pump.fun's mayhem mode; null or absent when unknown. */
   isMayhem?: boolean | null;
+  /** X account its metadata name (lower case, no @): it proves no link with it. Null when none; absent from an older API. */
+  xHandle?: string | null;
 }
 
 export interface CurveSnapshotDto {

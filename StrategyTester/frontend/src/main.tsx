@@ -9,6 +9,7 @@ import { ThemeProvider } from '@mui/material/styles'
 import { muiTheme } from './common/styles/mui-theme'
 import App from './app/App.tsx'
 import HomePage from './app/HomePage.tsx'
+import { MemecoinSpace } from './app/MemecoinSpace.tsx'
 import { createQueryClient } from './app/query-client.ts'
 import { RequireSession } from './app/RequireSession.tsx'
 import { ACCOUNT_ROUTE, signInRoutes } from './features/account/routes.tsx'
@@ -45,7 +46,7 @@ const router = createBrowserRouter([
           { path: 'backtest/rule', element: <RuleBacktestPage /> },
           { path: 'backtest/compare', element: <ComparePage /> },
           { path: 'results', element: <ResultsPage /> },
-          { path: 'memecoin', children: memecoinRoutes },
+          { path: 'memecoin', element: <MemecoinSpace />, children: memecoinRoutes },
         ],
       },
     ],

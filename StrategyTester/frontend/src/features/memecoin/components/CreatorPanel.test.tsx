@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { formatInstant } from '@/common/utils/format';
+import { XContactsContext } from '../context/x-contacts';
 import { NEWCOMER, PROLIFIC } from '../utils/creator.fixtures';
 import { CreatorPanel } from './CreatorPanel';
 
@@ -26,6 +27,13 @@ describe('CreatorPanel', () => {
     expect(container).toHaveTextContent("@lamiscope. No other known creator announces it.");
     rerender(<CreatorPanel creator={NEWCOMER} />);
     expect(container).toHaveTextContent('No X account known for this token.');
+  });
+
+  it('says that the X account is a contact of the user, and that it proves nothing', () => {
+    const { container, rerender } = render(<CreatorPanel creator={PROLIFIC} />);
+    expect(container).not.toHaveTextContent('In your X contacts');
+    rerender(<XContactsContext.Provider value={new Set(['lamiscope'])}><CreatorPanel creator={PROLIFIC} /></XContactsContext.Provider>);
+    expect(container).toHaveTextContent('In your X contacts Anyone can name an account');
   });
 
   it('gives no judgement on a creator without a past', () => {
