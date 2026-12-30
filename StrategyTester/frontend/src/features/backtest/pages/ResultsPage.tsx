@@ -1,13 +1,16 @@
 import { useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom';
 import { type BacktestResponse } from '../types';
 import { Button, Card, PageHeader } from '@/common/components';
+import { downloadCsv } from '@/common/utils/csv';
 import { formatNumber } from '@/common/utils/format';
+import ConsistencyPanel from '../components/ConsistencyPanel';
 import EquityChart from '../components/EquityChart';
 import MetricsPanel from '../components/MetricsPanel';
 import TradeTable from '../components/TradeTable';
+import { tradesToCsv } from '../utils/trades-csv';
 import { versusHolding } from '../utils/versus-holding';
 
-// "/results" — the report: final capital, equity curve, metrics, trades.
+// "/results" — the report: final capital, equity curve, metrics, consistency, trades.
 function ResultsPage() {
   const location: Location = useLocation();
   const navigate: NavigateFunction = useNavigate();
@@ -37,8 +40,14 @@ function ResultsPage() {
         {result.buyAndHold && <p>{versusHolding(result.metrics, result.buyAndHold.metrics)}</p>}
         <EquityChart equity={result.equity} trades={result.trades} buyAndHold={result.buyAndHold} />
       </Card>
+      <ConsistencyPanel result={result} />
       <Card title={`Trades (${result.trades.length})`}>
-        <TradeTable trades={result.trades} />
+        <div className="st-stack">
+          <TradeTable trades={result.trades} />
+          {result.trades.length > 0 && (
+            <Button variant="ghost" onClick={() => downloadCsv('trades.csv', tradesToCsv(result.trades))}>Download as CSV</Button>
+          )}
+        </div>
       </Card>
     </div>
   );
