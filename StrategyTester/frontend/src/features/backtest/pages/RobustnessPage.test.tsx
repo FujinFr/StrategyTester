@@ -1,0 +1,83 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { HttpError } from '@/common/api/http';
+import * as api from '../api/client';
+import type { Rule, RuleResult } from '../types';
+import RobustnessPage from './RobustnessPage';
+
+vi.mock('../api/client');
+const runPortfolio = vi.mocked(api.runPortfolio);
+
+const tested = (totalReturnPct: number): RuleResult =>
+  ({ metrics: { totalReturnPct, maxDDPct: 9, cagrPct: 1, sharpe: 1, winRatePct: 50, profitFactor: 1, numTrades: 3 }, error: null });
+const RULE: Rule = { version: 1, name: 'Mine', long: { type: 'gt', left: { type: 'field', name: 'close' }, right: { type: 'sma', period: 20 } } };
+
+function renderPage(state?: { rule: Rule }) {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[{ pathname: '/backtest/robustness', state }]}><RobustnessPage /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return userEvent.setup();
+}
+const button = () => screen.getByRole('button', { name: 'Test the robustness' });
+
+beforeEach(() => { runPortfolio.mockReset(); });
+
+describe('RobustnessPage', () => {
+  it('tests the rule it was opened with, its periods stretched, and sums up the changed ones', async () => {
+    runPortfolio.mockResolvedValue({
+      rules: [tested(-8), tested(2), tested(6), tested(50), tested(4), tested(-1), { metrics: null, error: 'history too short' }],
+      correlations: [], combined: null,
+    });
+    const user = renderPage({ rule: RULE });
+    expect(screen.getByText('Long when close > SMA(20)')).toBeInTheDocument();
+    await user.click(button());
+
+    const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1);
+    expect(rows.map((row) => within(row).getAllByRole('cell').slice(0, 2).map((cell) => cell.textContent))).toEqual([
+      ['-30%', '-8.00%'], ['-20%', '2.00%'], ['-10%', '6.00%'], ['As written', '50.00%'], ['+10%', '4.00%'], ['+20%', '-1.00%'], ['+30%', '—'],
+    ]);
+    const [sent] = runPortfolio.mock.calls[0]!;
+    expect(sent).toMatchObject({ coin: 'BTC', interval: '1d' });
+    expect(sent.rulesJson.map((text) => JSON.parse(text).long.right.period)).toEqual([14, 16, 18, 20, 22, 24, 26]);
+    expect(screen.getByText('3 of 5')).toBeInTheDocument();
+    expect(screen.getByText('Median once changed').parentElement).toHaveTextContent('2.00%');
+    expect(screen.getByText('Worst once changed').parentElement).toHaveTextContent('-8.00%');
+    expect(screen.getByText(/history too short/)).toHaveTextContent('+30%: history too short');
+  });
+
+  it('drops the figures of the previous strategy when another one is chosen', async () => {
+    runPortfolio.mockResolvedValue({ rules: Array.from({ length: 7 }, () => tested(1)), correlations: [], combined: null });
+    const user = renderPage({ rule: RULE });
+    await user.click(button());
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: 'Strategy' }));
+    await user.click(screen.getByRole('option', { name: /momentum/ }));
+    await vi.waitFor(() => expect(screen.queryByRole('table')).not.toBeInTheDocument());
+  });
+
+  it('refuses a rule without a period, and says why', () => {
+    renderPage({ rule: { version: 1, long: { type: 'gt', left: { type: 'field', name: 'close' }, right: { type: 'const', value: 1 } } } });
+    expect(screen.getByText('This strategy has no period to change.')).toBeInTheDocument();
+    expect(button()).toBeDisabled();
+  });
+
+  it('sends nothing when a market field is wrong', async () => {
+    const user = renderPage();
+    await user.clear(screen.getByLabelText(/initial capital/i));
+    await user.click(button());
+    expect(screen.getByText(/capital must be above zero/i)).toBeInTheDocument();
+    expect(runPortfolio).not.toHaveBeenCalled();
+  });
+
+  it('shows a targeted message when the request fails', async () => {
+    runPortfolio.mockRejectedValue(new HttpError(503, ''));
+    const user = renderPage();
+    await user.click(button());
+    expect(await screen.findByRole('alert')).toHaveTextContent(/unavailable/i);
+  });
+});
