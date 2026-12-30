@@ -8,7 +8,7 @@ import { testEnv } from '../utils/test-env';
 
 const engine = new EngineService(new NativeEngineProvider(testEnv));
 const T0 = 1577836800; // 2020-01-01 UTC
-const sma = (params: number[], initialCapital = 10000) => ({ strategyId: 0, params, initialCapital, feeBps: 10 });
+const sma = (params: number[], initialCapital = 10000) => ({ strategyId: 0, params, initialCapital, feeBps: 10, slippageBps: 0 });
 
 /** Same candles as test_api.cpp: close = 15000 * (1 + 0.0006k + 0.05 sin(k/12)). */
 function syntheticCandles(n: number): Float64Array {
@@ -108,7 +108,7 @@ describe('EngineService.runRule — contract v2 (run_backtest_rule)', () => {
     long: { type: 'crosses_above', left: { type: 'sma', period: fast }, right: { type: 'sma', period: slow } },
     short: { type: 'crosses_below', left: { type: 'sma', period: fast }, right: { type: 'sma', period: slow } },
   });
-  const rule = (ruleJson: string) => ({ ruleJson, initialCapital: 10000, feeBps: 10 });
+  const rule = (ruleJson: string) => ({ ruleJson, initialCapital: 10000, feeBps: 10, slippageBps: 0 });
 
   it('SMA 10/30 rule: finite metrics, one equity point per candle', async () => {
     const r = await engine.runRule(syntheticCandles(400), rule(smaRule(10, 30)));

@@ -54,7 +54,7 @@ describe('RuleBacktestPage', () => {
     expect(spy.mock.calls[1]?.[0]).toBe('/api/backtest/rule');
     const sent = JSON.parse(String(spy.mock.calls[1]?.[1]?.body));
     expect(JSON.parse(sent.ruleJson)).toEqual(rule);
-    expect(sent).toMatchObject({ coin: 'BTC', interval: '1d', initialCapital: 10000, feeBps: 10 });
+    expect(sent).toMatchObject({ coin: 'BTC', interval: '1d', initialCapital: 10000, feeBps: 10, slippageBps: 0 });
     expect(Number.isInteger(sent.beginTime) && Number.isInteger(sent.endTime)).toBe(true);
     expect(sent.beginTime).toBeLessThan(sent.endTime);
   });

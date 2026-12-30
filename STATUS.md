@@ -74,14 +74,14 @@ L'écran rappelle un piège : choisir des actifs parce qu'ils sont très échang
 ### Ce qui rend le calcul sérieux
 
 - **Pas de triche avec le futur** : une décision n'utilise que les bougies déjà connues, et elle est exécutée à l'ouverture de la bougie suivante.
-- **Frais comptés à l'entrée et à la sortie**.
+- **Frais comptés à l'entrée et à la sortie**, et glissement de prix si on en saisit un.
 - **Marché ouvert 24 h/24** : les chiffres annuels sont calculés sur 365 jours.
 - Ces règles sont couvertes par des tests automatiques.
 
 ### Ce que le calcul simplifie
 
 - Tout le capital est engagé à chaque position, une position à la fois, sans levier.
-- Le glissement de prix et le *funding* des perpétuels ne sont pas comptés.
+- Le *funding* des perpétuels n'est pas compté. Le glissement de prix est un pourcentage fixe choisi par l'utilisateur, à zéro par défaut.
 - Chaque actif est testé séparément : pas de portefeuille qui répartit le capital entre plusieurs actifs.
 
 ## 3. L'outil memecoins

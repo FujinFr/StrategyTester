@@ -20,10 +20,10 @@ export class EquityPointDto {
 export class TradeDto {
   @ApiProperty({ enum: ESide, enumName: 'ESide', description: 'Position direction' }) side: ESide;
   @ApiProperty({ description: 'Entry time, Unix seconds (UTC)' }) entryTime: number;
-  @ApiProperty({ description: 'Entry price, in quote currency' }) entryPrice: number;
+  @ApiProperty({ description: 'Entry price, in quote currency, before slippage' }) entryPrice: number;
   @ApiProperty({ description: 'Exit time, Unix seconds (UTC)' }) exitTime: number;
-  @ApiProperty({ description: 'Exit price, in quote currency' }) exitPrice: number;
-  @ApiProperty({ description: 'Trade return, in %, net of fees' }) returnPct: number;
+  @ApiProperty({ description: 'Exit price, in quote currency, before slippage' }) exitPrice: number;
+  @ApiProperty({ description: 'Trade return, in %, net of fees and slippage' }) returnPct: number;
 }
 
 export class BacktestResponseDto {
