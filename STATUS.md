@@ -1,10 +1,10 @@
 # StrategyTester — ce que fait le projet
 
-Description de ce qui existe dans ce dépôt au 28 décembre 2026. Tout ce qui est écrit ici est codé ; ce que l'application ne fait pas est dit au § 7.
+Description de ce qui existe dans ce dépôt au 30 décembre 2026. Tout ce qui est écrit ici est codé ; ce que l'application ne fait pas est dit au § 7.
 
 ## 1. En bref
 
-StrategyTester est une application web en français, **uniquement pour la crypto**, avec deux outils :
+StrategyTester est une application web, avec une interface en anglais, **uniquement pour la crypto**, avec deux outils :
 
 | Outil | La question à laquelle il répond |
 |---|---|
@@ -13,6 +13,7 @@ StrategyTester est une application web en français, **uniquement pour la crypto
 
 - L'application **n'envoie aucun ordre** et ne touche à aucun fonds. Elle ne demande ni clé privée, ni phrase de récupération, ni accès à un compte d'échange.
 - Elle ne donne pas de conseil d'investissement. Un backtest décrit le passé, un score résume des mesures.
+- Il faut un compte pour utiliser les deux outils (e-mail et mot de passe). Ce compte vit sur la même installation que l'application.
 - Elle s'installe sur son propre ordinateur. Ce dépôt ne propose ni version en ligne, ni abonnement, ni application mobile.
 
 ## 2. Le backtester
@@ -24,13 +25,14 @@ StrategyTester est une application web en français, **uniquement pour la crypto
 3. Le moteur rejoue la stratégie bougie par bougie sur l'historique.
 4. On lit le rapport.
 
-### Décrire sa stratégie en français
+### Décrire sa stratégie avec une phrase
 
 Exemple : « Long quand la SMA 10 croise au-dessus de la SMA 30 et que le RSI(14) est sous 70 ».
 
 - Une IA qui tourne **en local** (Ollama) traduit la phrase en règle. Aucun service d'IA en ligne n'est appelé.
 - La règle est vérifiée. Si elle est invalide, l'erreur est renvoyée à l'IA, avec 3 essais au maximum.
 - La règle est affichée : **l'utilisateur la relit avant de lancer le test**.
+- La règle peut être corrigée, ou écrite entièrement, au format JSON : l'outil fonctionne donc aussi sans IA.
 - L'IA ne fait que traduire. Les calculs viennent du moteur, pas d'elle.
 
 ### Ce qu'une règle peut contenir
@@ -64,6 +66,8 @@ Capital final, courbe du capital, liste des trades, et sept chiffres :
 | Trades gagnants | part des trades terminés en gain |
 | Profit factor | total gagné divisé par total perdu |
 | Trades | nombre de trades |
+
+Le rapport montre aussi si le résultat est régulier : rendement de chaque mois et de chaque année, part de mois gagnants, rendement estimé sans le meilleur trade, temps passé en position, plus longue période sous un ancien sommet. La liste des trades se télécharge en CSV.
 
 ### Comparer plusieurs actifs
 
@@ -133,6 +137,10 @@ Pour un tweet associé à un token, l'outil regarde s'il existe, qui l'a écrit,
 - Une position fictive par nouveau token. Réglages par défaut : 0,1 SOL, 5 secondes de délai, sortie à +50 %, à −25 % ou après 3 minutes.
 - Les frais sont comptés. Une position impossible à évaluer est comptée à part, jamais comme un gain.
 
+### Les contacts X
+
+Chaque utilisateur peut enregistrer une liste de comptes X, un par un ou par import CSV. Un token dont le créateur annonce un de ces comptes est signalé. Ce n'est pas une preuve : n'importe qui peut annoncer le compte d'un autre.
+
 ## 4. À qui cela peut servir
 
 | Profil | Usage concret | À savoir |
@@ -143,7 +151,7 @@ Pour un tweet associé à un token, l'outil regarde s'il existe, qui l'a écrit,
 | **Trader de memecoins** | voir les signaux d'alerte d'un nouveau token et la raison de chacun | un bon score n'est pas une garantie |
 | **Personne qui suit des portefeuilles** | retrouver les achats d'adresses publiques avec l'analyse du token | lecture seule, aucune copie automatique |
 | **Développeur** | utiliser les API documentées (Swagger) ou écrire une règle en JSON | dépôt public, sans licence déclarée |
-| **Étudiant ou formateur** | montrer comment fonctionne un backtest et quels pièges il évite | textes de l'interface en français |
+| **Étudiant ou formateur** | montrer comment fonctionne un backtest et quels pièges il évite | textes de l'interface en anglais |
 | **Créateur de contenu** | illustrer une stratégie avec une courbe et des chiffres | toujours citer la période, l'actif et les frais |
 
 L'application ne convient pas à qui cherche un robot qui trade à sa place, des signaux d'achat, une promesse de gain, ou un outil pour les actions.
@@ -152,17 +160,20 @@ L'application ne convient pas à qui cherche un robot qui trade à sa place, des
 
 | Pour | Il faut |
 |---|---|
+| Se connecter (nécessaire pour tout le reste) | Node.js, Bun et une base MongoDB, pour le service des comptes |
 | Le backtester | Node.js, Bun, un compilateur C++ avec CMake et vcpkg, une connexion internet |
-| Décrire une stratégie en français | en plus : Ollama et un modèle installés sur la machine |
+| Décrire une stratégie avec une phrase | en plus : Ollama et un modèle installés sur la machine |
 | La liste des nouveaux tokens | Node.js, Bun, Rust et une base MongoDB |
 | Filtres, scores, passé des créateurs, simulation, suivi de portefeuilles, note de hype | en plus : une clé du service Helius (il existe un palier gratuit, avec des limites) |
 
-L'installation demande d'être à l'aise avec un terminal. Lancement du backtester : `make run-backend` et `make run-frontend` dans `StrategyTester/`, après configuration. Pour les memecoins : [`StrategyTester/memecoin/README.md`](StrategyTester/memecoin/README.md).
+L'installation demande d'être à l'aise avec un terminal. Lancement du backtester : `make run-accounts`, `make run-backend` et `make run-frontend` dans `StrategyTester/`, après configuration. Pour les memecoins : [`StrategyTester/memecoin/README.md`](StrategyTester/memecoin/README.md).
 
 ## 6. Comment c'est construit
 
 ```
  Navigateur (React, TypeScript)
+   │
+   ├─ compte ─────► API NestJS ─► MongoDB
    │
    ├─ backtester ─► API NestJS ─► moteur C++ (TA-Lib)
    │                   ├─► Hyperliquid : historique des prix
@@ -175,14 +186,15 @@ L'installation demande d'être à l'aise avec un terminal. Lancement du backtest
 
 - Le moteur de calcul est en C++ et l'analyse des tokens en Rust.
 - Des tests automatiques et des contrôles de dépendances tournent sur GitHub Actions.
-- Les deux outils sont indépendants : on peut utiliser l'un sans l'autre.
+- Les deux outils sont indépendants : on peut utiliser l'un sans l'autre. Tous deux demandent au service des comptes si l'utilisateur est connecté.
 
 ## 7. Ce que l'application ne fait pas
 
 - Aucun achat, vente, signature ou envoi de transaction.
 - Aucune promesse ni prédiction de rendement.
 - Pas de bourse classique ni de forex : le projet est conçu pour la crypto.
-- Pas de compte utilisateur ni d'historique des backtests : un rapport n'est pas enregistré.
+- Pas d'historique des backtests : un rapport n'est pas enregistré.
+- La connexion avec Google ou Apple est codée, mais demande des clés que ce dépôt ne fournit pas.
 - Pas de notification ni d'alerte.
 - Ajouter un portefeuille à suivre ou demander la vérification d'un tweet se fait par l'API, pas depuis l'interface.
 - Les parties qui dépendent de Helius sont couvertes par des tests, mais n'ont pas encore été utilisées avec une vraie clé.
@@ -192,7 +204,7 @@ L'installation demande d'être à l'aise avec un terminal. Lancement du backtest
 **Formulations exactes**
 
 - « Teste ton idée de stratégie crypto sur le passé, frais compris, avant de risquer de l'argent. »
-- « Décris ta stratégie en français, relis la règle, lance le test. »
+- « Décris ta stratégie avec une phrase, relis la règle, lance le test. »
 - « Vois pourquoi un nouveau token est rejeté, critère par critère. »
 - « Aucune clé privée demandée, aucun ordre envoyé. »
 
