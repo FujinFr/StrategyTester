@@ -31,10 +31,25 @@ export class BuyAndHoldDto {
   @ApiProperty({ type: [EquityPointDto], description: 'Its equity curve, one point per candle' }) equity: EquityPointDto[];
 }
 
+export class FundingEffectDto {
+  @ApiProperty({ description: 'Sum of the funding payments, in quote currency; negative when more was received than paid' }) paid: number;
+  @ApiProperty({ description: 'Total return once the funding is counted, in %' }) totalReturnPct: number;
+}
+
+export class FundingDto {
+  @ApiProperty({ type: FundingEffectDto, nullable: true, description: 'Effect on the strategy, null when the history is not available' })
+  strategy: FundingEffectDto | null;
+  @ApiProperty({ type: FundingEffectDto, nullable: true, description: 'Effect on buying and holding, null when the history is not available' })
+  buyAndHold: FundingEffectDto | null;
+  @ApiProperty({ type: String, nullable: true, description: 'Why the funding is not known, null when it is' }) error: string | null;
+}
+
 export class BacktestResponseDto {
   @ApiProperty({ type: MetricsDto, description: 'Performance figures of the whole run' }) metrics: MetricsDto;
   @ApiProperty({ type: [EquityPointDto], description: 'Equity curve, one point per candle' }) equity: EquityPointDto[];
   @ApiProperty({ type: [TradeDto], description: 'Closed trades, in chronological order' }) trades: TradeDto[];
   @ApiProperty({ type: BuyAndHoldDto, description: 'What buying at the start and holding would have given on the same candles' })
   buyAndHold: BuyAndHoldDto;
+  @ApiProperty({ type: FundingDto, description: 'Estimated funding of the perp, from its hourly rates. The metrics and the equity do not count it' })
+  funding: FundingDto;
 }

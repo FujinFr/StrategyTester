@@ -47,8 +47,22 @@ export interface BacktestResponse {
   equity: EquityPoint[],
   trades: TradeDto[],
   /** Buying at the start and holding, on the same candles. Absent from a report opened before the API gave it (the browser keeps the page's state). */
-  buyAndHold?: BuyAndHold
+  buyAndHold?: BuyAndHold,
+  /** Absent from an older report, like buyAndHold. */
+  funding?: Funding
 };
+
+/** What the funding of the perp changes to a result (mirror of FundingEffectDto). */
+export interface FundingEffect {
+  /** In quote currency; negative when more was received than paid. */
+  paid: number,
+  totalReturnPct: number
+};
+
+/** Mirror of FundingDto: the effect on the strategy and on buying and holding, or why it is not known. */
+export type Funding =
+  | { strategy: FundingEffect, buyAndHold: FundingEffect, error: null }
+  | { strategy: null, buyAndHold: null, error: string };
 
 export interface BuyAndHold {
   metrics: MetricsDto,

@@ -7,9 +7,8 @@ import type {
   IHyperliquidCandle,
   IHyperliquidCandleSnapshotRequest,
 } from '../../interfaces/hyperliquid.interface';
+import { decimal } from '../../utils/decimal';
 import { post } from '../post';
-
-const decimal = z.string().refine((s) => s.trim() !== '' && Number.isFinite(Number(s)), 'not a number');
 
 const CandleSchema = z.object({
   t: z.number().int(),

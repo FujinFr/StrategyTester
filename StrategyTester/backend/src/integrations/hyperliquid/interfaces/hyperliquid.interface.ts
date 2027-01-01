@@ -33,3 +33,17 @@ export interface IHyperliquidPerp {
   /** Notional volume of the last 24 hours, in USD, as a decimal string. */
   dayNtlVlm: string;
 }
+
+/** Bounds in ms, both included. */
+export interface IHyperliquidFundingRequest {
+  coin: string;
+  startTime: number;
+  endTime: number;
+}
+
+/** One funding payment: the longs pay this share of their position to the shorts (the other way round below zero). */
+export interface IHyperliquidFunding {
+  /** ms, a little after the hour */
+  time: number;
+  fundingRate: string;
+}

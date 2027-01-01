@@ -3,12 +3,17 @@
 import { Injectable } from '@nestjs/common';
 import type { ICandle, ICandleWindow } from '../interfaces/candle.interface';
 import type { ICoin } from '../interfaces/coin.interface';
+import type { IFundingRate } from '../interfaces/funding.interface';
+import { FundingRepository } from '../repositories/funding.repository';
 import { MarketDataRepository } from '../repositories/market-data.repository';
 import { toFlatCandles } from '../utils/candles.utils';
 
 @Injectable()
 export class MarketDataService {
-  constructor(private readonly marketData: MarketDataRepository) {}
+  constructor(
+    private readonly marketData: MarketDataRepository,
+    private readonly funding: FundingRepository,
+  ) {}
 
   findCandles(window: ICandleWindow): Promise<ICandle[]> {
     return this.marketData.findCandles(window);
@@ -21,5 +26,10 @@ export class MarketDataService {
   async findFlatCandles(window: ICandleWindow): Promise<Float64Array> {
     const candles: ICandle[] = await this.marketData.findCandles(window);
     return toFlatCandles(candles);
+  }
+
+  /** Funding payments of a perp between two instants (Unix seconds, both included), oldest first. */
+  findFundingRates(coin: string, begin: number, end: number): Promise<IFundingRate[]> {
+    return this.funding.findRates(coin, begin, end);
   }
 }

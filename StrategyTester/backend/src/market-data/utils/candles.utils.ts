@@ -1,4 +1,5 @@
 // Pure translation between the domain candle and the flat C ABI layout (owned by the engine).
+import { isoDate } from '../../common/utils/iso-date';
 import { CANDLE_STRIDE } from '../../engine/interfaces/engine.interface';
 import { CANDLE_INTERVAL_MS, type ICandle, type ICandleWindow } from '../interfaces/candle.interface';
 import type { IHyperliquidCandle } from '../../integrations/hyperliquid/interfaces/hyperliquid.interface';
@@ -45,9 +46,4 @@ export function windowCoverageProblem(candles: ICandle[], window: ICandleWindow)
     return `${what} history is only available from ${isoDate(candles[0]!.time)}: start the window there or pick a longer interval`;
   }
   return null;
-}
-
-/** Unix seconds → YYYY-MM-DD (UTC). */
-function isoDate(seconds: number): string {
-  return new Date(seconds * 1000).toISOString().slice(0, 10);
 }

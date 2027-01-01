@@ -71,6 +71,8 @@ Le rapport montre aussi si le résultat est régulier : rendement de chaque mois
 
 Il compare enfin la stratégie à **« acheter et garder »** : le même actif acheté au début et vendu à la fin, avec les mêmes frais. Un gain de 20 % ne dit rien si l'actif a pris 60 %.
 
+Sur un contrat perpétuel, acheteurs et vendeurs à découvert se versent chaque heure un petit pourcentage, le *funding*. Le rapport montre **à part** ce que la stratégie aurait payé ou reçu et son rendement une fois ce coût compté, d'après les taux réels de Hyperliquid. Quand l'historique des taux manque ou est trop long à lire d'un coup, le rapport le dit au lieu d'afficher zéro.
+
 ### Comparer plusieurs actifs
 
 Une même règle peut être testée sur 2 à 10 actifs à la fois. L'écran « Comparer » affiche un tableau triable, le rendement médian et la part d'actifs gagnants. Un actif impossible à tester est signalé avec la raison, sans bloquer les autres.
@@ -99,7 +101,7 @@ Le même écran teste aussi la règle, sans la changer, sur chaque moitié des d
 ### Ce que le calcul simplifie
 
 - Tout le capital est engagé à chaque position, une position à la fois, sans levier.
-- Le *funding* des perpétuels n'est pas compté. Le glissement de prix est un pourcentage fixe choisi par l'utilisateur, à zéro par défaut.
+- Le *funding* des perpétuels est estimé à part : il ne change ni la courbe, ni le Sharpe, ni le drawdown, et les écrans de comparaison ne le montrent pas. Le glissement de prix est un pourcentage fixe choisi par l'utilisateur, à zéro par défaut.
 - Chaque actif est testé séparément : pas de portefeuille qui répartit le capital entre plusieurs actifs.
 
 ## 3. L'outil memecoins
@@ -160,7 +162,7 @@ Chaque utilisateur peut enregistrer une liste de comptes X, un par un ou par imp
 | Profil | Usage concret | À savoir |
 |---|---|---|
 | **Débutant en trading** | tester une idée sans argent réel et comprendre le drawdown ou le poids des frais | il faut installer l'application |
-| **Trader crypto actif** | vérifier une règle sur plusieurs périodes et plusieurs actifs, long et short, frais compris | pas de levier ni de funding dans le calcul |
+| **Trader crypto actif** | vérifier une règle sur plusieurs périodes et plusieurs actifs, long et short, frais compris | pas de levier dans le calcul |
 | **Amateur d'analyse technique** | combiner 41 indicateurs sans écrire de code | relire la règle proposée par l'IA |
 | **Trader de memecoins** | voir les signaux d'alerte d'un nouveau token et la raison de chacun | un bon score n'est pas une garantie |
 | **Personne qui suit des portefeuilles** | retrouver les achats d'adresses publiques avec l'analyse du token | lecture seule, aucune copie automatique |

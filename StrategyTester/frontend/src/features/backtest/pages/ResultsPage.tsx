@@ -5,12 +5,13 @@ import { downloadCsv } from '@/common/utils/csv';
 import { formatNumber } from '@/common/utils/format';
 import ConsistencyPanel from '../components/ConsistencyPanel';
 import EquityChart from '../components/EquityChart';
+import FundingPanel from '../components/FundingPanel';
 import MetricsPanel from '../components/MetricsPanel';
 import TradeTable from '../components/TradeTable';
 import { tradesToCsv } from '../utils/trades-csv';
 import { versusHolding } from '../utils/versus-holding';
 
-// "/results" — the report: final capital, equity curve, metrics, consistency, trades.
+// "/results" — the report: final capital, equity curve, metrics, funding, consistency, trades.
 function ResultsPage() {
   const location: Location = useLocation();
   const navigate: NavigateFunction = useNavigate();
@@ -36,6 +37,7 @@ function ResultsPage() {
         actions={<Button variant="ghost" onClick={() => navigate('/backtest')}>New backtest</Button>}
       />
       <MetricsPanel resultMetrics={result.metrics} holding={result.buyAndHold?.metrics} />
+      {result.funding && <FundingPanel funding={result.funding} />}
       <Card title="Capital over time">
         {result.buyAndHold && <p>{versusHolding(result.metrics, result.buyAndHold.metrics)}</p>}
         <EquityChart equity={result.equity} trades={result.trades} buyAndHold={result.buyAndHold} />
