@@ -17,6 +17,7 @@ import { StrategyModule } from './strategy/strategy.module';
  *   integrations/ one file = one external API call (hyperliquid/POST/info/…)
  *   backtest/     POST /api/backtest — orchestrates market-data + engine
  *   strategy/     POST /api/strategy/parse — text → local AI → schema-validated rule (Voie B)
+ *   metrics/      what Prometheus reads, served on its own port (main.ts), never on the public one
  *   session/      SessionGuard: every route needs a signed-in user (the accounts service tells)
  * Every route: helmet headers (app.setup.ts) + per-IP rate limit; @HeavyRoute() adds a stricter one
  * (in-memory store: per-process counters, one backend instance today).

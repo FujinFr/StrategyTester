@@ -77,3 +77,8 @@ export class InvalidRuleError extends EngineError {
     super(EngineCode.INVALID_RULE, message);
   }
 }
+
+/** Codes the caller can fix (bad input value, invalid rule) → 400; the rest is ours → 500. */
+export function isCallerFault(code: number): boolean {
+  return code === EngineCode.USER_VALUE_INCORRECT || code === EngineCode.INVALID_RULE;
+}

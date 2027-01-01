@@ -1,6 +1,7 @@
 // Shared by every integration: fetch POST with a JSON body, a timeout and a 2xx check.
 // `toError` lets each API raise its own error class (all extend IntegrationRequestError).
 import type { IntegrationRequestError } from './errors/integration.errors';
+import { timedFetch } from './timed-fetch';
 
 export async function postJson(
   url: string,
@@ -11,7 +12,7 @@ export async function postJson(
 ): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await timedFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
