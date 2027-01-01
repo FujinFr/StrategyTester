@@ -68,8 +68,8 @@ describe('ResultsPage', () => {
     expect(screen.getByText(JSON.stringify({ rule }))).toBeInTheDocument();
   });
 
-  it('without a report, offers to run a backtest', () => {
+  it('without a report, offers the past tests', () => {
     renderPage(null);
-    expect(screen.getByRole('button', { name: 'Run a backtest' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'See past tests' })).toBeInTheDocument();
   });
 });

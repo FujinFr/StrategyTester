@@ -8,6 +8,7 @@ import './common/styles/tokens.css'
 import { ThemeProvider } from '@mui/material/styles'
 import { muiTheme } from './common/styles/mui-theme'
 import App from './app/App.tsx'
+import { BacktestSpace } from './app/BacktestSpace.tsx'
 import HomePage from './app/HomePage.tsx'
 import { MemecoinSpace } from './app/MemecoinSpace.tsx'
 import { createQueryClient } from './app/query-client.ts'
@@ -17,6 +18,7 @@ import BacktesterPage from './features/backtest/pages/BacktesterPage.tsx'
 import ComparePage from './features/backtest/pages/ComparePage.tsx'
 import CrowdingPage from './features/backtest/pages/CrowdingPage.tsx'
 import DcaPage from './features/backtest/pages/DcaPage.tsx'
+import HistoryPage from './features/backtest/pages/HistoryPage.tsx'
 import PortfolioPage from './features/backtest/pages/PortfolioPage.tsx'
 import ResultsPage from './features/backtest/pages/ResultsPage.tsx'
 import RobustnessPage from './features/backtest/pages/RobustnessPage.tsx'
@@ -30,7 +32,7 @@ import { memecoinRoutes } from './features/memecoin/routes.tsx'
    └─ RequireSession: the pages for signed-in users
         ├─ account
         ├─ backtest, backtest/rule, backtest/compare, backtest/portfolio, backtest/robustness, backtest/dca,
-        │  backtest/crowding, results
+        │  backtest/crowding, backtest/history, results
         └─ memecoin/* (features/memecoin/routes.tsx)
 */
 const queryClient: QueryClient = createQueryClient()
@@ -47,14 +49,20 @@ const router = createBrowserRouter([
         element: <RequireSession />,
         children: [
           ACCOUNT_ROUTE,
-          { path: 'backtest', element: <BacktesterPage /> },
-          { path: 'backtest/rule', element: <RuleBacktestPage /> },
-          { path: 'backtest/compare', element: <ComparePage /> },
-          { path: 'backtest/portfolio', element: <PortfolioPage /> },
-          { path: 'backtest/robustness', element: <RobustnessPage /> },
-          { path: 'backtest/dca', element: <DcaPage /> },
-          { path: 'backtest/crowding', element: <CrowdingPage /> },
-          { path: 'results', element: <ResultsPage /> },
+          {
+            element: <BacktestSpace />,
+            children: [
+              { path: 'backtest', element: <BacktesterPage /> },
+              { path: 'backtest/rule', element: <RuleBacktestPage /> },
+              { path: 'backtest/compare', element: <ComparePage /> },
+              { path: 'backtest/portfolio', element: <PortfolioPage /> },
+              { path: 'backtest/robustness', element: <RobustnessPage /> },
+              { path: 'backtest/dca', element: <DcaPage /> },
+              { path: 'backtest/crowding', element: <CrowdingPage /> },
+              { path: 'backtest/history', element: <HistoryPage /> },
+              { path: 'results', element: <ResultsPage /> },
+            ],
+          },
           { path: 'memecoin', element: <MemecoinSpace />, children: memecoinRoutes },
         ],
       },
