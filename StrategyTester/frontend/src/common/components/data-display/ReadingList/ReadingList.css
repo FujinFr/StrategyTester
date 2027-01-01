@@ -1,4 +1,4 @@
-/* Styles of <ReadingPanel/>. */
+/* Styles of <ReadingList/>. */
 .st-readings { display: grid; gap: var(--st-space-3); margin: 0; padding: 0; list-style: none; }
 .st-readings li { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--st-space-4); align-items: baseline; }
 .st-readings p { margin: 0; }

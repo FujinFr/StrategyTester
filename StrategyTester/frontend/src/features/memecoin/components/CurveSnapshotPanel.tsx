@@ -33,8 +33,8 @@ export function CurveSnapshotPanel({ snapshot, checkedAt }: CurveSnapshotPanelPr
         <StatTile label="Price of a token" value={formatPrice(snapshot)} hint="before fees and slippage" />
         <StatTile label="Virtual SOL" value={formatSol(snapshot.virtualSolReserves)} />
         <StatTile label="Real SOL" value={formatSol(snapshot.realSolReserves)} />
-        <StatTile label="Virtual tokens" value={formatTokens(snapshot.virtualTokenReserves)} />
-        <StatTile label="Real tokens" value={formatTokens(snapshot.realTokenReserves)} />
+        <StatTile label="Virtual tokens" value={formatTokens(snapshot.virtualTokenReserves, 0)} />
+        <StatTile label="Real tokens" value={formatTokens(snapshot.realTokenReserves, 0)} />
       </StatStrip>
     </div>
   );

@@ -6,6 +6,7 @@ export * from './charts/TimeSeriesChart/TimeSeriesChart';
 export * from './data-display/Badge/Badge';
 export * from './data-display/Card/Card';
 export * from './data-display/DataTable/DataTable';
+export * from './data-display/ReadingList/ReadingList';
 export * from './data-display/StatTile/StatTile';
 export * from './feedback/ErrorMessage/ErrorMessage';
 export * from './feedback/ErrorMessage/HttpErrorMessage';

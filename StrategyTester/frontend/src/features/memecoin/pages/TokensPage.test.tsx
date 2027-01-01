@@ -68,7 +68,7 @@ describe('TokensPage', () => {
   it('empty: says so, no "Load more"', async () => {
     fetchTokens.mockResolvedValue(page([]));
     renderPage();
-    expect(await screen.findByText('No token.')).toBeInTheDocument();
+    expect(await screen.findByText(/no token here yet/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /load more/i })).not.toBeInTheDocument();
   });
 
@@ -172,6 +172,22 @@ describe('TokensPage', () => {
     await screen.findByRole('table', { name: 'Tokens' });
     expect(screen.getByLabelText('Status')).toHaveValue('');
     expect(fetchTokens).toHaveBeenCalledWith({ status: undefined, cursor: undefined });
+  });
+
+  it('the age of a token grows on screen, and new tokens appear by themselves', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const createdAt = new Date(Date.now() - 20_000).toISOString();
+      fetchTokens.mockResolvedValueOnce(page([{ ...token(1), createdAt }])).mockResolvedValue(page([{ ...token(2), createdAt }, { ...token(1), createdAt }]));
+      renderPage();
+      expect(await screen.findByText('20 s ago')).toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await screen.findByText(/^2[5-7] s ago$/)).toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(30_000);
+      await waitFor(() => expect(rowsOf()).toHaveLength(2));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('clicking a token opens its detail page', async () => {

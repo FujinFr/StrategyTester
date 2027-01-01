@@ -116,7 +116,7 @@ describe('PortfolioPage', () => {
     fetchPortfolio.mockResolvedValue(portfolio);
     fetchPositions.mockResolvedValue(page([]));
     renderPage('/memecoin/portfolio?status=bogus');
-    await screen.findByText('No position.');
+    await screen.findByText(/^No position\./);
     expect(fetchPositions).toHaveBeenCalledWith({ status: undefined, cursor: undefined });
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCompactUsd, formatFixedPoint, formatInstant, formatInstantSeconds, formatNumber, formatPercent, formatUtc } from './format';
+import { formatAge, formatCompactUsd, formatFixedPoint, formatInstant, formatInstantSeconds, formatNumber, formatPercent, formatUtc } from './format';
 
 const plain = (s: string) => s.replace(/[\u202f\u00a0]/g, ' ');
 
@@ -65,4 +65,16 @@ describe('formatFixedPoint', () => {
     expect(plain(formatFixedPoint('4', 1, 0))).toBe('< 1');
     expect(formatFixedPoint('-1', 2, 2)).toBe('—');
   });
+});
+
+describe('formatAge', () => {
+  const now = Date.parse('2026-12-01T10:15:42.900Z');
+  it.each([
+    ['2026-12-01T10:15:00.000Z', '42 s ago'],
+    ['2026-12-01T10:13:43.000Z', '1 min ago'],
+    ['2026-12-01T08:15:00.000Z', '2 h ago'],
+    ['2026-11-28T10:15:00.000Z', '3 d ago'],
+    ['2026-12-01T10:16:30.000Z', '0 s ago'],
+    ['soon', '—'],
+  ])('%s → %s', (iso, shown) => expect(formatAge(iso, now)).toBe(shown));
 });

@@ -34,6 +34,6 @@ export function OpportunityTable({ opportunities, onSelect }: OpportunityTablePr
   ];
   return (
     <DataTable rows={opportunities} columns={columns} rowKey={(o) => o.mint} ariaLabel="Opportunities"
-      empty="No token has passed the filters yet." />
+      empty="No token has passed the filters yet. Most new tokens do not: the page refreshes by itself." />
   );
 }

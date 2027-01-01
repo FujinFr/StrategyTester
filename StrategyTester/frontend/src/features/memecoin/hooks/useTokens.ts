@@ -9,6 +9,7 @@ import type { CurveSnapshotDto, TokenStatus } from '../types';
 import { IDLE_REFRESH_MS, isTokenNotFound, LIVE_REFRESH_MS, refreshInterval, toPriceSeries, toSolReservesSeries, waitAtLeast } from '../utils/tokens';
 import { CURSOR_PAGING, refreshFirstPage } from './cursor-paging';
 
+/** New tokens come all the time: asks again by itself. */
 export function useTokens(status?: TokenStatus) {
   return useInfiniteQuery({
     queryKey: ['memecoin', 'tokens', { status: status ?? null }],
@@ -16,6 +17,7 @@ export function useTokens(status?: TokenStatus) {
     // an infinite query refetches every loaded page: not on each window focus
     staleTime: 30_000,
     refetchOnWindowFocus: false,
+    refetchInterval: refreshFirstPage(2 * LIVE_REFRESH_MS),
     ...CURSOR_PAGING,
   });
 }

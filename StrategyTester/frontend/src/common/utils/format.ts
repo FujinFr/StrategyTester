@@ -1,7 +1,7 @@
 // Number / date formatting, native Intl. An instant is shown in the reader's zone (formatInstant); a fixed day in UTC (formatUtc).
 // Docs: Intl.NumberFormat https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat
 //       date-fns + @date-fns/utc ({ in: utc }) https://date-fns.org/docs/Getting-Started
-import { format } from 'date-fns';
+import { format, formatDistanceStrict } from 'date-fns';
 import { utc } from '@date-fns/utc';
 
 /** What every formatter of this file shows for a value it cannot read. */
@@ -83,6 +83,17 @@ function formatInZone(ms: number, withSeconds: boolean, timeZone: string | undef
   const hour: string = part.hour === '24' ? '00' : part.hour; // old engines write midnight as 24 under h23
   const time: string = `${hour}:${part.minute}${withSeconds ? `:${part.second}` : ''}`;
   return `${part.day}/${part.month}/${part.year} ${time}`;
+}
+
+/** The units of date-fns, short: an age must fit a column on a phone. */
+const SHORT_UNITS: Record<string, string> = { second: 's', minute: 'min', hour: 'h', day: 'd', month: 'mo', year: 'y' };
+
+/** How long ago an instant was, read at `nowMs`: "38 s ago". An instant after `nowMs` (two clocks) is 0 seconds old; unreadable → "—". */
+export function formatAge(iso: string, nowMs: number): string {
+  const ms: number = Date.parse(iso);
+  if (!Number.isFinite(ms)) return NOT_A_NUMBER;
+  const [count, unit]: string[] = formatDistanceStrict(Math.min(ms, nowMs), nowMs, { roundingMethod: 'floor' }).split(' ');
+  return `${count} ${SHORT_UNITS[unit.replace(/s$/, '')]} ago`;
 }
 
 /** Epoch ms → "dd/MM/yyyy HH:mm" (or `pattern`), in UTC whatever the machine zone; NaN (an unreadable date) → "—" instead of a render crash. */

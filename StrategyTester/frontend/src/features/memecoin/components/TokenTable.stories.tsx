@@ -4,6 +4,7 @@ import { TokenTable } from './TokenTable';
 const meta = {
   title: 'Memecoin/TokenTable',
   component: TokenTable,
+  args: { tokens: [], now: Date.parse('2026-12-01T10:15:42.000Z') },
 } satisfies Meta<typeof TokenTable>;
 export default meta;
 
@@ -18,4 +19,4 @@ export const Default: Story = {
     ],
   },
 };
-export const Empty: Story = { args: { tokens: [] } };
+export const Empty: Story = {};

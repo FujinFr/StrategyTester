@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
 import * as api from '../api/memecoin.api';
 import type { CurveSnapshotDto, SnapshotPageDto, TokenDetailDto } from '../types';
+import { SCORED } from '../utils/assessment.fixtures';
 import { PROLIFIC } from '../utils/creator.fixtures';
 import TokenDetailPage from './TokenDetailPage';
 
@@ -82,6 +83,15 @@ describe('TokenDetailPage', () => {
     expect(times).toEqual([...times].sort((a, b) => a - b));
     expect(fetchToken).toHaveBeenCalledWith('MINT1');
     expect(fetchTokenHistory).toHaveBeenCalledWith('MINT1', { cursor: undefined, order: 'desc' }); // newest first
+  });
+
+  it('says what to make of the token first', async () => {
+    fetchToken.mockResolvedValue({ ...detail(null), assessment: SCORED });
+    fetchTokenHistory.mockResolvedValue(history([]));
+    renderPage();
+    const heading = await screen.findByRole('heading', { name: 'What to make of it' });
+    expect(screen.getAllByRole('heading', { level: heading.tagName === 'H2' ? 2 : 3 })[0]).toBe(heading);
+    expect(screen.getByText('The creator sold 60% of their tokens.')).toBeInTheDocument();
   });
 
   it('a token without snapshot says so and the history is empty (no chart)', async () => {

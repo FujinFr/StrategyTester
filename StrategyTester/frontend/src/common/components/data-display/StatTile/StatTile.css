@@ -14,3 +14,9 @@
   border-radius: var(--st-radius-lg);
 }
 .st-stats > .st-stat { margin: 0 -1px -1px 0; border: solid var(--st-border); border-width: 0 1px 1px 0; }
+
+/* two tiles a row on a phone: the longest figures must still fit */
+@media (max-width: 600px) {
+  .st-stat { padding: var(--st-space-3); }
+  .st-stat__value { font-size: 1.125rem; }
+}

@@ -25,7 +25,7 @@ export function WalletTradeTable({ trades, onSelect }: WalletTradeTableProps) {
     { id: 'wallet', header: 'Wallet', mono: true, cell: (t) => <span title={t.wallet}>{shortAddress(t.wallet)}</span> },
     { id: 'reason', header: 'Note', cell: (t) => (t.kind === 'unclassified' ? `Not counted as a buy: ${t.reason ?? 'unknown reason'}` : '') },
   ];
-  return <DataTable rows={trades} columns={columns} rowKey={(t) => t.id} ariaLabel="Buys detected" empty="No buy detected yet." />;
+  return <DataTable rows={trades} columns={columns} rowKey={(t) => t.id} ariaLabel="Buys detected" empty="No buy detected yet. They appear once a tracked wallet buys a Pump.fun token." />;
 }
 
 /** Only a token the system stored has a page; the address of another one is all there is to show. */
