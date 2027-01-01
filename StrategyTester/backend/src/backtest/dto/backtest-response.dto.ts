@@ -26,8 +26,15 @@ export class TradeDto {
   @ApiProperty({ description: 'Trade return, in %, net of fees and slippage' }) returnPct: number;
 }
 
+export class BuyAndHoldDto {
+  @ApiProperty({ type: MetricsDto, description: 'Performance figures of buying at the start and holding, fees included' }) metrics: MetricsDto;
+  @ApiProperty({ type: [EquityPointDto], description: 'Its equity curve, one point per candle' }) equity: EquityPointDto[];
+}
+
 export class BacktestResponseDto {
   @ApiProperty({ type: MetricsDto, description: 'Performance figures of the whole run' }) metrics: MetricsDto;
   @ApiProperty({ type: [EquityPointDto], description: 'Equity curve, one point per candle' }) equity: EquityPointDto[];
   @ApiProperty({ type: [TradeDto], description: 'Closed trades, in chronological order' }) trades: TradeDto[];
+  @ApiProperty({ type: BuyAndHoldDto, description: 'What buying at the start and holding would have given on the same candles' })
+  buyAndHold: BuyAndHoldDto;
 }

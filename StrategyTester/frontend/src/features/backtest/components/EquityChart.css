@@ -1,0 +1,5 @@
+/* Which line is which, above the equity curve. */
+.st-legend { display: flex; flex-wrap: wrap; margin: 0 0 var(--st-space-3); font-size: var(--st-text-sm); color: var(--st-text-muted); }
+.st-legend__item { margin-right: var(--st-space-6); }
+.st-legend__item::before { content: ''; display: inline-block; width: 20px; margin-right: var(--st-space-2); border-top: 2px solid var(--st-accent); vertical-align: middle; }
+.st-legend__item--reference::before { border-top: 1px dashed var(--st-text-muted); }

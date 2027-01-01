@@ -48,6 +48,7 @@ describe('POST /api/backtest/rule', () => {
       .send({ ...MARKET, strategyId: 0, params: [10, 30] });
     expect(voieA.status).toBe(200);
     // TA_SMA and the rolling sum add in a different order: exact on trades, 1e-9-close on numbers
+    expect(ruleRes.body.buyAndHold).toEqual(voieA.body.buyAndHold);
     expect(ruleRes.body.trades.map((t: { side: string; entryTime: number; exitTime: number }) =>
       [t.side, t.entryTime, t.exitTime])).toEqual(voieA.body.trades.map(
       (t: { side: string; entryTime: number; exitTime: number }) => [t.side, t.entryTime, t.exitTime]));

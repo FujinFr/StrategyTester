@@ -44,6 +44,28 @@ describe('POST /api/backtest', () => {
     expect(slipped).toBe(await totalReturnPct({ feeBps: 35 }));
   });
 
+  it('says what buying at the start and holding would have given: same candles, same fees', async () => {
+    const res = await request(app.getHttpServer()).post('/api/backtest').send(body);
+    const { metrics, equity } = res.body.buyAndHold;
+    // bought at the open of the 2nd candle, sold at the last close, the fee paid on each
+    const fee = body.feeBps / 10_000;
+    const growth = (fixedCandles[399]?.close ?? NaN) / (fixedCandles[1]?.open ?? NaN);
+    expect(equity).toHaveLength(400);
+    expect(equity[0]).toEqual({ time: fixedCandles[0]?.time, equity: body.initialCapital });
+    expect(equity[399].equity).toBeCloseTo(body.initialCapital * (growth * (1 - fee) - fee), 6);
+    expect(metrics.totalReturnPct).toBeCloseTo((growth * (1 - fee) - fee - 1) * 100, 9);
+    expect(metrics.numTrades).toBe(1);
+  });
+
+  it('charges the slippage to buying and holding too', async () => {
+    const holding = async (costs: object): Promise<number> => {
+      const res = await request(app.getHttpServer()).post('/api/backtest').send({ ...body, ...costs });
+      return res.body.buyAndHold.metrics.totalReturnPct;
+    };
+    expect(await holding({ feeBps: 10, slippageBps: 25 })).toBe(await holding({ feeBps: 35 }));
+    expect(await holding({ feeBps: 10, slippageBps: 25 })).toBeLessThan(await holding({ feeBps: 10 }));
+  });
+
   it('answers 400 with engineCode -1 on an invalid body', async () => {
     const res = await request(app.getHttpServer()).post('/api/backtest').send({ strategyId: 'x' });
     expect(res.status).toBe(400);

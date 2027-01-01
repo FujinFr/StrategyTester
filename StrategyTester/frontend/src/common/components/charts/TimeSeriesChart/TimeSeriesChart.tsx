@@ -3,7 +3,7 @@
 // Doc: https://tradingview.github.io/lightweight-charts/tutorials/react/simple
 import { useEffect, useRef } from 'react';
 import {
-  ColorType, createChart, createSeriesMarkers, LineSeries,
+  ColorType, createChart, createSeriesMarkers, LineSeries, LineStyle,
   type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time, type UTCTimestamp,
 } from 'lightweight-charts';
 import { isIntradaySeries } from '@/common/utils/time-scale';
@@ -28,6 +28,8 @@ export interface TimeSeriesMarker {
 
 export interface TimeSeriesChartProps {
   points: TimeSeriesPoint[];
+  /** A second line to judge the first one against: muted, dashed, behind it. */
+  reference?: TimeSeriesPoint[];
   markers?: TimeSeriesMarker[];
   height?: number;
 }
@@ -39,10 +41,11 @@ const TONE_TOKENS: Record<MarkerTone, string> = {
   down: '--st-down',
 };
 
-export function TimeSeriesChart({ points, markers, height = 320 }: TimeSeriesChartProps) {
+export function TimeSeriesChart({ points, reference, markers, height = 320 }: TimeSeriesChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const referenceRef = useRef<ISeriesApi<'Line'> | null>(null);
   const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
 
   // Create once; the size follows the container (autoSize).
@@ -69,6 +72,9 @@ export function TimeSeriesChart({ points, markers, height = 320 }: TimeSeriesCha
       rightPriceScale: { borderColor: token('--st-border') },
     });
     chartRef.current = chart;
+    referenceRef.current = chart.addSeries(LineSeries, { // added first: drawn behind
+      color: token('--st-text-muted'), lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false,
+    });
     const series = chart.addSeries(LineSeries, { color: token('--st-accent'), lineWidth: 2 });
     seriesRef.current = series;
     markersRef.current = createSeriesMarkers(series, []);
@@ -76,6 +82,7 @@ export function TimeSeriesChart({ points, markers, height = 320 }: TimeSeriesCha
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
+      referenceRef.current = null;
       markersRef.current = null;
     };
   }, []);
@@ -83,10 +90,11 @@ export function TimeSeriesChart({ points, markers, height = 320 }: TimeSeriesCha
   // New data: only the series changes, the chart is kept.
   useEffect(() => {
     seriesRef.current?.setData(points);
+    referenceRef.current?.setData(reference ?? []);
     // Hours on the axis only for intraday candles (the response does not carry the interval).
     chartRef.current?.timeScale().applyOptions({ timeVisible: isIntradaySeries(points) });
     chartRef.current?.timeScale().fitContent();
-  }, [points]);
+  }, [points, reference]);
 
   // Markers follow the points' effect (declared after it), so they land on loaded data.
   useEffect(() => {

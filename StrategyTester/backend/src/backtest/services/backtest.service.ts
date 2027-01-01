@@ -4,7 +4,7 @@ import { EngineService } from '../../engine/services/engine.service';
 import type { IBacktestResult, IEngineRuleParams } from '../../engine/interfaces/engine.interface';
 import { MarketDataUnavailableError } from '../../market-data/errors/market-data.errors';
 import { MarketDataService } from '../../market-data/services/market-data.service';
-import type { IBacktestRequest, IRuleBacktestRequest } from '../interfaces/backtest.interface';
+import { BUY_AND_HOLD_RULE, type IBacktestReport, type IBacktestRequest, type IRuleBacktestRequest } from '../interfaces/backtest.interface';
 import { MAX_COMPARISON_MS, type ICoinResult, type IComparison, type IComparisonRequest } from '../interfaces/comparison.interface';
 import { WIPED_OUT, type IPortfolio, type IPortfolioRequest, type TRuleRun } from '../interfaces/portfolio.interface';
 import { isAboutThisCoin, summarizeComparison } from '../utils/comparison.utils';
@@ -17,15 +17,24 @@ export class BacktestService {
     private readonly engineService: EngineService,
   ) {}
 
-  async run(request: IBacktestRequest): Promise<IBacktestResult> {
+  async run(request: IBacktestRequest): Promise<IBacktestReport> {
     const candles: Float64Array = await this.marketDataService.findFlatCandles(request.window);
-    return this.engineService.run(candles, request);
+    return this.withBuyAndHold(candles, request, await this.engineService.run(candles, request));
   }
 
   /** Voie B: same candle path, the rule JSON goes to the engine untouched. */
-  async runRule(request: IRuleBacktestRequest): Promise<IBacktestResult> {
+  async runRule(request: IRuleBacktestRequest): Promise<IBacktestReport> {
     const candles: Float64Array = await this.marketDataService.findFlatCandles(request.window);
-    return this.engineService.runRule(candles, request);
+    return this.withBuyAndHold(candles, request, await this.engineService.runRule(candles, request));
+  }
+
+  private async withBuyAndHold(
+    candles: Float64Array, { initialCapital, feeBps, slippageBps }: Omit<IEngineRuleParams, 'ruleJson'>, result: IBacktestResult,
+  ): Promise<IBacktestReport> {
+    const { metrics, equity }: IBacktestResult = await this.engineService.runRule(
+      candles, { initialCapital, feeBps, slippageBps, ruleJson: BUY_AND_HOLD_RULE },
+    );
+    return { ...result, buyAndHold: { metrics, equity } };
   }
 
   /** The same rule on every coin, one by one: neither Hyperliquid nor the engine is asked in parallel. */
@@ -44,7 +53,8 @@ export class BacktestService {
   private async runRuleOnCoin(request: IRuleBacktestRequest): Promise<ICoinResult> {
     const { coin }: { coin: string } = request.window;
     try {
-      const { metrics }: IBacktestResult = await this.runRule(request);
+      const candles: Float64Array = await this.marketDataService.findFlatCandles(request.window);
+      const { metrics }: IBacktestResult = await this.engineService.runRule(candles, request);
       return { coin, metrics, error: null };
     } catch (error) {
       if (!isAboutThisCoin(error)) throw error;
