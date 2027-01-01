@@ -1,6 +1,8 @@
 // What "/backtest" offers: the crossover of two averages whose periods are chosen, then the ready-made rules. Pure.
 import type { Rule } from '../types';
+import { describeRule } from './describe-rule';
 import { EXAMPLE_RULES } from './example-rules';
+import type { SavedStrategy } from './saved-strategies';
 
 export interface Preset {
   name: string;
@@ -21,6 +23,12 @@ export const PRESETS: readonly Preset[] = [
   // each example has a name and a description: preset-strategies.test.ts checks it
   ...EXAMPLE_RULES.slice(1).map((rule): Preset => ({ name: rule.name ?? '', description: rule.description ?? '', rule })),
 ];
+
+/** A strategy of the user, offered like the ready-made ones: its conditions say what it does. */
+export function toPreset({ name, rule }: SavedStrategy): Preset {
+  const { long, short } = describeRule(rule);
+  return { name, description: short ? `Long when ${long}. Short when ${short}.` : `Long when ${long}.`, rule };
+}
 
 /** The rule that gives the same signals as the predefined strategy of the engine (S3, equivalence test). */
 export function crossoverRule(fast: number, slow: number): Rule {

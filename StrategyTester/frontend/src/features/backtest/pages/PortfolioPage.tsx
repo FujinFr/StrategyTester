@@ -8,6 +8,7 @@ import { runPortfolio } from '../api/client';
 import MarketFields from '../components/MarketFields';
 import PortfolioPanel from '../components/PortfolioPanel';
 import RulePicker from '../components/RulePicker';
+import { useSavedStrategies, type SavedStrategies } from '../hooks/useSavedStrategies';
 import type { CheckStart, MarketFieldsValue, MarketRequest, PortfolioResponse, Rule } from '../types';
 import { describeBacktestError } from '../utils/describe-backtest-error';
 import { defaultMarketFields, toMarketRequest, type MarketFieldErrors, type MarketResult } from '../utils/market';
@@ -18,7 +19,8 @@ type Run = { market: MarketRequest; rules: Rule[] };
 // "/backtest/portfolio" — several rules (the one of "/backtest/rule" and the ready-made ones) on one coin, alone and together
 function PortfolioPage() {
   const { state }: { state: CheckStart | null } = useLocation();
-  const [rules] = useState<Rule[]>(() => availableRules(state?.rule));
+  const { saved }: SavedStrategies = useSavedStrategies();
+  const [rules] = useState<Rule[]>(() => availableRules(state?.rule, saved.map(({ rule }) => rule)));
   const [picked, setPicked] = useState<number[]>(state?.rule ? [0] : []);
   const [market, setMarket] = useState<MarketFieldsValue>(() => state?.market ?? defaultMarketFields());
   const [errors, setErrors] = useState<MarketFieldErrors & { rules?: string }>({});

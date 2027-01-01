@@ -1,19 +1,17 @@
 // Several rules on one coin: the choice of the rules and what is read from the answer. Pure, no React.
 import type { PortfolioMetrics, PortfolioResponse, Rule } from '../types';
 import { EXAMPLE_RULES } from './example-rules';
+import { isSameRule } from './rule-text';
 
 export const MIN_RULES = 2;
 export const MAX_RULES = 10;
 /** A rule from the AI may have no name. */
 export const UNNAMED_RULE = 'My rule';
 
-/** What can be picked: the rule the page was opened with, if any, then the ready-made ones it does not repeat (the backend refuses twice the same). */
-export function availableRules(own: Rule | undefined): Rule[] {
-  return own === undefined ? EXAMPLE_RULES : [own, ...EXAMPLE_RULES.filter((rule) => conditions(rule) !== conditions(own))];
-}
-
-function conditions({ long, short }: Rule): string {
-  return JSON.stringify([long, short]);
+/** What can be picked: the rule the page was opened with, if any, the user's own, then the ready-made ones. Each once: the backend refuses twice the same. */
+export function availableRules(opened: Rule | undefined, saved: readonly Rule[] = []): Rule[] {
+  return [...(opened ? [opened] : []), ...saved, ...EXAMPLE_RULES]
+    .filter((rule, index, all) => all.findIndex((other) => isSameRule(other, rule)) === index);
 }
 
 /** The message of the list of rules, or undefined when their number is right. */
