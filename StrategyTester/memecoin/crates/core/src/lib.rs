@@ -34,7 +34,8 @@ pub use purchases::{
     Doubt, MIN_PAID_LAMPORTS, Payment, TokenChange, WalletAction, WalletChanges, classify,
 };
 pub use reputation::{
-    MAX_PAST_TOKENS, MIN_PAST_TOKENS, PastToken, ReputationMeasure, ReputationPart, reputation,
+    EARLY_SALE_BPS, MAX_PAST_TOKENS, MIN_PAST_TOKENS, PastToken, ReputationMeasure, ReputationPart,
+    reputation,
 };
 pub use score::{
     ConfidenceLevel, NotScored, Score, ScoreConfig, ScoreReport, SubScore, ValidScoreConfig, score,
