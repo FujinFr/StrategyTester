@@ -1,18 +1,22 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
 import * as api from '../api/client';
-import type { Rule, RuleResult } from '../types';
+import type { BacktestResponse, Rule, RuleResult } from '../types';
 import RobustnessPage from './RobustnessPage';
 
 vi.mock('../api/client');
 const runPortfolio = vi.mocked(api.runPortfolio);
+const runRuleBacktest = vi.mocked(api.runRuleBacktest);
 
 const tested = (totalReturnPct: number): RuleResult =>
   ({ metrics: { totalReturnPct, maxDDPct: 9, cagrPct: 1, sharpe: 1, winRatePct: 50, profitFactor: 1, numTrades: 3 }, error: null });
+const report = (totalReturnPct: number, holdingPct: number): BacktestResponse => ({
+  metrics: tested(totalReturnPct).metrics!, equity: [], trades: [], buyAndHold: { metrics: tested(holdingPct).metrics!, equity: [] },
+});
 const RULE: Rule = { version: 1, name: 'Mine', long: { type: 'gt', left: { type: 'field', name: 'close' }, right: { type: 'sma', period: 20 } } };
 
 function renderPage(state?: { rule: Rule }) {
@@ -23,9 +27,16 @@ function renderPage(state?: { rule: Rule }) {
   );
   return userEvent.setup();
 }
+const begin = (day: string) => Date.parse(`${day}T00:00:00Z`) / 1000;
 const button = () => screen.getByRole('button', { name: 'Test the robustness' });
 
-beforeEach(() => { runPortfolio.mockReset(); });
+const variantTable = () => screen.findByRole('table', { name: 'Result by change of the periods' });
+const halfTable = () => screen.findByRole('table', { name: 'Result by half of the period' });
+
+beforeEach(() => {
+  runPortfolio.mockReset();
+  runRuleBacktest.mockReset().mockResolvedValue(report(1, 1));
+});
 
 describe('RobustnessPage', () => {
   it('tests the rule it was opened with, its periods stretched, and sums up the changed ones', async () => {
@@ -37,7 +48,7 @@ describe('RobustnessPage', () => {
     expect(screen.getByText('Long when close > SMA(20)')).toBeInTheDocument();
     await user.click(button());
 
-    const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1);
+    const rows = within(await variantTable()).getAllByRole('row').slice(1);
     expect(rows.map((row) => within(row).getAllByRole('cell').slice(0, 2).map((cell) => cell.textContent))).toEqual([
       ['-30%', '-8.00%'], ['-20%', '2.00%'], ['-10%', '6.00%'], ['As written', '50.00%'], ['+10%', '4.00%'], ['+20%', '-1.00%'], ['+30%', '—'],
     ]);
@@ -50,11 +61,37 @@ describe('RobustnessPage', () => {
     expect(screen.getByText(/history too short/)).toHaveTextContent('+30%: history too short');
   });
 
+  it('tests the rule as written on each half of the dates, next to buy and hold', async () => {
+    runPortfolio.mockResolvedValue({ rules: Array.from({ length: 7 }, () => tested(1)), correlations: [], combined: null });
+    runRuleBacktest.mockImplementation(({ beginTime }) => Promise.resolve(beginTime === begin('2026-01-01') ? report(30, 45) : report(-12, 8)));
+    const user = renderPage({ rule: RULE });
+    fireEvent.change(screen.getByLabelText(/start/i), { target: { value: '2026-01-01' } });
+    fireEvent.change(screen.getByLabelText(/end/i), { target: { value: '2026-01-11' } });
+    await user.click(button());
+
+    const rows = within(await halfTable()).getAllByRole('row').slice(1);
+    expect(rows.map((row) => within(row).getAllByRole('cell').slice(0, 4).map((cell) => cell.textContent))).toEqual([
+      ['First half', '01/01/2026 – 05/01/2026', '45.00%', '30.00%'],
+      ['Second half', '06/01/2026 – 11/01/2026', '8.00%', '-12.00%'],
+    ]);
+    expect(runRuleBacktest.mock.calls.map(([sent]) => JSON.parse(sent.ruleJson))).toEqual([RULE, RULE]);
+  });
+
+  it('keeps the other figures when a half cannot be tested, and says why', async () => {
+    runPortfolio.mockResolvedValue({ rules: Array.from({ length: 7 }, () => tested(1)), correlations: [], combined: null });
+    runRuleBacktest.mockRejectedValueOnce(new HttpError(400, JSON.stringify({ detail: 'history too short', engineCode: 5 })));
+    const user = renderPage({ rule: RULE });
+    await user.click(button());
+    expect(await variantTable()).toBeInTheDocument();
+    expect(await halfTable()).toBeInTheDocument();
+    expect(screen.getByText(/history too short/)).toHaveTextContent('First half: Invalid rule: history too short');
+  });
+
   it('drops the figures of the previous strategy when another one is chosen', async () => {
     runPortfolio.mockResolvedValue({ rules: Array.from({ length: 7 }, () => tested(1)), correlations: [], combined: null });
     const user = renderPage({ rule: RULE });
     await user.click(button());
-    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(await variantTable()).toBeInTheDocument();
     await user.click(screen.getByRole('combobox', { name: 'Strategy' }));
     await user.click(screen.getByRole('option', { name: /momentum/ }));
     await vi.waitFor(() => expect(screen.queryByRole('table')).not.toBeInTheDocument());
