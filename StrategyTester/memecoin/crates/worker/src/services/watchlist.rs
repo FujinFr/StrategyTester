@@ -23,6 +23,8 @@ pub struct NewToken {
     pub creator: Wallet,
     /// Unix seconds.
     pub created_at: u64,
+    /// As announced at the creation; `None` when the event did not say.
+    pub is_mayhem: Option<bool>,
 }
 
 /// Every duration is in seconds.
@@ -152,6 +154,7 @@ mod tests {
             curve: "C".into(),
             creator: [0; 32],
             created_at: 1_000,
+            is_mayhem: Some(false),
         }
     }
 

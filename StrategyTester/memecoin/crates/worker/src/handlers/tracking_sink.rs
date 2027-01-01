@@ -87,7 +87,7 @@ mod tests {
     use tokio::time::timeout;
 
     use super::*;
-    use crate::handlers::curve_feed::start_channel;
+    use crate::handlers::curve_feed::{FollowRequest, start_channel};
 
     /// Answers `answer` once released.
     struct GatedSink {
@@ -148,10 +148,12 @@ mod tests {
             );
         }
         assert_eq!(tracker.dropped(), 2);
-        let request = requests.try_recv().unwrap();
-        assert_eq!(
-            (request.mint.as_str(), request.address.as_str()),
-            ("A", "curve of A")
+        let expected = StartRequest {
+            mint: "A".into(),
+            address: "curve of A".into(),
+        };
+        assert!(
+            matches!(requests.try_recv(), Ok(FollowRequest::Start(asked)) if asked == expected)
         );
     }
 
@@ -177,7 +179,7 @@ mod tests {
             let (tracker, mut requests) = start_channel(1);
             let sink = TrackingSink::new(GatedSink::open(answer.clone()), tracker);
             assert_eq!(sink.record(&event("A"), Utc::now()).await, answer);
-            assert_eq!(requests.try_recv(), Err(TryRecvError::Empty));
+            assert!(matches!(requests.try_recv(), Err(TryRecvError::Empty)));
         }
     }
 
@@ -191,7 +193,7 @@ mod tests {
 
         let early = timeout(Duration::from_millis(20), pending.as_mut()).await;
         assert!(early.is_err(), "the database has not answered yet");
-        assert_eq!(requests.try_recv(), Err(TryRecvError::Empty));
+        assert!(matches!(requests.try_recv(), Err(TryRecvError::Empty)));
 
         sink.inner.released.notify_one();
         assert_eq!(pending.await, Ok(RecordOutcome::Inserted));

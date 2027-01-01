@@ -2,7 +2,7 @@
 import { getJson, postJson } from '@/common/api/http';
 import { queryString } from '@/common/api/query-string';
 import type {
-  HistoryOrder, HypeDto, MetasDto, MetaWindow, OpportunityPageDto, PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto,
+  HistoryOrder, HypeDto, MetasDto, MetaWindow, OpportunityPageDto, PaperStrategy, PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto,
   TokenCreatorDto, TokenDetailDto, TokenPageDto, TokenStatus, TweetVerificationDto, TweetVerificationListDto, WalletTradePageDto,
   WatchedWalletPageDto,
 } from '../types';
@@ -60,9 +60,9 @@ export function verifyTweet(url: string, mint: string): Promise<TweetVerificatio
   return postJson<TweetVerificationDto>(`${BASE}/tweets/verify`, { url, mint });
 }
 
-/** Paper positions, newest first, optionally of one status. */
-export function fetchPositions(request: PageRequest & { status?: PositionStatus } = {}): Promise<PositionPageDto> {
-  return getJson<PositionPageDto>(`${BASE}/positions${queryString({ status: request.status, cursor: request.cursor })}`);
+/** Paper positions of one strategy, newest first, optionally of one status. */
+export function fetchPositions(request: PageRequest & { strategy: PaperStrategy; status?: PositionStatus }): Promise<PositionPageDto> {
+  return getJson<PositionPageDto>(`${BASE}/positions${queryString({ strategy: request.strategy, status: request.status, cursor: request.cursor })}`);
 }
 
 /** One paper position with its trades (decision log). */
@@ -70,9 +70,9 @@ export function fetchPosition(id: string): Promise<PositionDetailDto> {
   return getJson<PositionDetailDto>(`${BASE}/positions/${encodeURIComponent(id)}`);
 }
 
-/** Paper capital, realised PnL and position counts. */
-export function fetchPortfolio(): Promise<PortfolioDto> {
-  return getJson<PortfolioDto>(`${BASE}/portfolio`);
+/** Paper capital, realised PnL and position counts of one strategy. */
+export function fetchPortfolio(strategy: PaperStrategy): Promise<PortfolioDto> {
+  return getJson<PortfolioDto>(`${BASE}/portfolio${queryString({ strategy })}`);
 }
 
 /** The themes of the tokens created over the last hours. */
@@ -85,7 +85,7 @@ export function fetchMarketHype(): Promise<HypeDto> {
   return getJson<HypeDto>(`${BASE}/market/hype`);
 }
 
-/** Results of the closed paper positions; 404 until the worker computed them once. */
-export function fetchPerformance(): Promise<PerformanceDto> {
-  return getJson<PerformanceDto>(`${BASE}/performance`);
+/** Results of the closed paper positions of one strategy; 404 until the worker computed them once. */
+export function fetchPerformance(strategy: PaperStrategy): Promise<PerformanceDto> {
+  return getJson<PerformanceDto>(`${BASE}/performance${queryString({ strategy })}`);
 }

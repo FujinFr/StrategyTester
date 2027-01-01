@@ -12,7 +12,7 @@ vi.mock('../api/memecoin.api');
 const fetchPosition = vi.mocked(api.fetchPosition);
 
 const detail: PositionDetailDto = {
-  id: 'p1', mint: 'MintAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', status: 'closed', openedAt: '2026-12-01T10:00:05.000Z',
+  id: 'p1', mint: 'MintAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', strategy: 'baseline', status: 'closed', openedAt: '2026-12-01T10:00:05.000Z',
   closedAt: '2026-12-01T10:20:05.000Z', entrySolLamports: '100000000', tokensQty: '3500000000', exitSolLamports: '150000000',
   exitReason: 'takeProfit', unevaluableReason: null, decisionReasons: ['score 82', 'enough liquidity'],
   trades: [

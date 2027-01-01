@@ -10,8 +10,8 @@
 //!   disconnected ──► every entry Offline ──connected──► Pending again (non-expired entries only)
 //! ```
 //!
-//! One deadline per token, fixed at `start`: the degraded budget mode only shortens the window of
-//! tokens started after it. Read-only: the only requests are account (un)subscriptions.
+//! One deadline per token, set at `start` and only ever pushed back (`extend`): the degraded budget mode
+//! only shortens the window of tokens started after it. Read-only: the only requests are account (un)subscriptions.
 //!
 //! Solana only sends changes: a subscription gives no first state, and a curve nobody trades says
 //! nothing. Its last state is written again while the connection is proven alive (ADR-023).
@@ -81,6 +81,8 @@ pub struct TrackerStats {
     pub written: u64,
     /// States written again because their curve was quiet; not counted in `written`.
     pub repeated: u64,
+    /// More time asked for a token no longer followed.
+    pub extend_missed: u64,
     /// Notification carrying the same state as the last one written.
     pub unchanged: u64,
     /// Slot older than the last one written.
@@ -184,7 +186,7 @@ pub struct Tracker {
     /// Unsubscribe request id → subscription, until its ack: frames of that subscription may
     /// still arrive meanwhile and are not anomalies. Emptied on disconnection.
     closing: HashMap<u64, u64>,
-    /// Earliest deadline first. Entries ended early leave a stale item, skipped when popped.
+    /// Earliest deadline first. Entries ended early or extended leave a stale item, skipped when popped.
     deadlines: BinaryHeap<Reverse<(Instant, String)>>,
     /// Before this instant, [`Self::repeat_quiet`] does nothing.
     next_repeat_check: Option<Instant>,
@@ -264,6 +266,23 @@ impl Tracker {
             return None;
         }
         self.subscribe(mint)
+    }
+
+    /// Follows `mint` until `now + during` at least. `false` for a token not followed: its last state is
+    /// gone, and following it again would give none before its next trade.
+    pub fn extend(&mut self, mint: &str, now: Instant, during: Duration) -> bool {
+        let Some(deadline) = now.checked_add(during) else {
+            return false;
+        };
+        let Some(entry) = self.entries.get_mut(mint) else {
+            self.stats.extend_missed += 1;
+            return false;
+        };
+        if deadline > entry.deadline {
+            entry.deadline = deadline;
+            self.deadlines.push(Reverse((deadline, mint.to_owned())));
+        }
+        true
     }
 
     /// Answer to a subscribe request. Returns an `Unsubscribe` when the token ended meanwhile.
@@ -414,7 +433,7 @@ impl Tracker {
             let Some(Reverse((deadline, mint))) = self.deadlines.pop() else {
                 break;
             };
-            // Skip the stale item of a token that already ended.
+            // Skip the stale item of a token that already ended, or was given more time.
             if self
                 .entries
                 .get(&mint)

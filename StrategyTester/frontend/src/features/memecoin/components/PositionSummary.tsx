@@ -4,7 +4,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { formatInstant } from '@/common/utils/format';
 import { formatSol, formatTokens } from '../utils/amounts';
 import type { PositionDetailDto } from '../types';
-import { exitReasonText, positionPnl } from '../utils/paper';
+import { exitReasonText, PAPER_STRATEGY_LABELS, positionPnl } from '../utils/paper';
 import { DefinitionList, type DefinitionRow } from './DefinitionList';
 import { PnlBadge } from './PnlBadge';
 import { PositionStatusBadge } from './PositionStatusBadge';
@@ -22,6 +22,7 @@ export function PositionSummary({ position }: PositionSummaryProps) {
       label: 'Mint', address: true,
       value: <Link component={RouterLink} to={tokenPath(position.mint)} underline="hover">{position.mint}</Link>,
     },
+    { label: 'Strategy', value: PAPER_STRATEGY_LABELS[position.strategy] },
     { label: 'Opened (local time)', value: formatInstant(position.openedAt) },
     { label: 'Closed (local time)', value: position.closedAt === null ? '—' : formatInstant(position.closedAt) },
     { label: 'Stake', value: formatSol(position.entrySolLamports) },

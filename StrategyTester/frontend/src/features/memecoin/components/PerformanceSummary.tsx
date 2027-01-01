@@ -1,12 +1,12 @@
 // PerformanceSummary — results of the closed paper positions in stat tiles, with what they leave out. What they mean: utils/read-performance.ts.
 import { Alert, Stack } from '@mui/material';
 import { StatStrip, StatTile } from '@/common/components';
-import { formatNumber, formatPercent, NOT_A_NUMBER } from '@/common/utils/format';
+import { formatNumber, NOT_A_NUMBER } from '@/common/utils/format';
 import type { PerformanceDto } from '../types';
 import { formatSol } from '../utils/amounts';
+import { formatBps } from '../utils/assessment';
 import { formatSignedSol, signOfLamports } from '../utils/paper';
 
-const BPS_PER_PERCENT = 100;
 const BPS_PER_UNIT = 10_000;
 
 export function PerformanceSummary({ performance }: { performance: PerformanceDto }) {
@@ -19,13 +19,13 @@ export function PerformanceSummary({ performance }: { performance: PerformanceDt
       <StatStrip>
         <StatTile label="Net PnL" value={formatSignedSol(performance.netPnlLamports)} delta={signOfLamports(performance.netPnlLamports)}
           hint={`${closedPositions} closed position(s)`} />
-        <StatTile label="Win rate" value={winRateBps === null ? NOT_A_NUMBER : formatPercent(winRateBps / BPS_PER_PERCENT)}
+        <StatTile label="Win rate" value={formatBps(winRateBps)}
           hint={`${performance.wins} won · ${performance.losses} lost`} />
         <StatTile label="Average gain per position" value={expectancyLamports === null ? NOT_A_NUMBER : formatSignedSol(expectancyLamports)}
           delta={expectancyLamports === null ? undefined : signOfLamports(expectancyLamports)} />
         <StatTile label="Profit factor" value={profitFactorBps === null ? NOT_A_NUMBER : formatNumber(profitFactorBps / BPS_PER_UNIT)}
           hint={profitFactorHint(performance)} />
-        <StatTile label="Max drawdown" value={formatPercent(performance.maxDrawdownBps / BPS_PER_PERCENT)}
+        <StatTile label="Max drawdown" value={formatBps(performance.maxDrawdownBps)}
           hint={`${formatSol(performance.maxDrawdownLamports)}, from ${formatSol(performance.initialCapitalLamports, 2)} at the start`} />
         <StatTile label="Max exposure" value={formatSol(performance.peakExposureLamports)} hint="SOL committed at the same time" />
         <StatTile label="Left out of the results" value={formatSol(performance.unresolvedLamports)}

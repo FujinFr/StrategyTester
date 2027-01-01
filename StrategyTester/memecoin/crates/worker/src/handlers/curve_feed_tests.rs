@@ -3,11 +3,35 @@ use memecoin_core::PaperConfig;
 use super::*;
 use crate::config::Secret;
 
+fn settings() -> SnapshotSettings {
+    SnapshotSettings {
+        helius_ws_url: Secret::new("wss://helius.example/?api-key=KEY".to_owned()),
+        window: Duration::from_secs(300),
+        degraded_window: Duration::from_secs(60),
+        max_live: 42,
+        raw_life: Duration::from_secs(1),
+        monthly_credits: 1_000_000,
+        budget_percent: 80,
+    }
+}
+
 fn request(n: u32) -> StartRequest {
     StartRequest {
         mint: format!("Mint{n}"),
         address: format!("Curve{n}"),
     }
+}
+
+#[test]
+fn only_the_normal_window_gets_the_margin_of_the_last_verdict() {
+    let config = FeedConfig::from_settings(
+        &settings(),
+        Duration::from_millis(500),
+        Duration::from_secs(20),
+    );
+    let longer = config.clone().past_the_last_verdict();
+    assert_eq!(longer.window, config.window + LAST_VERDICT_MARGIN);
+    assert_eq!(longer.degraded_window, config.degraded_window);
 }
 
 // ── TrackerHandle ──────────────────────────────────────────────────────────────────────────
@@ -18,7 +42,7 @@ fn a_request_is_queued_while_there_is_room() {
     assert!(handle.start(request(1)));
     assert!(handle.start(request(2)));
     assert_eq!(handle.dropped(), 0);
-    assert_eq!(receiver.try_recv().unwrap(), request(1));
+    assert!(matches!(receiver.try_recv(), Ok(FollowRequest::Start(asked)) if asked == request(1)));
 }
 
 #[test]
@@ -31,7 +55,7 @@ fn a_full_queue_loses_the_request_counts_it_and_never_waits() {
         "a clone shares the count"
     );
     assert_eq!(handle.dropped(), 2);
-    assert_eq!(receiver.try_recv().unwrap(), request(1));
+    assert!(matches!(receiver.try_recv(), Ok(FollowRequest::Start(asked)) if asked == request(1)));
     assert!(receiver.try_recv().is_err(), "the lost ones never arrive");
 }
 
@@ -51,15 +75,7 @@ fn a_zero_capacity_is_raised_to_one_instead_of_panicking() {
 
 #[test]
 fn from_settings_keeps_the_operators_values_and_the_production_limits() {
-    let settings = SnapshotSettings {
-        helius_ws_url: Secret::new("wss://helius.example/?api-key=KEY".to_owned()),
-        window: Duration::from_secs(300),
-        degraded_window: Duration::from_secs(60),
-        max_live: 42,
-        raw_life: Duration::from_secs(1),
-        monthly_credits: 1_000_000,
-        budget_percent: 80,
-    };
+    let settings = settings();
     let config = FeedConfig::from_settings(
         &settings,
         Duration::from_millis(500),

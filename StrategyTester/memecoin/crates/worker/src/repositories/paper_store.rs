@@ -24,15 +24,17 @@ use tracing::error;
 
 use super::{MongoCurveReader, PAPER_POSITIONS_COLLECTION, PAPER_TRADES_COLLECTION, PaperStorage};
 use crate::models::{
-    PaperPositionDoc, PaperTradeDoc, TradeSide, date_from_secs, exit_reason_name, secs_from_date,
-    u64_to_decimal128, unevaluable_name,
+    PaperPositionDoc, PaperStrategy, PaperTradeDoc, TradeSide, date_from_secs, exit_reason_name,
+    secs_from_date, u64_to_decimal128, unevaluable_name,
 };
 use crate::utils::mongo::{is_duplicate_key, is_rejection_of_this_document};
 
-/// What made the system buy. `{ mint, at }` identifies the position.
+/// What made the system buy. `{ mint, at }` identifies the position: two strategies never buy a token at
+/// the same second, the baseline buys it when it appears, the filters 70 s later at the earliest (`FIRST_VERDICT_SECS`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaperSignal {
     pub mint: String,
+    pub strategy: PaperStrategy,
     /// Unix seconds, the `signal_at` given to `simulate`.
     pub at: u64,
     pub reasons: Vec<String>,
@@ -133,7 +135,13 @@ impl MongoPaperStore {
         signal: &PaperSignal,
         entry: &Fill,
     ) -> Result<StoredPosition, PaperStoreError> {
-        let position = PaperPositionDoc::new(&signal.mint, signal.at, entry, &signal.reasons);
+        let position = PaperPositionDoc::new(
+            &signal.mint,
+            signal.strategy,
+            signal.at,
+            entry,
+            &signal.reasons,
+        );
         let mut on_insert: Document =
             bson::to_document(&position).map_err(|e| PaperStoreError::Rejected(e.to_string()))?;
         on_insert.insert("status", "open");
@@ -230,6 +238,7 @@ fn signal_of(document: Document) -> Option<PaperSignal> {
     };
     Some(PaperSignal {
         mint: position.mint,
+        strategy: position.strategy,
         at,
         reasons: position.decision_reasons,
     })

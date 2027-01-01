@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PerformanceDto } from '../types';
-import { readPerformance } from './read-performance';
+import { readComparison, readPerformance } from './read-performance';
 
 const LOSING: PerformanceDto = {
   computedAt: '2026-12-01T10:00:00.000Z', initialCapitalLamports: '10000000000', openPositions: 7, closedPositions: 240,
@@ -41,5 +41,23 @@ describe('readPerformance', () => {
   it('a capital that never fell is not a drop of 0%; a tiny fall is still a fall', () => {
     expect(readPerformance({ ...LOSING, maxDrawdownBps: 0, maxDrawdownLamports: '0' })[1].text).toBe('The capital never fell.');
     expect(readPerformance({ ...LOSING, maxDrawdownBps: 0, maxDrawdownLamports: '900' })[1].text).toMatch(/down by up to/);
+  });
+});
+
+describe('readComparison', () => {
+  const filtered = (expectancyLamports: string | null, isSampleTooSmall = false) => ({ ...LOSING, expectancyLamports, isSampleTooSmall });
+  const baseline = { ...LOSING, expectancyLamports: '-5000000', isSampleTooSmall: false };
+
+  it('tells a gain, a smaller loss and a worse result apart', () => {
+    expect(readComparison(baseline, filtered('2000000'))).toMatchObject({ tone: 'up', label: 'The filters help', text: 'Filtered makes 0.0070 SOL more per position than buying everything.' });
+    expect(readComparison(baseline, filtered('-2000000'))).toMatchObject({ tone: 'neutral', label: 'The filters lose less' });
+    expect(readComparison(baseline, filtered('-9000000'))).toMatchObject({ tone: 'down', label: 'The filters do worse', text: 'Filtered makes 0.0040 SOL less per position than buying everything.' });
+    expect(readComparison(baseline, filtered('-5000000'))).toMatchObject({ tone: 'neutral', label: 'No difference' });
+  });
+
+  it('concludes nothing from too few positions, or from none', () => {
+    expect(readComparison(baseline, filtered('2000000', true))).toMatchObject({ tone: 'warn', label: 'Too early to tell' });
+    expect(readComparison(baseline, filtered('1E+3'))).toMatchObject({ label: 'Not comparable yet' });
+    expect(readComparison(baseline, filtered(null))).toMatchObject({ tone: 'neutral', label: 'Not comparable yet' });
   });
 });

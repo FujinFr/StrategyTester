@@ -5,7 +5,7 @@
 //!  TokenSink (trait) ◄── MongoTokenSink          `tokens`          upsert on `mint`, `$setOnInsert`
 //!  SnapshotSink (trait) ◄── MongoSnapshotWriter  `curvesnapshots`  insert, unique `{token, capturedAt}`
 //!  PaperStorage (trait) ◄── MongoPaperStore      `paperpositions`, `papertrades`  one position per signal
-//!  MongoPerformanceStore                         `paperpositions` → `paperperformances`, one report
+//!  MongoPerformanceStore                         `paperpositions` → `paperperformances`, one report per strategy
 //!  MongoHypeStore                                `tokens`, `tokenassessments` → `markethypes`, one report
 //!  MongoReputationStore                          `tokens`, `tokenassessments` → `creatorreputations`, one per creator
 //!  MongoXAccountStore                            `tokens.xAccount`  the X account each token names

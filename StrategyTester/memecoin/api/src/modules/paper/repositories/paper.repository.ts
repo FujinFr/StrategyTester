@@ -4,10 +4,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model, QueryFilter, Types } from 'mongoose';
-import { POSITION_STATUSES, type PositionStatus } from '../../../interfaces/memecoin.types';
+import { POSITION_STATUSES, type PaperStrategy, type PositionStatus } from '../../../interfaces/memecoin.types';
 import type { ICursor } from '../../../common/pagination/interfaces/cursor.interface';
 import { descendingAfter } from '../../../common/pagination/utils/cursor.utils';
-import { ALL_POSITIONS_REPORT, PaperPerformance } from '../entities/paper-performance.entity';
+import { PaperPerformance } from '../entities/paper-performance.entity';
 import { PaperPosition } from '../entities/paper-position.entity';
 import { PaperTrade } from '../entities/paper-trade.entity';
 import type { IClosedAmounts, IPerformanceRecord, IPositionRecord, IStatusCounts, ITradeRecord } from '../interfaces/paper-records.interface';
@@ -20,8 +20,8 @@ export class PaperRepository {
     @InjectModel(PaperPerformance.name) private readonly performanceModel: Model<IPerformanceRecord>,
   ) {}
 
-  async list(status: PositionStatus | undefined, after: ICursor | undefined, take: number): Promise<IPositionRecord[]> {
-    const filter: QueryFilter<IPositionRecord> = {};
+  async list(strategy: PaperStrategy, status: PositionStatus | undefined, after: ICursor | undefined, take: number): Promise<IPositionRecord[]> {
+    const filter: QueryFilter<IPositionRecord> = ofStrategy(strategy);
     if (status !== undefined) {
       filter.status = status;
     }
@@ -41,9 +41,9 @@ export class PaperRepository {
   }
 
   /** One aggregation on the status index; a status with no position is 0. */
-  async countByStatus(): Promise<IStatusCounts> {
+  async countByStatus(strategy: PaperStrategy): Promise<IStatusCounts> {
     const groups: Array<{ _id: PositionStatus; count: number }> = await this.positionModel
-      .aggregate<{ _id: PositionStatus; count: number }>([{ $group: { _id: '$status', count: { $sum: 1 } } }]).exec();
+      .aggregate<{ _id: PositionStatus; count: number }>([{ $match: ofStrategy(strategy) }, { $group: { _id: '$status', count: { $sum: 1 } } }]).exec();
     const counts: IStatusCounts = Object.fromEntries(POSITION_STATUSES.map((status) => [status, 0])) as IStatusCounts;
     for (const group of groups) {
       counts[group._id] = group.count;
@@ -56,15 +56,20 @@ export class PaperRepository {
    * closed position without an exit amount is skipped: an exit is never invented. `$ne: null` skips both a missing
    * field and an explicit null (what a serde `None` writes), which `$exists: true` would let through.
    */
-  closedAmounts(): AsyncIterable<IClosedAmounts> {
+  closedAmounts(strategy: PaperStrategy): AsyncIterable<IClosedAmounts> {
     return this.positionModel
-      .find({ status: 'closed', exitSolLamports: { $ne: null } }, { entrySolLamports: 1, exitSolLamports: 1, _id: 0 })
+      .find({ ...ofStrategy(strategy), status: 'closed', exitSolLamports: { $ne: null } }, { entrySolLamports: 1, exitSolLamports: 1, _id: 0 })
       .lean<IClosedAmounts[]>()
       .cursor();
   }
 
-  /** The worker's report on every position; null until its first one. */
-  async performance(): Promise<IPerformanceRecord | null> {
-    return this.performanceModel.findById(ALL_POSITIONS_REPORT).lean<IPerformanceRecord>().exec();
+  /** The worker's report on the positions of one strategy; null until its first one. */
+  async performance(strategy: PaperStrategy): Promise<IPerformanceRecord | null> {
+    return this.performanceModel.findById(strategy).lean<IPerformanceRecord>().exec();
   }
+}
+
+/** `null` also matches a missing field: a position older than the filtered strategy is one of the baseline's. */
+function ofStrategy(strategy: PaperStrategy): QueryFilter<IPositionRecord> {
+  return strategy === 'baseline' ? { strategy: { $in: ['baseline', null] } } : { strategy };
 }

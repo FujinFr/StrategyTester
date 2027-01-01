@@ -5,7 +5,7 @@ import type { PositionDetailDto } from '../types';
 import { PositionSummary } from './PositionSummary';
 
 const closed: PositionDetailDto = {
-  id: 'p1', mint: 'MINT/1', status: 'closed', openedAt: '2026-12-01T10:00:05.000Z', closedAt: '2026-12-01T10:20:05.000Z',
+  id: 'p1', mint: 'MINT/1', strategy: 'baseline', status: 'closed', openedAt: '2026-12-01T10:00:05.000Z', closedAt: '2026-12-01T10:20:05.000Z',
   entrySolLamports: '100000000', tokensQty: '3500000000', exitSolLamports: '150000000', exitReason: 'takeProfit', unevaluableReason: null,
   decisionReasons: ['score 82', 'healthy curve'], trades: [],
 };

@@ -17,6 +17,8 @@ pub struct History {
     first_trade_slot: Option<u64>,
     last: Option<Position>,
     mint: Option<Measured<MintAccount>>,
+    /// The filtered strategy of the simulator bought the token: it does so once.
+    pub is_bought: bool,
 }
 
 impl History {
@@ -132,6 +134,7 @@ mod tests {
             curve: "CURVE".into(),
             creator: [1; 32],
             created_at: NOW - 70,
+            is_mayhem: Some(false),
         }
     }
 

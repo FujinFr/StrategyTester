@@ -1,13 +1,17 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 import {
-  EXIT_REASONS, POSITION_STATUSES, UNEVALUABLE_REASONS, type ExitReason, type PositionStatus, type UnevaluableReason,
+  EXIT_REASONS, PAPER_STRATEGIES, POSITION_STATUSES, UNEVALUABLE_REASONS, type ExitReason, type PaperStrategy, type PositionStatus,
+  type UnevaluableReason,
 } from '../../../interfaces/memecoin.types';
 
 @Schema()
 export class PaperPosition extends Document<any> {
   @Prop({ type: String, required: true, description: 'Base58 address of the token mint the position is on' })
   mint: string;
+
+  @Prop({ type: String, enum: PAPER_STRATEGIES, description: 'The simulated portfolio the position belongs to: baseline buys every new token, filtered the ones the filters approve. Absent on the positions older than the filtered one: baseline' })
+  strategy?: PaperStrategy;
 
   @Prop({ type: String, enum: POSITION_STATUSES, required: true, description: 'open, closed, or unevaluable when no price could be computed (never a price of 0)' })
   status: PositionStatus;
@@ -45,5 +49,5 @@ export const PaperPositionSchema = SchemaFactory.createForClass(PaperPosition);
 // One position per signal: a restarted worker that saves the same signal again finds the position it already wrote.
 PaperPositionSchema.index({ mint: 1, signalAt: 1 }, { unique: true });
 // Keyset pagination of GET /positions (newest first, _id breaks the ties): one index per shape of the query.
-PaperPositionSchema.index({ openedAt: -1, _id: -1 });
-PaperPositionSchema.index({ status: 1, openedAt: -1, _id: -1 });
+PaperPositionSchema.index({ strategy: 1, openedAt: -1, _id: -1 });
+PaperPositionSchema.index({ strategy: 1, status: 1, openedAt: -1, _id: -1 });

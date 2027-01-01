@@ -1,13 +1,10 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
-/** `_id` of the only report: every position of the database. */
-export const ALL_POSITIONS_REPORT = 'all';
-
-/** Results of the paper positions (spec §12): one document, computed and replaced by the Rust worker. */
+/** Results of the paper positions (spec §12): one document per strategy, computed and replaced by the Rust worker. */
 @Schema()
 export class PaperPerformance extends Document<any> {
-  @Prop({ type: String, required: true, description: 'Which positions the report covers: "all"' })
+  @Prop({ type: String, required: true, description: 'The strategy whose positions the report covers: baseline or filtered' })
   declare _id: string;
 
   @Prop({ type: Date, required: true, description: 'Instant the results were computed: tells their age' })

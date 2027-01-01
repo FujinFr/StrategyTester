@@ -17,7 +17,7 @@ const portfolio: PortfolioDto = {
   openPositions: 1, closedPositions: 2, unevaluablePositions: 1, unrealizedPnlLamports: null, maxDrawdownPct: null,
 };
 const position = (n: number, status: PositionStatus = 'closed', exit: string | null = '78000000'): PositionDto => ({
-  id: `id${n}`, mint: `Mint${n}AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`, status, openedAt: '2026-12-01T10:00:00.000Z',
+  id: `id${n}`, mint: `Mint${n}AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`, strategy: 'baseline', status, openedAt: '2026-12-01T10:00:00.000Z',
   closedAt: exit === null ? null : '2026-12-01T10:30:00.000Z', entrySolLamports: '100000000', tokensQty: '3000000000',
   exitSolLamports: exit, exitReason: exit === null ? null : 'stopLoss', unevaluableReason: null, decisionReasons: [],
 });
@@ -106,10 +106,23 @@ describe('PortfolioPage', () => {
     fetchPositions.mockResolvedValue(page([position(1)]));
     renderPage('/memecoin/portfolio?status=closed');
     await screen.findByRole('table', { name: 'Positions' });
-    expect(fetchPositions).toHaveBeenCalledWith({ status: 'closed', cursor: undefined });
+    expect(fetchPositions).toHaveBeenCalledWith({ strategy: 'baseline', status: 'closed', cursor: undefined });
     await userEvent.selectOptions(screen.getByLabelText('Status'), 'unevaluable');
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/portfolio?status=unevaluable'));
-    expect(fetchPositions).toHaveBeenLastCalledWith({ status: 'unevaluable', cursor: undefined });
+    expect(fetchPositions).toHaveBeenLastCalledWith({ strategy: 'baseline', status: 'unevaluable', cursor: undefined });
+  });
+
+  it('the strategy is chosen in the URL, keeps the status filter, and changes both the portfolio and the list', async () => {
+    fetchPortfolio.mockResolvedValue(portfolio);
+    fetchPositions.mockResolvedValue(page([position(1)]));
+    renderPage('/memecoin/portfolio?status=closed');
+    expect(await screen.findByRole('button', { name: 'Buy everything' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Filtered' }));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/memecoin/portfolio?status=closed&strategy=filtered'));
+    expect(fetchPortfolio).toHaveBeenLastCalledWith('filtered');
+    expect(fetchPositions).toHaveBeenLastCalledWith({ strategy: 'filtered', status: 'closed', cursor: undefined });
+    await userEvent.click(screen.getByRole('button', { name: 'Filtered' }));
+    expect(screen.getByRole('button', { name: 'Filtered' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('an unknown status in the URL means no filter', async () => {
@@ -117,7 +130,7 @@ describe('PortfolioPage', () => {
     fetchPositions.mockResolvedValue(page([]));
     renderPage('/memecoin/portfolio?status=bogus');
     await screen.findByText(/^No position\./);
-    expect(fetchPositions).toHaveBeenCalledWith({ status: undefined, cursor: undefined });
+    expect(fetchPositions).toHaveBeenCalledWith({ strategy: 'baseline', status: undefined, cursor: undefined });
   });
 
   it('"Load more" asks the next cursor and appends', async () => {
@@ -127,7 +140,7 @@ describe('PortfolioPage', () => {
     await screen.findByRole('table', { name: 'Positions' });
     await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
     await waitFor(() => expect(rowsOf()).toHaveLength(2));
-    expect(fetchPositions).toHaveBeenLastCalledWith({ status: undefined, cursor: 'c1' });
+    expect(fetchPositions).toHaveBeenLastCalledWith({ strategy: 'baseline', status: undefined, cursor: 'c1' });
   });
 
   it('opening a position goes to its detail, the id encoded, the filter handed over for the way back', async () => {
@@ -138,7 +151,7 @@ describe('PortfolioPage', () => {
     await screen.findByRole('table', { name: 'Positions' });
     await userEvent.click(within(rowsOf()[0]!).getByRole('button'));
     expect(await screen.findByTestId('detail-id')).toHaveTextContent('a/b');
-    expect(screen.getByTestId('detail-state')).toHaveTextContent('{"status":"closed"}');
+    expect(screen.getByTestId('detail-state')).toHaveTextContent('{"strategy":"baseline","status":"closed"}');
   });
 
   it('each failing query shows its own error, the other part still renders', async () => {

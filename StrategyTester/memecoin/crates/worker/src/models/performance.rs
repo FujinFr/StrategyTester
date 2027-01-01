@@ -8,11 +8,8 @@ use serde::{Deserialize, Serialize};
 use std::num::NonZeroU64;
 
 use super::curve_snapshot::decimal128_to_u64;
-use super::paper::secs_from_date;
+use super::paper::{PaperStrategy, secs_from_date};
 use crate::utils::mongo::date;
-
-/// `_id` of the only report: every position of the database.
-pub const ALL_POSITIONS: &str = "all";
 
 /// The largest integer a JS number holds exactly (2^53 − 1).
 const JS_MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
@@ -23,6 +20,9 @@ const DECIMAL128_MAX: i128 = 10_i128.pow(34) - 1;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PositionResultDoc {
+    /// Only checked: an unknown strategy makes the position unreadable.
+    #[serde(default, rename = "strategy")]
+    _strategy: PaperStrategy,
     status: String,
     opened_at: bson::DateTime,
     closed_at: Option<bson::DateTime>,
@@ -58,10 +58,11 @@ fn execution(at: bson::DateTime, sol_lamports: Decimal128) -> Option<Execution> 
     })
 }
 
-/// The one document of `paperperformances`.
+/// The results of one strategy, in `paperperformances`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PaperPerformanceDoc {
+    /// The name of the strategy.
     #[serde(rename = "_id")]
     pub id: String,
     pub computed_at: bson::DateTime,
@@ -88,6 +89,7 @@ pub struct PaperPerformanceDoc {
 impl PaperPerformanceDoc {
     /// `unreadable`: how many stored positions had to be left out of `performance`.
     pub fn new(
+        strategy: PaperStrategy,
         performance: &Performance,
         initial_capital_lamports: NonZeroU64,
         unreadable: u64,
@@ -95,7 +97,7 @@ impl PaperPerformanceDoc {
     ) -> Self {
         let counts = &performance.counts;
         Self {
-            id: ALL_POSITIONS.to_owned(),
+            id: strategy.as_str().to_owned(),
             computed_at: date(computed_at),
             initial_capital_lamports: decimal(initial_capital_lamports.get()),
             open_positions: number(counts.open),
@@ -244,7 +246,7 @@ mod tests {
         };
         let now: DateTime<Utc> = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
         let loss = summarize(&[closed(40)], CAPITAL);
-        let loss = PaperPerformanceDoc::new(&loss, CAPITAL, 3, now);
+        let loss = PaperPerformanceDoc::new(PaperStrategy::Filtered, &loss, CAPITAL, 3, now);
         assert_eq!(loss.net_pnl_lamports.to_string(), "-60");
         assert_eq!(loss.expectancy_lamports.unwrap().to_string(), "-60");
         assert_eq!(loss.profit_factor_bps, Some(0));
@@ -252,10 +254,16 @@ mod tests {
         assert_eq!((loss.closed_positions, loss.unreadable_positions), (1, 3));
         assert!(loss.is_sample_too_small);
 
-        let empty = PaperPerformanceDoc::new(&summarize(&[], CAPITAL), CAPITAL, 0, now);
+        let empty = PaperPerformanceDoc::new(
+            PaperStrategy::Baseline,
+            &summarize(&[], CAPITAL),
+            CAPITAL,
+            0,
+            now,
+        );
         let empty: Document = bson::to_document(&empty).unwrap();
         assert_eq!(empty.get("winRateBps"), Some(&Bson::Null));
-        assert_eq!(empty.get_str("_id"), Ok("all"));
+        assert_eq!(empty.get_str("_id"), Ok("baseline"));
         assert_eq!(empty.get_i64("minClosedPositions"), Ok(100));
     }
 

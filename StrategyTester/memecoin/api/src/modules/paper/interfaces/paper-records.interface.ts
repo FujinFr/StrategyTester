@@ -1,10 +1,12 @@
 // What the repository hands back: plain objects (`lean()`), not Mongoose documents.
 import type { Types } from 'mongoose';
-import type { ExitReason, PositionStatus, TradeSide, UnevaluableReason } from '../../../interfaces/memecoin.types';
+import type { ExitReason, PaperStrategy, PositionStatus, TradeSide, UnevaluableReason } from '../../../interfaces/memecoin.types';
 
 export interface IPositionRecord {
   _id: Types.ObjectId;
   mint: string;
+  /** Absent on a position older than the filtered strategy. */
+  strategy?: PaperStrategy;
   status: PositionStatus;
   openedAt: Date;
   closedAt?: Date;

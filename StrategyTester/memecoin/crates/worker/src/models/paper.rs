@@ -7,12 +7,37 @@ use serde::{Deserialize, Serialize};
 
 use super::curve_snapshot::u64_to_decimal128;
 
+/// Which of the simulated portfolios a position belongs to. Each has its own results.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PaperStrategy {
+    /// Buys every new token. Also what a position without the field is: it was the only strategy.
+    #[default]
+    Baseline,
+    /// Buys the tokens the filters approve, once each.
+    Filtered,
+}
+
+impl PaperStrategy {
+    pub const ALL: [PaperStrategy; 2] = [PaperStrategy::Baseline, PaperStrategy::Filtered];
+
+    /// As stored in `paperpositions.strategy`; also the `_id` of its report.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PaperStrategy::Baseline => "baseline",
+            PaperStrategy::Filtered => "filtered",
+        }
+    }
+}
+
 /// The part of a `paperpositions` document written when the position opens. The fields of the end
 /// (`closedAt`, `exitSolLamports`, `exitReason`, `unevaluableReason`) are absent until then.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PaperPositionDoc {
     pub mint: String,
+    #[serde(default)]
+    pub strategy: PaperStrategy,
     pub signal_at: bson::DateTime,
     pub opened_at: bson::DateTime,
     pub entry_sol_lamports: Decimal128,
@@ -21,9 +46,16 @@ pub struct PaperPositionDoc {
 }
 
 impl PaperPositionDoc {
-    pub fn new(mint: &str, signal_at: u64, entry: &Fill, decision_reasons: &[String]) -> Self {
+    pub fn new(
+        mint: &str,
+        strategy: PaperStrategy,
+        signal_at: u64,
+        entry: &Fill,
+        decision_reasons: &[String],
+    ) -> Self {
         Self {
             mint: mint.to_owned(),
+            strategy,
             signal_at: date_from_secs(signal_at),
             opened_at: date_from_secs(entry.at),
             entry_sol_lamports: u64_to_decimal128(entry.sol_lamports),
@@ -128,7 +160,13 @@ mod tests {
 
     #[test]
     fn a_position_has_the_entity_field_names_and_values() {
-        let position = PaperPositionDoc::new("M", 1_800_000_000, &fill(), &["new token".into()]);
+        let position = PaperPositionDoc::new(
+            "M",
+            PaperStrategy::Filtered,
+            1_800_000_000,
+            &fill(),
+            &["new token".into()],
+        );
         let doc = bson::to_document(&position).unwrap();
         assert_eq!(
             keys(&doc),
@@ -138,6 +176,7 @@ mod tests {
                 "mint",
                 "openedAt",
                 "signalAt",
+                "strategy",
                 "tokensQty"
             ]
         );
@@ -145,6 +184,16 @@ mod tests {
         assert_eq!(millis("signalAt"), 1_800_000_000_000);
         assert_eq!(millis("openedAt"), 1_800_000_005_000);
         assert_eq!(position.tokens_qty.to_string(), u64::MAX.to_string());
+        for strategy in PaperStrategy::ALL {
+            assert_eq!(
+                bson::to_bson(&strategy).unwrap().as_str(),
+                Some(strategy.as_str())
+            );
+        }
+        let mut before_the_field: bson::Document = doc;
+        before_the_field.remove("strategy");
+        let read: PaperPositionDoc = bson::from_document(before_the_field).unwrap();
+        assert_eq!(read.strategy, PaperStrategy::Baseline);
     }
 
     #[test]

@@ -161,6 +161,31 @@ fn a_token_started_while_disconnected_waits_for_the_connection() {
 // ── subscription answers ───────────────────────────────────────────────────────────────────
 
 #[test]
+fn a_token_given_more_time_outlives_its_first_deadline_then_ends_once() {
+    let t0 = Instant::now();
+    let mut tracker = following(t0);
+    let first: Instant = tracker.next_deadline().unwrap();
+    assert!(!tracker.extend("unknown", t0, WINDOW * 2));
+    assert_eq!(tracker.stats().extend_missed, 1);
+    assert!(tracker.extend(MINT, t0, ms(1)));
+    assert_eq!(
+        tracker.next_deadline(),
+        Some(first),
+        "never brought forward"
+    );
+    assert!(tracker.extend(MINT, first - ms(1), ms(5_001)));
+    assert!(tracker.on_tick(first).is_empty());
+    assert_eq!(tracker.live(), 1);
+    assert_eq!(tracker.next_deadline(), Some(first + ms(5_000)));
+    assert_eq!(
+        tracker.on_tick(first + ms(5_000)).len(),
+        1,
+        "one unsubscribe"
+    );
+    assert_eq!((tracker.live(), tracker.stats().expired), (0, 1));
+}
+
+#[test]
 fn an_ack_that_arrives_after_the_window_is_unsubscribed_at_once() {
     let t0 = Instant::now();
     let (mut tracker, request_id) = pending(t0);

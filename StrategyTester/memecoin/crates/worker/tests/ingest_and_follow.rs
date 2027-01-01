@@ -8,7 +8,7 @@ use std::time::Duration;
 use common::helius::{FakeHelius, HeliusOptions, curve_account, feed_config, notification};
 use common::snapshots::FakeSnapshotSink;
 use common::{FakeSink, Script, address, config_for, create_event, fake_server, wait_until};
-use memecoin_worker::handlers::{FeedReport, ingest_and_follow};
+use memecoin_worker::handlers::{FeedReport, ingest_and_follow, start_channel};
 use memecoin_worker::integrations::pumpfun::curve_address;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -45,7 +45,15 @@ impl Worker {
                 (feed_config(helius.url()), tokens.clone(), cancel.clone());
             let snapshots = Arc::new(snapshots.clone());
             tokio::spawn(async move {
-                ingest_and_follow(&config_for(addr), tokens, feed, snapshots, &cancel).await
+                ingest_and_follow(
+                    &config_for(addr),
+                    tokens,
+                    feed,
+                    snapshots,
+                    start_channel(16),
+                    &cancel,
+                )
+                .await
             })
         };
         Self {
@@ -127,7 +135,15 @@ async fn a_dead_helius_never_stops_the_storing_of_tokens() {
         let feed = feed_config(format!("ws://{closed_port}"));
         let snapshots = Arc::new(FakeSnapshotSink::default());
         tokio::spawn(async move {
-            ingest_and_follow(&config_for(addr), tokens, feed, snapshots, &cancel).await
+            ingest_and_follow(
+                &config_for(addr),
+                tokens,
+                feed,
+                snapshots,
+                start_channel(16),
+                &cancel,
+            )
+            .await
         })
     };
 

@@ -1,7 +1,13 @@
 // Pure helpers of the paper-trading pages: labels, status filter ⇄ URL, exact signed SOL amounts.
+import { queryString } from '@/common/api/query-string';
 import { formatSol } from './amounts';
 import { mergePages } from './pages';
-import { POSITION_STATUSES, type ExitReason, type PositionDto, type PositionStatus, type UnevaluableReason } from '../types';
+import { PAPER_STRATEGIES, POSITION_STATUSES, type ExitReason, type PaperStrategy, type PositionDto, type PositionStatus, type UnevaluableReason } from '../types';
+
+export const PAPER_STRATEGY_LABELS: Record<PaperStrategy, string> = {
+  baseline: 'Buy everything',
+  filtered: 'Filtered',
+};
 
 export const POSITION_STATUS_LABELS: Record<PositionStatus, string> = {
   open: 'Open',
@@ -37,6 +43,11 @@ export function parsePositionStatus(value: string | null): PositionStatus | unde
   return POSITION_STATUSES.find((status) => status === value);
 }
 
+/** The `strategy` search param; undefined for anything unknown. */
+export function parsePaperStrategy(value: string | null): PaperStrategy | undefined {
+  return PAPER_STRATEGIES.find((strategy) => strategy === value);
+}
+
 /** A lamport amount as the API sends it (u64 decimal string) and a signed one (a PnL). */
 const AMOUNT = /^\d{1,20}$/;
 const SIGNED_INTEGER = /^-?\d{1,20}$/;
@@ -51,10 +62,14 @@ export function formatSignedSol(lamports: string, digits = 4): string {
   return `${negative ? '−' : '+'}${text}`;
 }
 
+/** A signed lamport string as an exact integer; null when unreadable (BigInt would throw). */
+export function parseSignedLamports(lamports: string): bigint | null {
+  return SIGNED_INTEGER.test(lamports) ? BigInt(lamports) : null;
+}
+
 /** Sign of a signed lamport string (-1, 0, 1), for a StatTile tone; unreadable → 0. */
 export function signOfLamports(lamports: string): number {
-  if (!SIGNED_INTEGER.test(lamports)) return 0;
-  const value = BigInt(lamports);
+  const value: bigint = parseSignedLamports(lamports) ?? 0n;
   return value > 0n ? 1 : value < 0n ? -1 : 0;
 }
 
@@ -67,16 +82,23 @@ export function positionPnl(position: Pick<PositionDto, 'entrySolLamports' | 'ex
 
 /** What the portfolio page tells the detail page through the router state: the filter of the list the user came from. */
 export interface PositionLocationState {
+  strategy?: PaperStrategy;
   status?: PositionStatus;
 }
 
 export const PORTFOLIO_PATH = '/memecoin/portfolio';
 
-/** The portfolio URL "back" goes to: with the status filter the user came from, or the bare page for a direct visit or a foreign state. */
+/** The portfolio URL "back" goes to: with the strategy and the status the user came from, or the bare page for a direct visit or a foreign state. */
 export function portfolioPath(state: unknown): string {
-  const raw: unknown = typeof state === 'object' && state !== null ? (state as Partial<PositionLocationState>).status : undefined;
-  const status: PositionStatus | undefined = parsePositionStatus(typeof raw === 'string' ? raw : null);
-  return status === undefined ? PORTFOLIO_PATH : `${PORTFOLIO_PATH}?status=${status}`;
+  const from: Record<string, unknown> = typeof state === 'object' && state !== null ? { ...state } : {};
+  const query: string = queryString({
+    strategy: parsePaperStrategy(textOf(from.strategy)), status: parsePositionStatus(textOf(from.status)),
+  });
+  return `${PORTFOLIO_PATH}${query}`;
+}
+
+function textOf(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
 }
 
 /** All the loaded pages as one list, a position kept once. */

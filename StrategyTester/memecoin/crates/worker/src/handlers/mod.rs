@@ -17,7 +17,8 @@
 //! results up to date.
 //!
 //! `AnalysedTokens` and `AnalysedCurves` copy both flows to `analysis::run_analysis`, which reads the
-//! trades of the promising tokens and gives every token a verdict (filters, score).
+//! trades of the promising tokens and gives every token a verdict (filters, score). With `PAPER_ENABLED=true`,
+//! `FilteredBuys` buys the approved ones in a second simulated portfolio, compared with the first.
 //!
 //! `tweets::run_tweet_verifications` answers the verifications asked through the API, on its own.
 //!
@@ -35,6 +36,7 @@
 mod analysis;
 mod analysis_sink;
 mod curve_feed;
+mod filtered_buys;
 mod follow;
 mod ingest;
 mod market_hype;
@@ -59,9 +61,10 @@ pub use analysis_sink::{
     ANALYSIS_QUEUE, AnalysedCurves, AnalysedTokens, AnalysisEvent, AnalysisSender, analysis_channel,
 };
 pub use curve_feed::{
-    FeedConfig, FeedReport, FeedStats, PING_EVERY, PONG_TIMEOUT, START_QUEUE, SUMMARY_EVERY,
-    StartRequest, TrackerHandle, WRITE_QUEUE, run_curve_feed, start_channel,
+    FeedConfig, FeedReport, FeedStats, FollowRequest, PING_EVERY, PONG_TIMEOUT, START_QUEUE,
+    SUMMARY_EVERY, StartRequest, TrackerHandle, WRITE_QUEUE, run_curve_feed, start_channel,
 };
+pub use filtered_buys::{FILTERED_REASON, FilteredBuys};
 pub use follow::ingest_and_follow;
 pub use ingest::{IngestConfig, SINK_ATTEMPTS, SINK_TIMEOUT, SUBSCRIBE_NEW_TOKEN, run_ingestion};
 pub use market_hype::{HYPE_EVERY, HypeFailure, refresh_hype, run_market_hype};

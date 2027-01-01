@@ -2,16 +2,18 @@
 //! No business rule here: it only starts things and stops them.
 
 use anyhow::{Context, Result};
+use memecoin_core::ValidPaperConfig;
 use memecoin_worker::config::{
     AnalysisSettings, FIRST_VERDICT_SECS, PaperSettings, Settings, SnapshotSettings, TweetSettings,
     WebhookSettings, without_secrets, ws_host_for_logs,
 };
 use memecoin_worker::handlers::{
-    ANALYSIS_QUEUE, AnalysedCurves, AnalysedTokens, AnalysisConfig, AnalysisSender, FeedConfig,
-    IngestConfig, LinkedTweetRequests, PaperStats, SIGNAL_QUEUE, SINK_TIMEOUT, SignalSender,
-    SignalSink, analysis_channel, ingest_and_follow, run_analysis, run_ingestion, run_market_hype,
-    run_paper, run_performance, run_reputations, run_tweet_verifications, run_wallet_events,
-    run_webhook_sync, run_x_accounts, signal_channel,
+    ANALYSIS_QUEUE, AnalysedCurves, AnalysedTokens, AnalysisConfig, AnalysisEvent, AnalysisSender,
+    FeedConfig, FilteredBuys, FollowRequest, IngestConfig, LinkedTweetRequests, PaperStats,
+    SIGNAL_QUEUE, SINK_TIMEOUT, START_QUEUE, SignalSender, SignalSink, TrackerHandle,
+    analysis_channel, ingest_and_follow, run_analysis, run_ingestion, run_market_hype, run_paper,
+    run_performance, run_reputations, run_tweet_verifications, run_wallet_events, run_webhook_sync,
+    run_x_accounts, signal_channel, start_channel,
 };
 use memecoin_worker::integrations::choose_tls_provider;
 use memecoin_worker::integrations::helius_webhooks::{HELIUS_WEBHOOKS_URL, HeliusWebhooks};
@@ -22,7 +24,7 @@ use memecoin_worker::integrations::solana_rpc::RpcClient;
 use memecoin_worker::repositories::{
     MongoAssessmentStore, MongoHypeStore, MongoPaperStore, MongoPerformanceStore,
     MongoReputationStore, MongoSnapshotWriter, MongoTokenSink, MongoTweetStore, MongoWalletJobs,
-    MongoWatchedWallets, MongoXAccountStore, Readiness, WaitSchedule,
+    MongoWatchedWallets, MongoXAccountStore, PaperSignal, Readiness, WaitSchedule,
     unique_assessment_index_exists, unique_mint_index_exists, unique_paper_indexes_exist,
     unique_snapshot_index_exists, unique_tweet_request_index_exists,
     unique_wallet_trade_index_exists, wait_until_ready,
@@ -35,6 +37,7 @@ use mongodb::options::ClientOptions;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info};
@@ -143,6 +146,7 @@ async fn main() -> Result<()> {
         sink_breaker: BreakerConfig::default(),
         sink_timeout: SINK_TIMEOUT,
     };
+    let simulation: Option<ValidPaperConfig> = settings.paper.map(|paper| paper.simulation);
     let (signals, paper) = match settings.paper {
         None => (None, None),
         Some(paper) => {
@@ -167,15 +171,24 @@ async fn main() -> Result<()> {
         .tweets
         .map(|tweets| start_tweets(&database, tweets, &cancel))
         .transpose()?;
+    let (tracker, requests): (TrackerHandle, mpsc::Receiver<FollowRequest>) =
+        start_channel(START_QUEUE);
+    let buys: Option<FilteredBuys> = signals
+        .clone()
+        .zip(simulation)
+        .map(|(signals, simulation)| FilteredBuys::new(signals, tracker.clone(), &simulation));
+    let is_buying_on_verdicts: bool = buys.is_some() && settings.analysis.is_some();
     let (analysis_events, analysis) = match (settings.analysis, &settings.snapshots) {
         (Some(analysis), Some(snapshots)) => {
-            let (events, task) = start_analysis(&database, analysis, snapshots, &cancel)?;
+            let (events, task) = start_analysis(&database, analysis, snapshots, buys, &cancel)?;
             (Some(events), Some(task))
         }
         _ => (None, None),
     };
-    let tokens = SignalSink::new(MongoTokenSink::new(&database), signals);
-    let tokens = AnalysedTokens::new(tokens, analysis_events.clone());
+    let tokens: SignalSink<MongoTokenSink> =
+        SignalSink::new(MongoTokenSink::new(&database), signals);
+    let tokens: AnalysedTokens<SignalSink<MongoTokenSink>> =
+        AnalysedTokens::new(tokens, analysis_events.clone());
     match &settings.snapshots {
         None => run_ingestion(&config, &tokens, &cancel).await,
         Some(snapshots) => {
@@ -184,9 +197,17 @@ async fn main() -> Result<()> {
                 settings.reconnect_min,
                 settings.reconnect_max,
             );
-            let writer = MongoSnapshotWriter::new(&database, snapshots.raw_life);
-            let curves = AnalysedCurves::new(writer, analysis_events);
-            ingest_and_follow(&config, tokens, feed, Arc::new(curves), &cancel).await;
+            let feed: FeedConfig = if is_buying_on_verdicts {
+                feed.past_the_last_verdict()
+            } else {
+                feed
+            };
+            let writer: MongoSnapshotWriter =
+                MongoSnapshotWriter::new(&database, snapshots.raw_life);
+            let curves: AnalysedCurves<MongoSnapshotWriter> =
+                AnalysedCurves::new(writer, analysis_events);
+            let follow = (tracker, requests);
+            ingest_and_follow(&config, tokens, feed, Arc::new(curves), follow, &cancel).await;
         }
     }
     if let Some(task) = analysis {
@@ -218,9 +239,10 @@ fn start_paper(
     settings: PaperSettings,
     cancel: &CancellationToken,
 ) -> (SignalSender, JoinHandle<()>) {
-    let (sender, signals) = signal_channel(SIGNAL_QUEUE);
-    let store = MongoPaperStore::new(database);
-    let results = MongoPerformanceStore::new(database);
+    let (sender, signals): (SignalSender, mpsc::Receiver<PaperSignal>) =
+        signal_channel(SIGNAL_QUEUE);
+    let store: MongoPaperStore = MongoPaperStore::new(database);
+    let results: MongoPerformanceStore = MongoPerformanceStore::new(database);
     let stop: CancellationToken = cancel.clone();
     let simulation: JoinHandle<PaperStats> =
         tokio::spawn(async move { run_paper(store, settings.simulation, signals, &stop).await });
@@ -229,7 +251,7 @@ fn start_paper(
         run_performance(results, settings.initial_capital_lamports, &stop).await;
     });
     // Watched by another task, so that a crash is logged when it happens and not at the stop.
-    let task = tokio::spawn(async move {
+    let task: JoinHandle<()> = tokio::spawn(async move {
         let simulation = async {
             if let Err(e) = simulation.await {
                 error!(error = %e, "the paper trading died: tokens and curves are still stored");
@@ -250,11 +272,13 @@ fn start_analysis(
     database: &Database,
     settings: AnalysisSettings,
     snapshots: &SnapshotSettings,
+    buys: Option<FilteredBuys>,
     cancel: &CancellationToken,
 ) -> Result<(AnalysisSender, JoinHandle<()>)> {
-    let (sender, events) = analysis_channel(ANALYSIS_QUEUE);
-    let store = MongoAssessmentStore::new(database);
-    let chain =
+    let (sender, events): (AnalysisSender, mpsc::Receiver<AnalysisEvent>) =
+        analysis_channel(ANALYSIS_QUEUE);
+    let store: MongoAssessmentStore = MongoAssessmentStore::new(database);
+    let chain: RpcClient =
         RpcClient::new(settings.helius_http_url).context("cannot create the HTTP client")?;
     let config = AnalysisConfig {
         schedule: Schedule {
@@ -268,9 +292,9 @@ fn start_analysis(
     };
     let stop: CancellationToken = cancel.clone();
     let verdicts: JoinHandle<()> =
-        tokio::spawn(async move { run_analysis(config, chain, store, events, &stop).await });
+        tokio::spawn(async move { run_analysis(config, chain, store, buys, events, &stop).await });
     // Watched by another task, so that a crash is logged when it happens and not at the stop.
-    let task = tokio::spawn(async move {
+    let task: JoinHandle<()> = tokio::spawn(async move {
         if let Err(e) = verdicts.await {
             error!(error = %e, "the analysis died: tokens and curves are still stored");
         }

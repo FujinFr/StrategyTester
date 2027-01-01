@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use memecoin_core::{CurveState, ExitReason};
 
 use super::*;
+use crate::models::PaperStrategy;
 
 const SIGNAL_AT: u64 = 1_800_000_000;
 
@@ -101,6 +102,7 @@ fn point(after: u64, sol: u64) -> CurvePoint {
 fn signal(mint: &str) -> PaperSignal {
     PaperSignal {
         mint: mint.into(),
+        strategy: PaperStrategy::Baseline,
         at: SIGNAL_AT,
         reasons: vec!["test".into()],
     }
