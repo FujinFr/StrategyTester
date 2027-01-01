@@ -21,3 +21,6 @@ export interface IFundingEffect {
 export type TFundingReport =
   | { strategy: IFundingEffect; buyAndHold: IFundingEffect; error: null }
   | { strategy: null; buyAndHold: null; error: string };
+
+/** What the payments of a window are computed from, or why it is not known. */
+export type TFundedMarket = { market: IFundedMarket; error: null } | { market: null; error: string };

@@ -175,3 +175,33 @@ export interface PortfolioResponse {
   /** The capital split equally between the tested rules, never rebalanced; null when none was tested. */
   combined: { metrics: Pick<MetricsDto, 'totalReturnPct' | 'maxDDPct' | 'sharpe'>, equity: EquityPoint[] } | null
 };
+
+// ── Regular purchases ─────────────────────────────────────────────────────────
+
+/** POST /api/backtest/dca (mirror of DcaDto). */
+export interface DcaRequest extends Omit<MarketRequest, 'initialCapital'> {
+  /** Put in at each purchase, costs included. */
+  amount: number,
+  everyDays: number
+};
+
+/** Mirror of DcaOutcomeDto. */
+export interface DcaOutcome {
+  finalValue: number,
+  totalReturnPct: number,
+  /** Each purchase counted from its own date; null under 30 days. */
+  annualReturnPct: number | null,
+  /** Furthest below the money put in so far. */
+  worstLossPct: number,
+  averagePrice: number | null
+};
+
+/** Mirror of DcaResponseDto. In `funding`, `strategy` is the plan and `buyAndHold` the lump sum. */
+export interface DcaResponse {
+  invested: number,
+  purchases: number,
+  plan: DcaOutcome,
+  lumpSum: DcaOutcome,
+  curve: { time: number, invested: number, value: number }[],
+  funding: Funding
+};

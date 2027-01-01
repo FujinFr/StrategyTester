@@ -91,6 +91,10 @@ Toutes les périodes d'une règle sont raccourcies et allongées de 10, 20 et 30
 
 Le même écran teste aussi la règle, sans la changer, sur chaque moitié des dates, à côté de « acheter et garder ». Une règle qui ne gagne que sur une moitié doit peut-être son résultat au marché de ce moment-là.
 
+### Investir régulièrement
+
+L'écran « Invest regularly » rejoue des achats du même montant, tous les jours, toutes les semaines, toutes les 2 semaines ou tous les 30 jours, quel que soit le prix. Il montre l'argent versé, la valeur finale, le prix moyen payé, la pire perte par rapport à l'argent déjà versé et le rendement par an, où chaque achat compte depuis sa propre date. Le tout à côté de la même somme placée en une fois le premier jour.
+
 ### Ce qui rend le calcul sérieux
 
 - **Pas de triche avec le futur** : une décision n'utilise que les bougies déjà connues, et elle est exécutée à l'ouverture de la bougie suivante.
