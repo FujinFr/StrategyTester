@@ -5,6 +5,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
 import { mongo } from 'mongoose';
 import request from 'supertest';
+import { MAX_MAILS_PER_ADDRESS } from '../../src/modules/auth/utils/limit-mails';
 import { isDockerAvailable } from '../utils/docker';
 import { createTestApp } from '../utils/test-app';
 import { PUBLIC_URL } from '../utils/test-env';
@@ -176,6 +177,17 @@ if (!docker) {
       expect(again.status).toBe(200);
       expect(again.body.token).toBeNull();
       expect(await smtp.linkMatching(/\/forgot-password$/)).toBe(`${PUBLIC_URL}/forgot-password`);
+
+      // asked again and again: the answer stays the same, the mailbox is spared
+      for (let i = 0; i < MAX_MAILS_PER_ADDRESS + 2; i++) {
+        expect((await send('/request-password-reset', { email: 'mail@example.com', redirectTo: `${PUBLIC_URL}/reset-password` })).status).toBe(200);
+      }
+      // the mails leave after the answers: wait for the last one allowed, then long enough to see one too many
+      for (let i = 0; i < 50 && smtp.countLinks(/\/reset-password\//) < MAX_MAILS_PER_ADDRESS; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(smtp.countLinks(/\/reset-password\//)).toBe(MAX_MAILS_PER_ADDRESS);
     } finally {
       await mailing.close();
       smtp.close();
@@ -187,6 +199,7 @@ interface SmtpSink {
   port: number;
   /** The first link received that matches, waiting for it a few seconds. */
   linkMatching(pattern: RegExp): Promise<string>;
+  countLinks(pattern: RegExp): number;
   close(): void;
 }
 
@@ -221,6 +234,7 @@ async function startSmtpSink(): Promise<SmtpSink> {
       }
       throw new Error(`no link matching ${pattern} in: ${received}`);
     },
+    countLinks: (pattern) => links().filter((link) => pattern.test(link)).length,
     close() {
       sockets.forEach((socket) => socket.destroy());
       server.close();

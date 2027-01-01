@@ -12,6 +12,7 @@ import { ContactsRepository } from '../../contacts/repositories/contacts.reposit
 import { AUTH_RUNTIME, CLIENT_IP_HEADER } from '../auth.constants';
 import type { IAuthRuntime } from '../interfaces/auth.interface';
 import { buildAuthOptions, type IAuthSettings } from '../utils/auth-options';
+import { limitMails } from '../utils/limit-mails';
 
 export const authRuntimeProvider: FactoryProvider<Promise<IAuthRuntime>> = {
   provide: AUTH_RUNTIME,
@@ -61,12 +62,13 @@ function credentials(clientId: string | undefined, clientSecret: string | undefi
 function mailSenderOf(config: ConfigService<Env, true>): SendMail | undefined {
   const url: string | undefined = config.get('SMTP_URL', { infer: true });
   const from: string | undefined = config.get('MAIL_FROM', { infer: true });
-  return url === undefined || from === undefined ? undefined : inBackground(createMailSender(url, from));
+  if (url === undefined || from === undefined) return undefined;
+  const logger = new Logger('Mail');
+  return inBackground(limitMails(createMailSender(url, from), () => logger.warn('mail dropped: too many of this kind to one address')), logger);
 }
 
 /** The answer never waits for the mail: its delay would tell which addresses have an account. */
-function inBackground(send: SendMail): SendMail {
-  const logger = new Logger('Mail');
+function inBackground(send: SendMail, logger: Logger): SendMail {
   return async (mail) => {
     // the SMTP code only: the message of the error can hold the address
     send(mail).catch((error: unknown) => logger.error(`mail not sent (${(error as { code?: string }).code ?? 'unknown'})`));
