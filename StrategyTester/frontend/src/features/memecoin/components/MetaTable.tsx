@@ -23,7 +23,8 @@ export function MetaTable({ metas, onSelect }: MetaTableProps) {
     {
       id: 'examples', header: 'Examples',
       cell: ({ examples }) => (
-        <Stack>{examples.map((token) => <div key={token.mint}><TokenLinkCell token={token} onSelect={onSelect} /></div>)}</Stack>
+        // a phone would squeeze the names to one word per line, and the rows would be mostly empty
+        <Stack sx={{ minWidth: 220 }}>{examples.map((token) => <div key={token.mint}><TokenLinkCell token={token} onSelect={onSelect} /></div>)}</Stack>
       ),
     },
   ];
