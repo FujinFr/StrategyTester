@@ -17,6 +17,7 @@ function renderPage() {
       <Routes>
         <Route path="/backtest/rule" element={<RuleBacktestPage />} />
         <Route path="/results" element={<ResultsStub />} />
+        <Route path="/backtest/:tool" element={<ResultsStub />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -137,6 +138,17 @@ describe('RuleBacktestPage', () => {
     fireEvent.change(screen.getByLabelText('Rule'), { target: { value: '{ "version": 1, "long": {} }' } });
     expect(screen.getByText(/^long: every/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /run the backtest/i })).not.toBeInTheDocument();
+  });
+
+  it.each([/compare several assets/i, /combine with other strategies/i])('%s opens with the rule as corrected by the user', async (name) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(200, { rule, attempts: 1 }));
+    const user = userEvent.setup();
+    renderPage();
+    await translate(user);
+    const field = await screen.findByLabelText<HTMLTextAreaElement>('Rule');
+    fireEvent.change(field, { target: { value: field.value.replace('30', '50') } });
+    await user.click(screen.getByRole('button', { name }));
+    expect(JSON.parse(screen.getByTestId('results-state').textContent ?? '').rule.long.right.period).toBe(50);
   });
 
   it('keeps the rule written by the user when a sentence is typed and the AI fails', async () => {
