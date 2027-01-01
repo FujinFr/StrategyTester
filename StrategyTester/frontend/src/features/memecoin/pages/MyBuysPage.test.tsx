@@ -92,7 +92,7 @@ describe('MyBuysPage', () => {
   it('says when there is none, and shows a failure as an error', async () => {
     fetchWatchedWallets.mockResolvedValueOnce({ items: [], nextCursor: null });
     const { unmount } = renderPage();
-    expect(await screen.findByText('No tracked wallet.')).toBeInTheDocument();
+    expect(await screen.findByText(/^No tracked wallet\./)).toBeInTheDocument();
     unmount();
     fetchWatchedWallets.mockRejectedValue(new HttpError(500, 'boom'));
     renderPage();

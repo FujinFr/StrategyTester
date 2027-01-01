@@ -56,10 +56,18 @@ describe('PerformancePage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('says what the figures mean and how the simulator trades', async () => {
+    fetchPerformance.mockResolvedValue(report);
+    renderPage();
+    expect(await screen.findByText('Loses money')).toBeInTheDocument();
+    expect(screen.getByText(/^At \+50%, at −25%/)).toBeInTheDocument();
+    expect(screen.getByText(/every new token, good or bad/)).toBeInTheDocument();
+  });
+
   it('warns when the sample is too small, and when stored positions could not be read', async () => {
     fetchPerformance.mockResolvedValue({ ...report, closedPositions: 12, isSampleTooSmall: true, unreadablePositions: 2 });
     renderPage();
-    expect(await screen.findByText(/Sample too small: 12 closed position\(s\) out of the 100/)).toBeInTheDocument();
+    expect(await screen.findByText(/^12 of the 100 closed positions needed/)).toBeInTheDocument();
     expect(screen.getByText('Partial results: 2 stored position(s) could not be read.')).toBeInTheDocument();
   });
 

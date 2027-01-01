@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { NavigateFunction } from 'react-router-dom';
 import { HttpErrorMessage, Loader, PageHeader } from '@/common/components';
+import { useNow } from '@/common/hooks/useNow';
 import { LoadMoreButton } from '../components/LoadMoreButton';
 import { MarketHypePanel } from '../components/MarketHypePanel';
 import { OpportunityTable } from '../components/OpportunityTable';
@@ -14,11 +15,12 @@ import { useOpportunities } from '../hooks/useTokens';
 import type { OpportunityDto } from '../types';
 import { MIN_SCORE_LABELS, MIN_SCORES, parseMinScore, type MinScore } from '../utils/assessment';
 import { isNotComputed, mergePages } from '../utils/pages';
-import { tokenPath, type DetailLocationState } from '../utils/tokens';
+import { LIVE_REFRESH_MS, tokenPath, type DetailLocationState } from '../utils/tokens';
 
 export default function OpportunitiesPage() {
   const navigate: NavigateFunction = useNavigate();
   const [minScore, setMinScore]: [MinScore | undefined, (next: MinScore | undefined) => void] = useStatusParam(parseMinScore, 'minScore');
+  const now: number = useNow(LIVE_REFRESH_MS);
   const query = useOpportunities(minScore === undefined ? undefined : Number(minScore));
   const opportunities: OpportunityDto[] = useMemo(() => mergePages(query.data?.pages ?? [], (token) => token.mint), [query.data]);
   const openToken = (mint: string) => {
@@ -35,7 +37,7 @@ export default function OpportunitiesPage() {
       {query.isError && <HttpErrorMessage error={query.error} />}
       {query.data && (
         <>
-          <OpportunityTable opportunities={opportunities} onSelect={openToken} />
+          <OpportunityTable opportunities={opportunities} now={now} onSelect={openToken} />
           <LoadMoreButton key={minScore ?? 'all'} label="Load more" loading={query.isFetchingNextPage} hasMore={query.hasNextPage}
             endMessage="All the opportunities are loaded." onClick={() => void query.fetchNextPage()} />
         </>

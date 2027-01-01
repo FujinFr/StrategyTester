@@ -41,10 +41,16 @@ function Report({ hype, checkedAt }: { hype: HypeDto; checkedAt: number }) {
 function Gauge({ score }: { score: number }) {
   return (
     <div>
-      <strong className="st-num">{score} / 100</strong> (50 = a usual market)
+      <strong className="st-num">{score} / 100</strong> ({compared(score)})
       <LinearProgress variant="determinate" value={score} aria-label="Market hype" sx={{ mt: 0.5, height: 8, borderRadius: 4 }} />
     </div>
   );
+}
+
+/** 50 is a usual market; up to 10 points above or below it is still usual. */
+function compared(score: number): string {
+  if (score > 60) return 'busier than usual: 50 is a usual market';
+  return score < 40 ? 'quieter than usual: 50 is a usual market' : 'close to a usual market, which is 50';
 }
 
 function partSentence({ text, points, max }: HypePartDto): string {
