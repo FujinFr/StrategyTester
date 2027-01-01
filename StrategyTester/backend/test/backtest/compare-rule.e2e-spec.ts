@@ -104,9 +104,9 @@ describe('POST /api/backtest/rule/compare', () => {
     const res = await post(['FAST', 'SPIKE', 'DOWN'], { ruleJson: ALWAYS_SHORT });
     expect(res.status).toBe(200);
     const [fast, spike, down] = res.body.coins;
-    expect(fast).toEqual({ coin: 'FAST', metrics: null, error: expect.any(String) }); // 100 → 397: refused by the engine itself
+    expect(fast).toEqual({ coin: 'FAST', metrics: null, holdingPct: null, error: expect.any(String) }); // 100 → 397: refused by the engine itself
     expect(fast.error).not.toBe(WIPED_OUT);
-    expect(spike).toEqual({ coin: 'SPIKE', metrics: null, error: WIPED_OUT });
+    expect(spike).toEqual({ coin: 'SPIKE', metrics: null, holdingPct: null, error: WIPED_OUT });
     expect(down.metrics.totalReturnPct).toBeGreaterThan(0);
     expect(res.body.winningCoinsPct).toBe(100);
   });
