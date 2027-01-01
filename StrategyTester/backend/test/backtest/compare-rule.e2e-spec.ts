@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { MarketDataRequestError, MarketDataUnavailableError } from '../../src/market-data/errors/market-data.errors';
 import { MAX_COMPARISON_MS } from '../../src/backtest/interfaces/comparison.interface';
+import { WIPED_OUT } from '../../src/backtest/interfaces/portfolio.interface';
 import type { ICandle, ICandleWindow } from '../../src/market-data/interfaces/candle.interface';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
 import { MARKET, createTestApp } from '../utils/test-app';
@@ -14,11 +15,19 @@ const longWhenAbove = (right: object): string => JSON.stringify({
 /** Always long: the return of the rule follows the one of the coin. */
 const ALWAYS_LONG: string = longWhenAbove({ type: 'const', value: 0 });
 
+/** Always short: ruined by a coin that more than doubles. */
+const ALWAYS_SHORT: string = JSON.stringify({
+  version: 1, long: { type: 'lt', left: { type: 'field', name: 'close' }, right: { type: 'const', value: 0 } },
+  short: { type: 'gt', left: { type: 'field', name: 'close' }, right: { type: 'const', value: 0 } },
+});
+
 const trend = (step: number, count = 100): ICandle[] => Array.from({ length: count }, (_, k) => {
   const price = 100 + step * k;
   return { time: 1577836800 + k * 86400, open: price, high: price, low: price, close: price, volume: 1000 };
 });
 const CANDLES: Record<string, ICandle[]> = { UP: trend(1), FAST: trend(3), DOWN: trend(-0.5), SHORT: trend(1, 5) };
+/** Triples, then comes back: the account goes below zero on the way only. */
+CANDLES.SPIKE = trend(0).map((candle, k) => (k === 50 ? { ...candle, open: 300, high: 300, low: 300, close: 300 } : candle));
 
 describe('POST /api/backtest/rule/compare', () => {
   let app: INestApplication;
@@ -88,6 +97,17 @@ describe('POST /api/backtest/rule/compare', () => {
     expect(short).toEqual({ coin: 'SHORT', metrics: null, holdingPct: null, error: expect.stringMatching(/\b5\b/) }); // 5 candles for an average of 10
     expect(up.error).toBeNull();
     expect(res.body.medianReturnPct).toBe(up.metrics.totalReturnPct);
+    expect(res.body.winningCoinsPct).toBe(100);
+  });
+
+  it('a coin that ruins a short is an error of that coin only', async () => {
+    const res = await post(['FAST', 'SPIKE', 'DOWN'], { ruleJson: ALWAYS_SHORT });
+    expect(res.status).toBe(200);
+    const [fast, spike, down] = res.body.coins;
+    expect(fast).toEqual({ coin: 'FAST', metrics: null, holdingPct: null, error: expect.any(String) }); // 100 → 397: refused by the engine itself
+    expect(fast.error).not.toBe(WIPED_OUT);
+    expect(spike).toEqual({ coin: 'SPIKE', metrics: null, holdingPct: null, error: WIPED_OUT });
+    expect(down.metrics.totalReturnPct).toBeGreaterThan(0);
     expect(res.body.winningCoinsPct).toBe(100);
   });
 

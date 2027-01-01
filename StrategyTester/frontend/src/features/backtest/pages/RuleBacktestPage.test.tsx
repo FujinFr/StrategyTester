@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import RuleBacktestPage from './RuleBacktestPage';
 
@@ -175,6 +175,29 @@ describe('RuleBacktestPage', () => {
     renderPage();
     await translate(user);
     expect(await screen.findByRole('alert')).toHaveTextContent(/Server unreachable.*Failed to fetch/s);
+  });
+
+  it('does not open the results once the page has been left', async () => {
+    let answer: (response: Response) => void = () => {};
+    const spy = vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/backtest/rule']}>
+        <Link to="/elsewhere">Leave</Link>
+        <Routes>
+          <Route path="/backtest/rule" element={<RuleBacktestPage />} />
+          <Route path="/elsewhere" element={<p>Another page</p>} />
+          <Route path="/results" element={<ResultsStub />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText('Rule'), { target: { value: JSON.stringify(rule) } });
+    await user.click(screen.getByRole('button', { name: /run the backtest/i }));
+    expect(spy).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('link', { name: 'Leave' }));
+    await act(async () => { answer(json(200, backtest)); await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(screen.getByText('Another page')).toBeInTheDocument();
+    expect(screen.queryByTestId('results-state')).not.toBeInTheDocument();
   });
 
   it('disables Translate while the text is blank', () => {
