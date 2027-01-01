@@ -98,3 +98,30 @@ pub struct TokenObservation {
     /// the window (repeated round trips: the usual shape of artificial volume).
     pub round_trip_share_bps: Option<Measured<Bps>>,
 }
+
+impl TokenObservation {
+    /// The same without the measures observed more than `max_age_secs` before `now`: what is still
+    /// known at that instant. The curve stays: it is only heard of when it moves, so an old state is
+    /// most likely the current one.
+    #[must_use]
+    pub fn without_stale(self, now: u64, max_age_secs: u64) -> Self {
+        Self {
+            created_at: self.created_at,
+            curve: self.curve,
+            distinct_buyers_5m: keep_fresh(self.distinct_buyers_5m, now, max_age_secs),
+            creator_share_bps: keep_fresh(self.creator_share_bps, now, max_age_secs),
+            early_buy_share_bps: keep_fresh(self.early_buy_share_bps, now, max_age_secs),
+            top10_share_bps: keep_fresh(self.top10_share_bps, now, max_age_secs),
+            creator_sold_bps: keep_fresh(self.creator_sold_bps, now, max_age_secs),
+            authorities: keep_fresh(self.authorities, now, max_age_secs),
+            volume_5m_lamports: keep_fresh(self.volume_5m_lamports, now, max_age_secs),
+            trades_5m: keep_fresh(self.trades_5m, now, max_age_secs),
+            distinct_sellers_5m: keep_fresh(self.distinct_sellers_5m, now, max_age_secs),
+            round_trip_share_bps: keep_fresh(self.round_trip_share_bps, now, max_age_secs),
+        }
+    }
+}
+
+fn keep_fresh<T>(measure: Option<Measured<T>>, now: u64, max_age_secs: u64) -> Option<Measured<T>> {
+    measure.filter(|measure| measure.fresh_at(now, max_age_secs).is_ok())
+}

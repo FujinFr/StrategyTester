@@ -1,8 +1,8 @@
 //! The verdict on a token: its measures through the filters, then the score.
 
 use memecoin_core::{
-    CurveState, FilterReport, Measured, ScoreReport, Status, TokenObservation, ValidConfig,
-    ValidScoreConfig, evaluate, score,
+    CurveState, EARLY_SALE_BPS, FilterReport, Measured, ScoreReport, Status, TokenObservation,
+    ValidConfig, ValidScoreConfig, evaluate, score,
 };
 
 /// The verdict on a token at one instant.
@@ -13,6 +13,7 @@ pub struct Assessment {
     pub at: u64,
     /// No other one will follow for this token.
     pub is_final: bool,
+    /// What is still known at `at`: the reasons and the score say which measures were too old.
     pub observation: TokenObservation,
     pub filters: FilterReport,
     pub score: ScoreReport,
@@ -39,9 +40,23 @@ impl Rules {
             mint,
             at: now,
             is_final,
-            observation,
+            observation: self.still_known(observation, now),
             filters,
             score,
+        }
+    }
+
+    /// An old measure kept without its date would read as the current one: a creator who sold
+    /// everything since would be stored as having sold nothing. Too old is thus not measured, except
+    /// an early sale already seen, which nothing undoes.
+    fn still_known(&self, observation: TokenObservation, now: u64) -> TokenObservation {
+        let known: TokenObservation =
+            observation.without_stale(now, self.filters.max_data_age_secs);
+        TokenObservation {
+            creator_sold_bps: known.creator_sold_bps.or(observation
+                .creator_sold_bps
+                .filter(|sold| sold.value > EARLY_SALE_BPS)),
+            ..known
         }
     }
 
@@ -100,6 +115,43 @@ mod tests {
         assert_eq!(rejecting(NOW - 70, 1).unwrap().observed_at, NOW, "1 SOL");
         assert_eq!(rejecting(NOW - 70, 10), None);
         assert!(rejecting(NOW - 5, 10).is_some(), "too young");
+    }
+
+    #[test]
+    fn a_verdict_keeps_only_what_is_still_known() {
+        let seen = |value, age| {
+            Some(Measured {
+                value,
+                observed_at: NOW - age,
+            })
+        };
+        let judged = |sold, age| {
+            let observation = TokenObservation {
+                created_at: Some(NOW - 180),
+                curve: Some(curve(3)),
+                creator_share_bps: seen(500, age),
+                creator_sold_bps: seen(sold, age),
+                ..TokenObservation::default()
+            };
+            Rules::default()
+                .judge("M".into(), observation, NOW, true)
+                .observation
+        };
+        let fresh = judged(0, 60);
+        assert_eq!(fresh.creator_sold_bps, seen(0, 60));
+        assert_eq!(fresh.creator_share_bps, seen(500, 60));
+
+        let stale = judged(0, 61);
+        assert_eq!(stale.creator_sold_bps, None, "may have sold since");
+        assert_eq!(stale.creator_share_bps, None);
+        assert_eq!(
+            stale.curve,
+            Some(curve(3)),
+            "65 s old, but nothing moved it"
+        );
+
+        assert_eq!(judged(5_000, 61).creator_sold_bps, None);
+        assert_eq!(judged(5_001, 61).creator_sold_bps, seen(5_001, 61));
     }
 
     #[test]
