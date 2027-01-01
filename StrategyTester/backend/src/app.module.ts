@@ -5,6 +5,7 @@ import { BacktestModule } from './backtest/backtest.module';
 import { ConfigModule } from './config/config.module';
 import { ENV } from './config/config.constants';
 import { throttlerOptions } from './config/throttler.config';
+import { DatabaseModule } from './database/database.module';
 import { SessionGuard } from './session/guards/session.guard';
 import { SessionModule } from './session/session.module';
 import { StrategyModule } from './strategy/strategy.module';
@@ -12,6 +13,7 @@ import { StrategyModule } from './strategy/strategy.module';
 /**
  * Root module, declarative only. The validated env comes from the global ConfigModule.
  * Domains:
+ *   database/     optional MongoDB: funding history and hourly open interest
  *   engine/       the C++ engine behind koffi (no HTTP surface of its own)
  *   market-data/  candles: source → domain Candle → flat C ABI layout
  *   integrations/ one file = one external API call (hyperliquid/POST/info/…)
@@ -24,6 +26,7 @@ import { StrategyModule } from './strategy/strategy.module';
 @Module({
   imports: [
     ConfigModule,
+    DatabaseModule,
     ThrottlerModule.forRootAsync({ inject: [ENV], useFactory: throttlerOptions }),
     BacktestModule,
     StrategyModule,

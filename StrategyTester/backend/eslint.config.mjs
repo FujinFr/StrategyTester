@@ -39,4 +39,9 @@ export default defineConfig([
       '@typescript-eslint/require-await': 'off',
     },
   },
+  {
+    // Project convention: Mongoose entities extend Document<any> (the _id type is not worth a generic here).
+    files: ['src/*/entities/*.ts'],
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
+  },
 ]);

@@ -18,6 +18,7 @@ async function bootstrap(): Promise<void> {
   configureApp(app);
   app.enableCors({ origin: env.CORS_ORIGIN });
   SwaggerModule.setup(SWAGGER_PATH, app, buildOpenApiDocument(app));
+  app.enableShutdownHooks();
   await app.listen(env.PORT, '0.0.0.0');
 }
 
