@@ -90,3 +90,8 @@ export function formatUtc(ms: number, pattern = 'dd/MM/yyyy HH:mm'): string {
   if (!Number.isFinite(ms)) return NOT_A_NUMBER;
   return format(ms, pattern, { in: utc });
 }
+
+/** The UTC day of a Unix time in seconds, as the engine gives them. */
+export function formatUtcDay(seconds: number): string {
+  return formatUtc(seconds * 1000, 'dd/MM/yyyy');
+}

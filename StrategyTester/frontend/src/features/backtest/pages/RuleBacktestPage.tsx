@@ -6,12 +6,14 @@ import { Button, Card, ErrorMessage, Loader, PageHeader } from '@/common/compone
 import { useIsMounted } from '@/common/hooks/useIsMounted';
 import { parseStrategy, runRuleBacktest } from '../api/client';
 import MarketFields from '../components/MarketFields';
+import NextChecks from '../components/NextChecks';
 import RuleJsonField from '../components/RuleJsonField';
 import RulePreview from '../components/RulePreview';
-import type { BacktestResponse, MarketFieldsValue, ParsedRule, Rule } from '../types';
+import type { BacktestReport, BacktestResponse, MarketFieldsValue, ParsedRule, Rule } from '../types';
 import type { ErrorDescription } from '@/common/api/describe-http-error';
 import { describeBacktestError } from '../utils/describe-backtest-error';
 import { defaultMarketFields, toMarketRequest, type MarketFieldErrors } from '../utils/market';
+import { UNNAMED_RULE } from '../utils/portfolio';
 import { parseRuleText, ruleToText, type RuleTextResult } from '../utils/rule-text';
 
 // "/backtest/rule" — Voie B: text → rule (local AI) → the user checks it, corrects it or writes it → backtest → /results
@@ -71,7 +73,8 @@ function RuleBacktestPage() {
     setError(null);
     try {
       const result: BacktestResponse = await runRuleBacktest({ ...marketCheck.request, ruleJson: json });
-      if (isMounted()) navigate('/results', { state: result });
+      const report: BacktestReport = { ...result, tested: { name: rule.name ?? UNNAMED_RULE, rule, market: marketCheck.request } };
+      if (isMounted()) navigate('/results', { state: report });
     } catch (e) {
       setError(describeBacktestError(e));
     } finally {
@@ -115,22 +118,14 @@ function RuleBacktestPage() {
           <Card title="Market">
             <Stack spacing={2}>
               <MarketFields value={market} onChange={setMarket} errors={marketErrors} disabled={loading !== null} />
-              <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              <div>
                 <Button onClick={handleRun} busy={loading !== null}>
                   {loading === 'run' ? 'Backtest running…' : 'Run the backtest'}
                 </Button>
-                <Button variant="ghost" onClick={() => navigate('/backtest/compare', { state: { rule } })} busy={loading !== null}>
-                  Compare several assets
-                </Button>
-                <Button variant="ghost" onClick={() => navigate('/backtest/portfolio', { state: { rule } })} busy={loading !== null}>
-                  Combine with other strategies
-                </Button>
-                <Button variant="ghost" onClick={() => navigate('/backtest/robustness', { state: { rule } })} busy={loading !== null}>
-                  Test its robustness
-                </Button>
-              </Stack>
+              </div>
             </Stack>
           </Card>
+          <Card title="Or start with a check"><NextChecks rule={rule} busy={loading !== null} /></Card>
         </>
       )}
 

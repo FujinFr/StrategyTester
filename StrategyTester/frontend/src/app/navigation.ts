@@ -4,6 +4,8 @@ export interface NavTab {
   to: string;
   /** Pages reached from this tab, that live under another path. */
   also?: readonly string[];
+  /** Said before this tab: it opens a group, which runs until the next one. */
+  group?: string;
 }
 
 export interface NavSpace {
@@ -21,13 +23,13 @@ export const SPACES: readonly NavSpace[] = [
     to: '/backtest',
     prefixes: ['/backtest', '/results'],
     tabs: [
-      { label: 'Preset strategy', to: '/backtest' },
-      { label: 'Describe in words', to: '/backtest/rule' },
-      { label: 'Compare assets', to: '/backtest/compare' },
-      { label: 'Combine strategies', to: '/backtest/portfolio' },
-      { label: 'Test robustness', to: '/backtest/robustness' },
-      { label: 'Invest regularly', to: '/backtest/dca' },
-      { label: 'Crowded positions', to: '/backtest/crowding' },
+      { group: 'Test', label: 'Ready-made', to: '/backtest' },
+      { label: 'Your own words', to: '/backtest/rule' },
+      { label: 'Regular buys', to: '/backtest/dca' },
+      { group: 'Check', label: 'Robustness', to: '/backtest/robustness' },
+      { label: 'Other assets', to: '/backtest/compare' },
+      { label: 'Combined strategies', to: '/backtest/portfolio' },
+      { group: 'Watch', label: 'Crowded positions', to: '/backtest/crowding' },
     ],
   },
   {

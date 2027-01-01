@@ -16,11 +16,11 @@ const INTERVAL_LABELS: Record<CandleInterval, string> = { '15m': '15 minutes', '
 
 type TextFieldName = Exclude<keyof MarketFieldsValue, 'interval'>;
 const FIELDS: { name: TextFieldName; label: string; type: string; hint?: string }[] = [
+  { name: 'coin', label: 'Asset', type: 'text', hint: 'Name of the perpetual contract on Hyperliquid: BTC, ETH, SOL…' },
   { name: 'beginDate', label: 'Start', type: 'date' },
   { name: 'endDate', label: 'End', type: 'date' },
-  { name: 'coin', label: 'Asset (Hyperliquid perp)', type: 'text' },
-  { name: 'initialCapital', label: 'Initial capital', type: 'number' },
-  { name: 'feeBps', label: 'Fees (bps)', type: 'number' },
+  { name: 'initialCapital', label: 'Initial capital', type: 'number', hint: 'In dollars.' },
+  { name: 'feeBps', label: 'Fees (bps)', type: 'number', hint: '10 bps is 0.10%, taken on entry and on exit.' },
   { name: 'slippageBps', label: 'Slippage (bps)', type: 'number', hint: 'Gap with the price really paid. Higher for assets that trade little.' },
 ];
 
@@ -34,7 +34,7 @@ export default function MarketFields({ value, onChange, errors = {}, disabled = 
         value={value.interval}
         onChange={(e) => onChange(withInterval(value, e.target.value as CandleInterval))}
         disabled={disabled}
-        helperText="The Sharpe ratio is annualised for this interval."
+        helperText="Shorter candles go less far back in time."
         slotProps={{ inputLabel: { shrink: true } }}
       >
         {CANDLE_INTERVALS.map((i) => <MenuItem key={i} value={i}>{INTERVAL_LABELS[i]}</MenuItem>)}

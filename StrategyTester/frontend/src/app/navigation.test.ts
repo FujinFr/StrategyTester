@@ -3,11 +3,11 @@ import { activeSpace, activeTab } from './navigation';
 
 describe('activeSpace / activeTab', () => {
   it.each([
-    ['/backtest', 'Backtest', 'Preset strategy'],
-    ['/backtest/', 'Backtest', 'Preset strategy'],
-    ['/backtest/rule', 'Backtest', 'Describe in words'],
-    ['/backtest/compare', 'Backtest', 'Compare assets'],
-    ['/backtest/portfolio', 'Backtest', 'Combine strategies'],
+    ['/backtest', 'Backtest', 'Ready-made'],
+    ['/backtest/', 'Backtest', 'Ready-made'],
+    ['/backtest/rule', 'Backtest', 'Your own words'],
+    ['/backtest/compare', 'Backtest', 'Other assets'],
+    ['/backtest/portfolio', 'Backtest', 'Combined strategies'],
     ['/backtest/crowding', 'Backtest', 'Crowded positions'],
     ['/results', 'Backtest', null],
     ['/memecoin', 'Memecoins', 'Tokens'],

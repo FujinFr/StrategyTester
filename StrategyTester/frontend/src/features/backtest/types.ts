@@ -64,6 +64,16 @@ export type Funding =
   | { strategy: FundingEffect, buyAndHold: FundingEffect, error: null }
   | { strategy: null, buyAndHold: null, error: string };
 
+/** What was tested: kept with the result, so that the report says it and the other tools can start from it. */
+export interface TestedStrategy {
+  name: string,
+  rule: Rule,
+  market: MarketRequest
+};
+
+/** What the results page receives. `tested` is absent from a report opened before it existed. */
+export type BacktestReport = BacktestResponse & { tested?: TestedStrategy };
+
 export interface BuyAndHold {
   metrics: MetricsDto,
   equity: EquityPoint[]

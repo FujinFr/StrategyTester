@@ -1,6 +1,6 @@
 // TopBar — the brand, the two spaces of the app (signed-in users only), the way to the account, and under them the pages of
 // the open space.
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useSession } from '@/features/account/hooks/useSession';
 import { activeSpace, activeTab, SPACES, type NavSpace, type NavTab } from './navigation';
@@ -39,9 +39,12 @@ function SpaceTabs({ space, pathname }: { space: NavSpace; pathname: string }) {
   return (
     <nav ref={row} className="st-nav__row st-nav__row--tabs" aria-label={space.label}>
       {space.tabs.map((item) => (
-        <Link key={item.to} to={item.to} className={`st-tab-link${item === tab ? ' active' : ''}`} aria-current={item === tab ? 'page' : undefined}>
-          {item.label}
-        </Link>
+        <Fragment key={item.to}>
+          {item.group && <span className="st-tab-group">{item.group}</span>}
+          <Link to={item.to} className={`st-tab-link${item === tab ? ' active' : ''}`} aria-current={item === tab ? 'page' : undefined}>
+            {item.label}
+          </Link>
+        </Fragment>
       ))}
     </nav>
   );

@@ -80,6 +80,9 @@ body {
 }
 .st-tab-link:hover { color: var(--st-text); }
 .st-tab-link.active { font-weight: 650; color: var(--st-accent); }
+/* names the tabs that follow it */
+.st-tab-group { flex: none; padding: var(--st-space-2) 0 var(--st-space-3); font-size: var(--st-text-sm); font-weight: 650; color: var(--st-text); }
+.st-tab-link + .st-tab-group { padding-left: var(--st-space-6); border-left: 1px solid var(--st-border); }
 /* inside: the scrolling row would cut an outer ring */
 .st-tab-link:focus-visible { outline-offset: -2px; }
 
@@ -106,3 +109,6 @@ body {
 a { color: var(--st-accent); }
 a:hover { color: var(--st-accent-strong); }
 :focus-visible { outline: 2px solid var(--st-accent); outline-offset: 2px; }
+
+/* buttons side by side */
+.st-actions { display: flex; flex-wrap: wrap; gap: var(--st-space-3); }

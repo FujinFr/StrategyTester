@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { type BacktestRequest, type BacktestResponse } from '../types';
-import { runBacktest } from '../api/client';
+import type { BacktestReport, BacktestResponse } from '../types';
+import { runBacktest, runRuleBacktest } from '../api/client';
 import type { ErrorDescription } from '@/common/api/describe-http-error';
 import { useIsMounted } from '@/common/hooks/useIsMounted';
+import type { PresetRun } from '../utils/backtest-form';
 import { describeBacktestError } from '../utils/describe-backtest-error';
 import StrategyForm from '../components/StrategyForm';
 import { useNavigate, type NavigateFunction } from 'react-router-dom';
@@ -17,14 +18,15 @@ function BacktesterPage() {
   const navigate: NavigateFunction = useNavigate();
   const isMounted: () => boolean = useIsMounted();
 
-  const handleRunBacktest = async (request: BacktestRequest) => {
+  const handleRunBacktest = async ({ request, tested }: PresetRun) => {
     setLoading(true);
     setError(null);
 
     try {
-      const resOfBacktest: BacktestResponse = await runBacktest(request);
+      const resOfBacktest: BacktestResponse = await ('ruleJson' in request ? runRuleBacktest(request) : runBacktest(request));
+      const report: BacktestReport = { ...resOfBacktest, tested };
       // envoie les resultats a la page dediee
-      if (isMounted()) navigate('/results', { state: resOfBacktest });
+      if (isMounted()) navigate('/results', { state: report });
     } catch (e) {
       setError(describeBacktestError(e));
     } finally {
@@ -37,8 +39,8 @@ function BacktesterPage() {
   return (
     <div className="st-stack">
       <PageHeader
-        title="New backtest"
-        subtitle="Choose the asset, the period and the settings; the engine replays the strategy candle by candle."
+        title="Test a ready-made strategy"
+        subtitle="Pick a strategy and a market. It is replayed candle by candle, and never sees what comes next."
       />
       <StrategyForm onRun={handleRunBacktest} loading={loading} />
       <Loader active={loading} label="Backtest running" />

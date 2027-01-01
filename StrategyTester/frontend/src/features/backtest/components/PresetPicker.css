@@ -1,0 +1,9 @@
+/* Styles of <PresetPicker/>. */
+.st-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: var(--st-space-1) var(--st-space-6); min-width: 0; margin: 0; padding: 0; border: 0; }
+.st-presets__legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.st-preset { display: flex; gap: var(--st-space-3); align-items: flex-start; padding: var(--st-space-3); border-radius: var(--st-radius-md); cursor: pointer; }
+.st-preset:hover { background: var(--st-surface-raised); }
+.st-preset--on, .st-preset--on:hover { background: var(--st-accent-soft); }
+.st-preset input { flex: none; width: 16px; height: 16px; margin: 4px 0 0; accent-color: var(--st-accent); }
+.st-preset strong { display: block; font-weight: 650; }
+.st-presets:disabled .st-preset { opacity: 0.6; cursor: default; }

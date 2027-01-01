@@ -76,7 +76,7 @@ describe('PortfolioPage', () => {
     ]);
 
     // what is shown is the run, not the current form
-    await user.clear(screen.getByLabelText(/Asset \(Hyperliquid perp/));
+    await user.clear(screen.getByLabelText(/^Asset/));
     expect(screen.getByText(/Capital on BTC/)).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: /Moving average crossover/ }));
     expect(cells('Result by strategy')[0]![0]).toBe('1. Moving average crossover');
