@@ -37,7 +37,9 @@ async function createAuthRuntime(config: ConfigService<Env, true>, contactsRepos
   return {
     handler: withClientIp(toNodeHandler(auth)),
     async findUser(headers) {
-      const session = await auth.api.getSession({ headers: fromNodeHeaders(headers) });
+      // read only: a renewal here would reach the database and not the cookie, which would then end 7 days after
+      // the sign-in whatever the user does. `/auth/get-session`, asked by the front, renews both.
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(headers), query: { disableRefresh: true } });
       return session === null ? null : { id: session.user.id, email: session.user.email, name: session.user.name };
     },
     close: () => client.close(true),

@@ -8,7 +8,7 @@ import type { HttpArgumentsHost } from '@nestjs/common/interfaces';
 import { STATUS_CODES } from 'node:http';
 import type { Request, Response } from 'express';
 import {
-  ContactAlreadyExistsError, ContactNotFoundError, EmptyCsvError, InvalidHandleError, TooManyContactsError,
+  ContactAlreadyExistsError, ContactNotFoundError, EmptyCsvError, InvalidHandleError, MalformedCsvError, TooManyContactsError,
 } from '../../modules/contacts/errors/contacts.errors';
 import type { IProblemDetails } from '../interfaces/problem-details.interface';
 
@@ -50,11 +50,11 @@ function classify(exception: unknown): { status: number; detail: string } {
 
 /** HTTP status of a domain error, undefined for any other error. */
 function domainErrorStatus(error: Error): number | undefined {
-  if (error instanceof InvalidHandleError || error instanceof EmptyCsvError || error instanceof TooManyContactsError) {
+  if (error instanceof InvalidHandleError || error instanceof EmptyCsvError || error instanceof MalformedCsvError) {
     return HttpStatus.BAD_REQUEST;
   }
   if (error instanceof ContactNotFoundError) return HttpStatus.NOT_FOUND;
-  if (error instanceof ContactAlreadyExistsError) return HttpStatus.CONFLICT;
+  if (error instanceof ContactAlreadyExistsError || error instanceof TooManyContactsError) return HttpStatus.CONFLICT;
   return undefined;
 }
 

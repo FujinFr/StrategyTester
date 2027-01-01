@@ -18,7 +18,7 @@ function renderAt(path: string, answers: Answers = {}, methods = { google: false
     const url: string = String(input).replace('/api/accounts', '');
     if (answers[url]) return answers[url]();
     if (url === '/sign-in-methods') return json(methods);
-    if (url === '/session') return signedIn ? json({ id: '1', email: 'ada@example.com', name: 'ada' }) : json({}, 401);
+    if (url === '/auth/get-session') return json(signedIn ? { user: { id: '1', email: 'ada@example.com', name: 'ada' } } : null);
     signedIn = true;
     return json({ token: 't' });
   });

@@ -18,7 +18,7 @@ function renderPage({ contacts = CONTACTS, providerId = 'credential', answers = 
   const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const call = `${init?.method ?? 'GET'} ${String(input).replace('/api/accounts', '')}`;
     if (answers[call]) return answers[call]();
-    if (call === 'GET /session') return json({ id: '1', email: 'ada@example.com', name: 'Ada' });
+    if (call === 'GET /auth/get-session') return json({ user: { id: '1', email: 'ada@example.com', name: 'Ada' } });
     if (call === 'GET /auth/list-accounts') return json([{ providerId }]);
     if (call === 'GET /x-contacts') return json({ items: contacts });
     return init?.method === 'DELETE' ? json(null, 204) : json({ success: true });

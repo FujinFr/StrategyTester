@@ -81,11 +81,12 @@ if (!docker) {
   it('refuses an empty file and one that passes the limit, without adding anything', async () => {
     const cookie = await signUp();
     expect((await call(cookie, 'post', '/import', { csv: 'handle' })).status).toBe(400);
+    expect((await call(cookie, 'post', '/import', { csv: '@a,"A\n@b' })).status).toBe(400);
     const lines = (count: number, prefix: string) => Array.from({ length: count }, (_, k) => `${prefix}${k}`).join('\n');
-    expect((await call(cookie, 'post', '/import', { csv: lines(5001, 'a') })).status).toBe(400);
+    expect((await call(cookie, 'post', '/import', { csv: lines(5001, 'a') })).status).toBe(409);
     expect((await call(cookie, 'post', '/import', { csv: lines(5000, 'a') })).body).toMatchObject({ added: 5000 });
-    expect((await call(cookie, 'post', '/import', { csv: 'one_more' })).status).toBe(400);
-    expect((await call(cookie, 'post', '', { handle: 'one_more' })).status).toBe(400);
+    expect((await call(cookie, 'post', '/import', { csv: 'one_more' })).status).toBe(409);
+    expect((await call(cookie, 'post', '', { handle: 'one_more' })).status).toBe(409);
     expect((await call(cookie, 'post', '/import', { csv: lines(5000, 'a') })).body).toMatchObject({ added: 0, alreadyPresent: 5000 });
   }, 30_000);
 

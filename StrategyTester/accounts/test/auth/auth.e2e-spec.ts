@@ -3,6 +3,7 @@
 import { createServer, type Server, type Socket } from 'node:net';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
+import { mongo } from 'mongoose';
 import request from 'supertest';
 import { MAX_MAILS_PER_ADDRESS } from '../../src/modules/auth/utils/limit-mails';
 import { isDockerAvailable } from '../utils/docker';
@@ -86,6 +87,27 @@ if (!docker) {
     expect((await session(cookie)).status).toBe(401);
   });
 
+  it('renews a session in use, in the database and in the cookie together, and only through /auth/get-session', async () => {
+    const cookie = await signUp('renew@example.com');
+    const client = await new mongo.MongoClient(uri('accounts')).connect();
+    try {
+      const sessions = client.db().collection('session');
+      const userId = new mongo.ObjectId(String((await session(cookie)).body.id));
+      const soon = new Date(Date.now() + 2 * 86_400_000); // 7 days at sign-in: in use for 5
+      expect((await sessions.updateOne({ userId }, { $set: { expiresAt: soon } })).modifiedCount).toBe(1);
+
+      expect((await session(cookie)).status).toBe(200);
+      expect((await sessions.findOne({ userId }))?.expiresAt).toEqual(soon);
+
+      const renewed = await request(app.getHttpServer()).get(`${API}/auth/get-session`).set('Cookie', cookie);
+      expect(renewed.body.user).toMatchObject({ email: 'renew@example.com' });
+      expect(String(renewed.headers['set-cookie'])).toMatch(/session_token=.*Max-Age=604800/);
+      expect((await sessions.findOne({ userId }))?.expiresAt.getTime()).toBeGreaterThan(soon.getTime());
+    } finally {
+      await client.close();
+    }
+  });
+
   it('changes the password and closes the other sessions', async () => {
     const first = await signUp('change@example.com');
     const second = cookiesOf(await post('/sign-in/email', { email: 'change@example.com', password: PASSWORD }));
@@ -149,6 +171,12 @@ if (!docker) {
       const token = new URL(await smtp.linkMatching(/\/reset-password\//)).pathname.split('/').at(-1);
       expect((await send('/reset-password', { token, newPassword: 'a brand new password' })).status).toBe(200);
       expect((await send('/sign-in/email', { email: 'mail@example.com', password: 'a brand new password' })).status).toBe(200);
+
+      // the same answer as for a new address; the owner is told by mail
+      const again = await send('/sign-up/email', { email: 'mail@example.com', password: PASSWORD, name: 'M' });
+      expect(again.status).toBe(200);
+      expect(again.body.token).toBeNull();
+      expect(await smtp.linkMatching(/\/forgot-password$/)).toBe(`${PUBLIC_URL}/forgot-password`);
 
       // asked again and again: the answer stays the same, the mailbox is spared
       for (let i = 0; i < MAX_MAILS_PER_ADDRESS + 2; i++) {

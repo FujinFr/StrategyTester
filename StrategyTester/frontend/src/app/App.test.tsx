@@ -28,8 +28,8 @@ function renderAt(path: string, session: () => Response) {
 }
 
 const SignInStub = () => <p>sign-in form {useLocation().search}</p>;
-const signedIn = () => new Response(JSON.stringify(USER));
-const signedOut = () => new Response('{"detail":"sign in first"}', { status: 401 });
+const signedIn = () => new Response(JSON.stringify({ session: {}, user: USER }));
+const signedOut = () => new Response('null');
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -50,6 +50,12 @@ describe('App', () => {
     renderAt('/memecoin?status=watched', signedOut);
     expect(await screen.findByText('sign-in form ?next=%2Fmemecoin%3Fstatus%3Dwatched')).toBeInTheDocument();
     expect(screen.queryByText('page')).not.toBeInTheDocument();
+  });
+
+  it('a session closed during the request (401) is a signed-out user, asked once', async () => {
+    renderAt('/backtest', () => new Response('{}', { status: 401 }));
+    expect(await screen.findByText(/^sign-in form/)).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('signed out: the bar offers to sign in, not the two spaces', async () => {

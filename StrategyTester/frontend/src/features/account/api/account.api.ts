@@ -6,11 +6,15 @@ const BASE = '/api/accounts';
 const AUTH = `${BASE}/auth`;
 const CONTACTS = `${BASE}/x-contacts`;
 
-/** The signed-in user; null without a session (a 401 is an answer here, not a failure). */
+/** The signed-in user; null without a session. Better Auth's route, not our `/session`: it also renews the cookie of a session in use. */
 export async function fetchSession(): Promise<SessionUser | null> {
   try {
-    return await getJson<SessionUser>(`${BASE}/session`);
+    const session: { user: SessionUser } | null = await getJson<{ user: SessionUser } | null>(`${AUTH}/get-session`);
+    if (session === null) return null;
+    const { id, email, name }: SessionUser = session.user;
+    return { id, email, name };
   } catch (error) {
+    // closed while it was being renewed. Never let a 401 out: the query client answers it by asking for the session again
     if (error instanceof HttpError && error.status === 401) return null;
     throw error;
   }
