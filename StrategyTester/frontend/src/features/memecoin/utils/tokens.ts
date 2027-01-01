@@ -1,7 +1,7 @@
 // Pure helpers of the tokens pages: status filter ⇄ URL, page merging, chart series, address display.
 import type { UTCTimestamp } from 'lightweight-charts';
 import { HttpError } from '@/common/api/http';
-import type { TimeSeriesPoint } from '@/common/components';
+import type { BadgeProps, TimeSeriesPoint } from '@/common/components';
 import { priceInLamports, SOL_DECIMALS } from './amounts';
 import { OPPORTUNITIES_PATH, parseMinScore, type MinScore } from './assessment';
 import { parseMetaWindow } from './metas';
@@ -14,6 +14,14 @@ export const STATUS_LABELS: Record<TokenStatus, string> = {
   quarantined: 'Quarantine',
   watched: 'Watched',
   paper_eligible: 'Paper eligible',
+};
+
+/** Quarantine = warn, NOT down: 'cannot tell' ≠ 'dangerous'. */
+export const STATUS_TONES: Record<TokenStatus, BadgeProps['tone']> = {
+  rejected: 'down',
+  quarantined: 'warn',
+  watched: 'neutral',
+  paper_eligible: 'up',
 };
 
 /** The `status` search param as a TokenStatus; anything unknown (hand-edited URL) means "no filter". */

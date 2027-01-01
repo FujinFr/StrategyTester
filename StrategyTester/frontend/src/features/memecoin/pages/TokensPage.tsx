@@ -3,18 +3,21 @@ import { Stack } from '@mui/material';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { NavigateFunction } from 'react-router-dom';
-import { HttpErrorMessage, Loader, PageHeader } from '@/common/components';
+import { Card, HttpErrorMessage, Loader, PageHeader, ReadingList } from '@/common/components';
+import { useNow } from '@/common/hooks/useNow';
 import { LoadMoreButton } from '../components/LoadMoreButton';
 import { TokenStatusFilter } from '../components/TokenStatusFilter';
 import { TokenTable } from '../components/TokenTable';
 import { useStatusParam } from '../hooks/useStatusParam';
 import { useTokens } from '../hooks/useTokens';
 import type { TokenDto, TokenStatus } from '../types';
-import { mergeTokenPages, parseStatus, tokenPath, type DetailLocationState } from '../utils/tokens';
+import { STATUS_GUIDE } from '../utils/read-token';
+import { LIVE_REFRESH_MS, mergeTokenPages, parseStatus, tokenPath, type DetailLocationState } from '../utils/tokens';
 
 export default function TokensPage() {
   const navigate: NavigateFunction = useNavigate();
   const [status, setStatus]: [TokenStatus | undefined, (next: TokenStatus | undefined) => void] = useStatusParam(parseStatus);
+  const now: number = useNow(LIVE_REFRESH_MS);
   const query = useTokens(status);
   const tokens: TokenDto[] = useMemo(() => mergeTokenPages(query.data?.pages ?? []), [query.data]);
 
@@ -26,17 +29,18 @@ export default function TokensPage() {
 
   return (
     <Stack spacing={3}>
-      <PageHeader title="Tokens" subtitle="The Pump.fun tokens detected, newest first."
+      <PageHeader title="New tokens" subtitle="What was just created on Pump.fun, newest first. Each one gets a verdict within minutes; open it to see why."
         actions={<TokenStatusFilter value={status} onChange={setStatus} />} />
       <Loader active={query.isPending} label="Loading the tokens" />
       {query.isError && <HttpErrorMessage error={query.error} />}
       {query.data && (
         <>
-          <TokenTable tokens={tokens} onSelect={openDetail} />
+          <TokenTable tokens={tokens} now={now} onSelect={openDetail} />
           <LoadMoreButton key={status ?? 'all'} label="Load more" loading={query.isFetchingNextPage} hasMore={query.hasNextPage}
             endMessage="All the tokens are loaded." onClick={() => void query.fetchNextPage()} />
         </>
       )}
+      <Card title="What the statuses mean"><ReadingList readings={STATUS_GUIDE} /></Card>
     </Stack>
   );
 }

@@ -1,15 +1,10 @@
 // The report in plain words: what happened, then the reasons to trust it or not. Pure.
+import type { Reading } from '@/common/components';
 import { formatNumber, formatPercent, formatUtcDay } from '@/common/utils/format';
 import type { BacktestReport, BacktestResponse, MetricsDto, TestedStrategy, TradeDto } from '../types';
 import { returnsByYear, summarizeConsistency, type Consistency } from './consistency';
 import { MIN_TRADES, measureLuck, type Luck } from './luck';
 import { versusHolding } from './versus-holding';
-
-export interface Reading {
-  tone: 'up' | 'down' | 'warn';
-  label: string;
-  text: string;
-}
 
 /** Above this share of losing redraws, the order and choice of the trades decided as much as the strategy. */
 const MAX_LOSING_REDRAWS_PCT = 10;

@@ -1,8 +1,9 @@
-// Token detail: identity, verdict, creator, price and latest curve snapshot, history chart, verified tweets; refreshed by itself. An unknown mint is a clean 404 state.
+// Token detail: what to make of it, price and curve, creator, the details of the verdict, checked tweets, identity; refreshed by itself. An unknown mint is a clean 404 state.
 import { Stack } from '@mui/material';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { Location, NavigateFunction, Params } from 'react-router-dom';
-import { Button, Card, HttpErrorMessage, Loader, PageHeader } from '@/common/components';
+import { Button, Card, HttpErrorMessage, Loader, PageHeader, ReadingList } from '@/common/components';
+import { formatAge } from '@/common/utils/format';
 import { AssessmentPanel } from '../components/AssessmentPanel';
 import { CreatorPanel } from '../components/CreatorPanel';
 import { CurveHistory } from '../components/CurveHistory';
@@ -12,6 +13,7 @@ import { TweetVerificationTable } from '../components/TweetVerificationTable';
 import { VerifyTweetForm } from '../components/VerifyTweetForm';
 import { useCurveHistory, useToken, useTokenCreator, type CurveHistoryState } from '../hooks/useTokens';
 import { useTweetVerifications } from '../hooks/useTweets';
+import { readToken } from '../utils/read-token';
 import { backLink, isTokenNotFound, refreshInterval } from '../utils/tokens';
 
 export default function TokenDetailPage() {
@@ -33,20 +35,21 @@ export default function TokenDetailPage() {
   return (
     <Stack spacing={3}>
       <PageHeader title={tokenQuery.data ? tokenQuery.data.symbol : 'Token'}
+        subtitle={tokenQuery.data && `${tokenQuery.data.name}, created ${formatAge(tokenQuery.data.createdAt, checkedAt)}.`}
         actions={back} />
       <Loader active={tokenQuery.isPending} label="Loading the token" />
       {tokenQuery.isError && <HttpErrorMessage error={tokenQuery.error} />}
       {tokenQuery.data && (
         <>
-          <Card title="Token"><TokenInfo token={tokenQuery.data} /></Card>
-          <Card title="Analysis"><AssessmentPanel assessment={tokenQuery.data.assessment ?? null} /></Card>
+          <Card title="What to make of it"><ReadingList readings={readToken(tokenQuery.data.assessment ?? null, checkedAt)} /></Card>
+          <Card title="Price now"><CurveSnapshotPanel snapshot={tokenQuery.data.latestSnapshot} checkedAt={checkedAt} /></Card>
+          <Card title="Price over time"><CurveHistory {...history} resetKey={mint} /></Card>
           <Card title="Creator">
             <Loader active={creator.isPending} label="Loading the creator" />
             {creator.isError && <HttpErrorMessage error={creator.error} />}
             {creator.data && <CreatorPanel creator={creator.data} />}
           </Card>
-          <Card title="Latest curve snapshot"><CurveSnapshotPanel snapshot={tokenQuery.data.latestSnapshot} checkedAt={checkedAt} /></Card>
-          <Card title="The curve over time"><CurveHistory {...history} resetKey={mint} /></Card>
+          <Card title="Details of the analysis"><AssessmentPanel assessment={tokenQuery.data.assessment ?? null} /></Card>
           <Card title="Checked tweets">
             <Stack>
               <VerifyTweetForm key={mint} mint={mint} />
@@ -55,6 +58,7 @@ export default function TokenDetailPage() {
               {tweets.data && <TweetVerificationTable verifications={tweets.data.items} />}
             </Stack>
           </Card>
+          <Card title="Token"><TokenInfo token={tokenQuery.data} /></Card>
         </>
       )}
     </Stack>

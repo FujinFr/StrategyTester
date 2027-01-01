@@ -17,7 +17,7 @@ function renderSpace() {
   render(
     <QueryClientProvider client={createQueryClient()}>
       <MemoryRouter initialEntries={['/memecoin']}>
-        <Routes><Route path="memecoin" element={<MemecoinSpace />}><Route index element={<TokenTable tokens={TOKENS} />} /></Route></Routes>
+        <Routes><Route path="memecoin" element={<MemecoinSpace />}><Route index element={<TokenTable tokens={TOKENS} now={Date.parse('2026-12-29T10:01:00.000Z')} />} /></Route></Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
