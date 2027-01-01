@@ -1,5 +1,6 @@
 // Market fields (shared by Voie A and Voie B) → MarketRequest, or one error per field. Pure.
 // An empty field is an error, never a silent 0 (Number('') === 0).
+import { SECONDS_PER_DAY } from '@/common/utils/time-scale';
 import type { CandleInterval, MarketFieldsValue, MarketRequest } from '../types';
 
 export type MarketFieldErrors = Partial<Record<keyof MarketFieldsValue, string>>;
@@ -32,10 +33,11 @@ export function toRunRequest(fields: Omit<MarketFieldsValue, 'coin'>): RunResult
   if (!(slippageBps >= 0 && slippageBps <= MAX_SLIPPAGE_BPS)) errors.slippageBps = `The slippage must be between 0 and ${MAX_SLIPPAGE_BPS} (in basis points).`;
 
   const beginTime = parseUtcDay(fields.beginDate);
-  const endTime = parseUtcDay(fields.endDate);
+  // the last second of the end day: the window includes its bounds, and every candle of that day is wanted
+  const endTime = parseUtcDay(fields.endDate) + SECONDS_PER_DAY - 1;
   if (Number.isNaN(beginTime)) errors.beginDate = 'Invalid start date.';
   if (Number.isNaN(endTime)) errors.endDate = 'Invalid end date.';
-  else if (beginTime >= endTime) errors.endDate = 'The end must be after the start.';
+  else if (fields.beginDate >= fields.endDate) errors.endDate = 'The end must be after the start.';
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, request: { interval: fields.interval, initialCapital, feeBps, slippageBps, beginTime, endTime } };
