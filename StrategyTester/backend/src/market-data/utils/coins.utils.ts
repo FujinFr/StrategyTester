@@ -23,7 +23,7 @@ function toCoin({ name, dayNtlVlm, funding, openInterest, markPx, prevDayPx }: I
 }
 
 /** NaN when missing or unreadable: Number('') and Number(null) would say 0. */
-function toNumber(text: string | null | undefined): number {
+export function toNumber(text: string | null | undefined): number {
   return decimal.safeParse(text).success ? Number(text) : NaN;
 }
 

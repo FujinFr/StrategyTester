@@ -11,6 +11,7 @@ export const testEnv: Env = {
   ACCOUNTS_URL: 'http://accounts.test',
   CORS_ORIGIN: '',
   HYPERLIQUID_INFO_URL: 'https://hl.test/info',
+  MONGODB_URI: undefined,
   OLLAMA_URL: 'http://ollama.test:11434',
   OLLAMA_MODEL: 'test-model',
   RULE_SCHEMA_PATH,

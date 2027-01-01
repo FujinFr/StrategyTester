@@ -5,6 +5,12 @@ const EnvSchema = z.object({
   PORT: z.coerce.number().int().default(8080),
   ENGINE_LIB_PATH: z.string().min(1),
   HYPERLIQUID_INFO_URL: z.url({ protocol: /^https$/ }),
+  /**
+   * Optional: keeps the funding history and records the open interest. Without it, both live in memory or not at all.
+   * The database must be named: MongoDB would write in `test` otherwise. Not z.url(): a replica-set URI is not a valid WHATWG URL.
+   */
+  MONGODB_URI: z.string().trim().optional().transform((text) => (text === '' ? undefined : text))
+    .refine((uri) => uri === undefined || /^mongodb(\+srv)?:\/\/[^\s/]+\/[^\s/?]+(\?\S*)?$/.test(uri), 'must be a mongodb:// or mongodb+srv:// URI that names its database'),
   OLLAMA_URL: z.url({ protocol: /^https?$/ }),
   OLLAMA_MODEL: z.string().min(1),
   RULE_SCHEMA_PATH: z.string().min(1),
