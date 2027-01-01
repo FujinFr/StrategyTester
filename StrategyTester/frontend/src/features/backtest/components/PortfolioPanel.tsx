@@ -6,6 +6,7 @@ import type { MarketRequest, PortfolioResponse, Rule, RuleResult, TradeDto } fro
 import { averageCorrelation, averageDrawdown, UNNAMED_RULE } from '../utils/portfolio';
 import EquityChart from './EquityChart';
 import { metricColumns } from './metric-columns';
+import PairingTable from './PairingTable';
 
 type Props = {
   portfolio: PortfolioResponse;
@@ -29,6 +30,7 @@ export default function PortfolioPanel({ portfolio, rules, market }: Props) {
   const rows: RuleRow[] = portfolio.rules.map((result, index) => ({
     ...result, label: `${index + 1}. ${rules[index]?.name ?? UNNAMED_RULE}`, correlations: correlations[index] ?? [],
   }));
+  const labels: string[] = rows.map(({ label }) => label);
   const failed: RuleRow[] = rows.filter(({ error }) => error !== null);
   return (
     <Stack spacing={2}>
@@ -53,6 +55,7 @@ export default function PortfolioPanel({ portfolio, rules, market }: Props) {
       <Card title="Each strategy alone">
         <DataTable rows={rows} columns={RESULT_COLUMNS} rowKey={rowKey} ariaLabel="Result by strategy" />
       </Card>
+      <PairingTable portfolio={portfolio} labels={labels} />
       {failed.length > 0 && (
         <Card title="Strategies left out">
           <ul>{failed.map(({ label, error }) => <li key={label}><strong>{label}</strong>: {error}</li>)}</ul>

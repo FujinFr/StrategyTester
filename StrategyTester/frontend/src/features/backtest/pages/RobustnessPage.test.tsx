@@ -42,7 +42,7 @@ describe('RobustnessPage', () => {
   it('tests the rule it was opened with, its periods stretched, and sums up the changed ones', async () => {
     runPortfolio.mockResolvedValue({
       rules: [tested(-8), tested(2), tested(6), tested(50), tested(4), tested(-1), { metrics: null, error: 'history too short' }],
-      correlations: [], combined: null, buyAndHold: null,
+      correlations: [], withFirst: [], combined: null, buyAndHold: null,
     });
     const user = renderPage({ rule: RULE });
     expect(screen.getByText('Long when close > SMA(20)')).toBeInTheDocument();
@@ -62,7 +62,7 @@ describe('RobustnessPage', () => {
   });
 
   it('tests the rule as written on each half of the dates, next to buy and hold', async () => {
-    runPortfolio.mockResolvedValue({ rules: Array.from({ length: 7 }, () => tested(1)), correlations: [], combined: null, buyAndHold: null });
+    runPortfolio.mockResolvedValue({ rules: Array.from({ length: 7 }, () => tested(1)), correlations: [], withFirst: [], combined: null, buyAndHold: null });
     runRuleBacktest.mockImplementation(({ beginTime }) => Promise.resolve(beginTime === begin('2026-01-01') ? report(30, 45) : report(-12, 8)));
     const user = renderPage({ rule: RULE });
     fireEvent.change(screen.getByLabelText(/start/i), { target: { value: '2026-01-01' } });
@@ -78,7 +78,7 @@ describe('RobustnessPage', () => {
   });
 
   it('keeps the other figures when a half cannot be tested, and says why', async () => {
-    runPortfolio.mockResolvedValue({ rules: Array.from({ length: 7 }, () => tested(1)), correlations: [], combined: null, buyAndHold: null });
+    runPortfolio.mockResolvedValue({ rules: Array.from({ length: 7 }, () => tested(1)), correlations: [], withFirst: [], combined: null, buyAndHold: null });
     runRuleBacktest.mockRejectedValueOnce(new HttpError(400, JSON.stringify({ detail: 'history too short', engineCode: 5 })));
     const user = renderPage({ rule: RULE });
     await user.click(button());
@@ -88,7 +88,7 @@ describe('RobustnessPage', () => {
   });
 
   it('drops the figures of the previous strategy when another one is chosen', async () => {
-    runPortfolio.mockResolvedValue({ rules: Array.from({ length: 7 }, () => tested(1)), correlations: [], combined: null, buyAndHold: null });
+    runPortfolio.mockResolvedValue({ rules: Array.from({ length: 7 }, () => tested(1)), correlations: [], withFirst: [], combined: null, buyAndHold: null });
     const user = renderPage({ rule: RULE });
     await user.click(button());
     expect(await variantTable()).toBeInTheDocument();

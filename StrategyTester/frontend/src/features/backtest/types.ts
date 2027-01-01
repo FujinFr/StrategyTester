@@ -169,13 +169,18 @@ export type RuleResult =
   | { metrics: MetricsDto, error: null }
   | { metrics: null, error: string };
 
+/** Mirror of PortfolioMetricsDto: a sum of accounts has no trades of its own. */
+export type PortfolioMetrics = Pick<MetricsDto, 'totalReturnPct' | 'maxDDPct' | 'sharpe'>;
+
 /** Mirror of PortfolioResponseDto: `rules` and `correlations` follow the order asked. */
 export interface PortfolioResponse {
   rules: RuleResult[],
   /** Rule i against rule j, in [-1, 1]; null when it does not exist. */
   correlations: (number | null)[][],
+  /** Rule i with the first one, half of the capital each; null for the first, and when one of the two was not tested or never traded. */
+  withFirst: (PortfolioMetrics | null)[],
   /** The capital split equally between the tested rules, never rebalanced; null when none was tested. */
-  combined: { metrics: Pick<MetricsDto, 'totalReturnPct' | 'maxDDPct' | 'sharpe'>, equity: EquityPoint[] } | null,
+  combined: { metrics: PortfolioMetrics, equity: EquityPoint[] } | null,
   /** The whole capital in the coin; null with `combined`. */
   buyAndHold: BuyAndHold | null
 };
