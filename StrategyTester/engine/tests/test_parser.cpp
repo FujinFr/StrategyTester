@@ -112,7 +112,9 @@ void testExamples(const std::vector<st::Candle> &candles) {
     std::printf("\n[2] schema/examples\n");
     const std::string dir = SCHEMA_EXAMPLES_DIR;
     for (const char *name : {"01-sma-crossover.json", "02-rsi-mean-reversion.json", "03-macd-filtre-tendance.json",
-                             "04-bollinger-volume.json", "05-stoch-filtre-volatilite.json", "06-breakout-volume.json"}) {
+                             "04-bollinger-volume.json", "05-stoch-filtre-volatilite.json", "06-breakout-volume.json",
+                             "07-tendance-adx.json", "08-momentum-90.json", "09-accumulation-obv.json",
+                             "10-tendance-calme.json"}) {
         bool ran = false;
         st::Result result{};
         try {
@@ -518,6 +520,40 @@ void testExample06Fires() {
     ok(longs == std::vector<int>{30, 33}, "example 06: Long on bars 30 and 33 only");
 }
 
+// schema/examples/07 to 10: on a rise, a flat stretch then a fall, each takes the side its description says
+void testExamples07To10Sides() {
+    std::printf("\n[2d] examples 07 to 10 take the side they describe\n");
+    std::vector<st::Candle> candles;
+    double price = 100.0;
+    for (int k = 0; k < 600; ++k) {
+        const double drift = k < 200 ? 1.01 : k < 400 ? (k % 2 == 0 ? 1.002 : 1.0 / 1.002) : 0.99;
+        price *= drift;
+        // the candles get narrower during the rise: volatility under its own average
+        const double range = k < 200 ? 0.03 - 0.0001 * k : 0.01;
+        candles.push_back({1577836800 + k * 86400, price, price * (1 + range), price * (1 - range), price, 1000});
+    }
+    const auto signals = [&candles](const char *name, int from, int to) {
+        st::ParsedRule rule = st::parseRule(readFile(std::string(SCHEMA_EXAMPLES_DIR) + "/" + name));
+        const st::RuleStrategy strat(std::move(rule.longRule), std::move(rule.shortRule), candles);
+        std::vector<int> count(3, 0); // flat, long, short
+        for (int i = from; i < to; ++i) {
+            const st::Signal s = strat.next(candles, i);
+            ++count[s == st::Signal::Long ? 1 : s == st::Signal::Short ? 2 : 0];
+        }
+        return count;
+    };
+    const std::vector<int> allFlat{50, 0, 0}, allLong{0, 50, 0}, allShort{0, 0, 50};
+    ok(signals("07-tendance-adx.json", 145, 195) == allLong, "example 07: long in the rise");
+    ok(signals("07-tendance-adx.json", 345, 395) == allFlat, "example 07: out of a market without direction");
+    ok(signals("07-tendance-adx.json", 545, 595) == allShort, "example 07: short in the fall");
+    ok(signals("08-momentum-90.json", 145, 195) == allLong, "example 08: long in the rise");
+    ok(signals("08-momentum-90.json", 545, 595) == allShort, "example 08: short in the fall");
+    ok(signals("09-accumulation-obv.json", 145, 195) == allLong, "example 09: long while the volume is on the rises");
+    ok(signals("09-accumulation-obv.json", 545, 595) == allFlat, "example 09: out of the fall, never short");
+    ok(signals("10-tendance-calme.json", 145, 195) == allLong, "example 10: long in a rise that calms down");
+    ok(signals("10-tendance-calme.json", 545, 595) == allFlat, "example 10: out of the fall, never short");
+}
+
 void testMultiOutputWave2(const std::vector<st::Candle> &candles) {
     std::printf("\n[10] multi-output indicators, wave 2 (stoch, stochrsi, aroon): defaults, output, errors\n");
     // stoch: defaults 14/3/3 → lookback 13 + 2 + 2 = 17, for both outputs
@@ -898,6 +934,7 @@ int main() {
     testOracle(candles);
     testExamples(candles);
     testExample06Fires();
+    testExamples07To10Sides();
     testExample05Runs(candles);
     testDefaults(candles);
     testErrors();

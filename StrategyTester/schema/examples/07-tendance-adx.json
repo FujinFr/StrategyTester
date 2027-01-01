@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "Suivi de tendance, si la tendance est forte",
+  "description": "Du cote de l'EMA 50, mais seulement quand l'ADX depasse 25 : hors marche quand les prix n'ont pas de direction.",
+  "long": {
+    "type": "and",
+    "operands": [
+      { "type": "gt", "left": { "type": "field", "name": "close" }, "right": { "type": "ema", "period": 50 } },
+      { "type": "gt", "left": { "type": "adx", "period": 14 }, "right": { "type": "const", "value": 25 } }
+    ]
+  },
+  "short": {
+    "type": "and",
+    "operands": [
+      { "type": "lt", "left": { "type": "field", "name": "close" }, "right": { "type": "ema", "period": 50 } },
+      { "type": "gt", "left": { "type": "adx", "period": 14 }, "right": { "type": "const", "value": 25 } }
+    ]
+  }
+}

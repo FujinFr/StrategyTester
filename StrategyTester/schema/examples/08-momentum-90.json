@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "name": "Momentum sur 90 bougies",
+  "description": "Long si le prix a monte depuis 90 bougies, short s'il a baisse. Presque toujours en position.",
+  "long":  { "type": "gt", "left": { "type": "roc", "period": 90 }, "right": { "type": "const", "value": 0 } },
+  "short": { "type": "lt", "left": { "type": "roc", "period": 90 }, "right": { "type": "const", "value": 0 } }
+}

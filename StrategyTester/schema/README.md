@@ -133,6 +133,8 @@ Le jeu a été choisi en écrivant **cinq stratégies réelles** (dossier `examp
 | `rising` / `falling` | pente d'une moyenne longue (ex. 05) |
 | `mul` (arithmétique) | « volume > 1,5 × sa moyenne » (ex. 04), « ATR > 2 × sa moyenne » (ex. 05) |
 
+Les exemples 07 à 10 n'ajoutent aucun opérateur : ils donnent dix approches différentes à combiner (tendance avec ADX, momentum, accumulation lue dans l'OBV, hausse dans le calme).
+
 **`and` / `or` sont n-aires** (`operands`, 2 à 16) : `A ET B ET C` s'écrit en un seul nœud au lieu de trois imbriqués. Un arbre plus plat est plus facile à produire pour une IA et plus lisible dans un constructeur visuel.
 
 ⚠️ **`eq` sur des flottants** : deux moyennes mobiles ne sont jamais exactement égales. L'opérateur existe (pour comparer un `output` entier), mais `between` avec une tolérance est presque toujours le bon choix.
