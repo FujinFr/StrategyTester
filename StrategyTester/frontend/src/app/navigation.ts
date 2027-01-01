@@ -26,6 +26,7 @@ export const SPACES: readonly NavSpace[] = [
       { label: 'Compare assets', to: '/backtest/compare' },
       { label: 'Combine strategies', to: '/backtest/portfolio' },
       { label: 'Test robustness', to: '/backtest/robustness' },
+      { label: 'Invest regularly', to: '/backtest/dca' },
     ],
   },
   {
