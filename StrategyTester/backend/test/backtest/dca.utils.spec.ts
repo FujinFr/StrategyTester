@@ -63,6 +63,11 @@ describe('runPurchases', () => {
     expect(outcome.annualReturnPct).toBeCloseTo(10, 9);
   });
 
+  it('gives the yearly rate of an extreme month', () => {
+    const { outcome } = runPurchases(daily([1, ...Array(29).fill(100)]), at(0), 0, 30 * DAY);
+    expect(Math.log1p(outcome.annualReturnPct! / 100)).toBeCloseTo((365 / 30) * Math.log(100), 9);
+  });
+
   it('gives no yearly rate under 30 days', () => {
     expect(runPurchases(daily(Array(29).fill(1)), at(0), 0, 29 * DAY).outcome.annualReturnPct).toBeNull();
     expect(runPurchases(daily(Array(30).fill(1)), at(0), 0, 30 * DAY).outcome.annualReturnPct).toBeCloseTo(0, 9);

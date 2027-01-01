@@ -9,6 +9,14 @@ const YEAR = 365 * DAY;
 /** Below, a yearly rate only magnifies noise. */
 const MIN_ANNUALISED_SPAN = 30 * DAY;
 
+/** Index of the first candle without a usable price, -1 when there is none: the engine, which refuses it, is not there to do so. */
+export function firstUnpricedCandle(candles: Float64Array): number {
+  for (let index = 0; index < candles.length / CANDLE_STRIDE; index++) {
+    if (!(candles[index * CANDLE_STRIDE + 1]! > 0 && closeAt(candles, index) > 0)) return index;
+  }
+  return -1;
+}
+
 /** At the first candle, then at the first one that starts on or after each due date. Dates inside a hole of the history are all bought after it. */
 export function planPurchases(candles: Float64Array, amount: number, everyDays: number): IPurchase[] {
   const purchases: IPurchase[] = [];
@@ -29,8 +37,8 @@ export function runPurchases(candles: Float64Array, purchases: IPurchase[], cost
       invested += purchases[next]!.amount;
       units += unitsBought(candles, purchases[next]!, cost);
     }
-    const sold: number = index === count - 1 ? keptAfter(cost) : 1;
-    const value: number = units * closeAt(candles, index) * sold;
+    const kept: number = index === count - 1 ? keptAfter(cost) : 1;
+    const value: number = units * closeAt(candles, index) * kept;
     worstLossPct = Math.max(worstLossPct, 100 * (1 - value / invested));
     curve.push({ time: timeAt(candles, index), invested, value });
   }
@@ -49,7 +57,7 @@ export function runPurchases(candles: Float64Array, purchases: IPurchase[], cost
 export function dcaFunding(
   { candles, rates, end }: IFundedMarket, purchases: IPurchase[], cost: number, finalValue: number,
 ): IFundingEffect {
-  let [units, invested, paid, next] = [0, 0, 0, 0];
+  let [units, paid, next] = [0, 0, 0];
   for (const { time, rate } of rates) {
     if (time > end) break;
     for (; next < purchases.length && timeAt(candles, purchases[next]!.index) < time; next++) {
@@ -57,7 +65,7 @@ export function dcaFunding(
     }
     paid += rate * units * openAt(candles, time);
   }
-  for (const { amount } of purchases) invested += amount;
+  const invested: number = purchases.reduce((sum, { amount }) => sum + amount, 0);
   paid = Math.min(paid, finalValue); // no more than what is left
   return { paid, totalReturnPct: 100 * ((finalValue - paid) / invested - 1) };
 }
@@ -68,7 +76,7 @@ function annualReturnPct(candles: Float64Array, purchases: IPurchase[], finalVal
   const grownBy = (logRate: number): number => purchases.reduce(
     (sum, { index, amount }) => sum + amount * Math.exp(logRate * (end - timeAt(candles, index)) / YEAR), 0,
   );
-  let [low, high] = [-50, 50]; // logarithm of the yearly growth: from nothing left to e^50
+  let [low, high] = [-700, 700]; // logarithm of the yearly growth, as far as Math.exp goes: a month can multiply the price by 100
   for (let step = 0; step < 60; step++) {
     const middle: number = (low + high) / 2;
     if (grownBy(middle) < finalValue) low = middle;

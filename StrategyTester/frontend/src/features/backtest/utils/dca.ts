@@ -29,6 +29,6 @@ export function toDcaRequest(market: MarketFieldsValue, amount: string, everyDay
 export function versusLumpSum({ plan, lumpSum }: DcaResponse): string {
   const gap: number = plan.finalValue - lumpSum.finalValue;
   const shown: string = formatNumber(Math.abs(gap));
-  if (shown === formatNumber(0)) return 'Buying little by little gave as much as putting everything in on the first day.';
-  return `Buying little by little gave ${shown} ${gap > 0 ? 'more' : 'less'} than putting everything in on the first day.`;
+  if (shown === formatNumber(0)) return 'Buying little by little gave as much as putting everything in on the first day, before funding.';
+  return `Buying little by little gave ${shown} ${gap > 0 ? 'more' : 'less'} than putting everything in on the first day, before funding.`;
 }

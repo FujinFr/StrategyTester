@@ -1,5 +1,6 @@
 // The computation: candles of the window (market-data) → engine → result, for one coin or several, one rule or several.
 import { Injectable } from '@nestjs/common';
+import { InvalidUserValueError } from '../../engine/errors/engine.errors';
 import { EngineService } from '../../engine/services/engine.service';
 import { CANDLE_STRIDE, type IBacktestResult, type IEngineRuleParams } from '../../engine/interfaces/engine.interface';
 import { MarketDataUnavailableError } from '../../market-data/errors/market-data.errors';
@@ -12,7 +13,7 @@ import type { IDcaReport, IDcaRequest, IDcaRun, IPurchase } from '../interfaces/
 import type { IFundedMarket, IFundingEffect, TFundedMarket, TFundingReport } from '../interfaces/funding.interface';
 import { WIPED_OUT, type IPortfolio, type IPortfolioRequest, type TRuleRun } from '../interfaces/portfolio.interface';
 import { isAboutThisCoin, summarizeComparison } from '../utils/comparison.utils';
-import { dcaFunding, planPurchases, runPurchases } from '../utils/dca.utils';
+import { dcaFunding, firstUnpricedCandle, planPurchases, runPurchases } from '../utils/dca.utils';
 import { applyFunding, missingFundingProblem } from '../utils/funding.utils';
 import { buildPortfolio, isAboutThisRule, isSolvent } from '../utils/portfolio.utils';
 
@@ -69,6 +70,8 @@ export class BacktestService {
   /** The same amount put in every few days, next to the whole sum put in on the first day. */
   async runDca({ window, amount, everyDays, feeBps, slippageBps }: IDcaRequest): Promise<IDcaReport> {
     const candles: Float64Array = await this.marketDataService.findFlatCandles(window);
+    const unpriced: number = firstUnpricedCandle(candles);
+    if (unpriced !== -1) throw new InvalidUserValueError(`candle ${unpriced}: prices must be > 0`);
     const end: number = closeOfLastCandle(candles, window.interval);
     const cost: number = (feeBps + slippageBps) / 10_000;
     const purchases: IPurchase[] = planPurchases(candles, amount, everyDays);

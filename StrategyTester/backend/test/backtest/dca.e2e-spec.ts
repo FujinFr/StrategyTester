@@ -35,6 +35,14 @@ describe('POST /api/backtest/dca', () => {
     expect(res.body.plan.totalReturnPct).toBeGreaterThan(0);
   });
 
+  it('refuses a candle without a price, as the engine does', async () => {
+    const broken = await createTestApp(testEnv, candles.map((candle, k) => (k === 7 ? { ...candle, open: 0 } : candle)));
+    const res = await request(broken.getHttpServer()).post('/api/backtest/dca').send(body);
+    await broken.close();
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ engineCode: 1, detail: expect.stringContaining('candle 7') });
+  });
+
   it('charges the slippage like a fee', async () => {
     const finalValue = async (costs: object): Promise<number> => (await post({ ...body, ...costs })).body.plan.finalValue;
     expect(await finalValue({ feeBps: 10, slippageBps: 25 })).toBe(await finalValue({ feeBps: 35 }));
