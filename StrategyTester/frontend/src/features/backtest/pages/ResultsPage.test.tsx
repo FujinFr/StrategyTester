@@ -65,7 +65,10 @@ describe('ResultsPage', () => {
     );
     expect(screen.getByText('Mine on ETH, 4h candles, 01/01/1970 to 03/01/1970, fees 10 bps, slippage 5 bps.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Try it on other assets' }));
-    expect(screen.getByText(JSON.stringify({ rule }))).toBeInTheDocument();
+    expect(screen.getByText(JSON.stringify({
+      rule,
+      market: { coin: 'ETH', interval: '4h', beginDate: '1970-01-01', endDate: '1970-01-03', initialCapital: '100', feeBps: '10', slippageBps: '5' },
+    }))).toBeInTheDocument();
   });
 
   it('without a report, offers the past tests', () => {

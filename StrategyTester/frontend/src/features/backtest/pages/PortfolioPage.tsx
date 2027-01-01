@@ -8,7 +8,7 @@ import { runPortfolio } from '../api/client';
 import MarketFields from '../components/MarketFields';
 import PortfolioPanel from '../components/PortfolioPanel';
 import RulePicker from '../components/RulePicker';
-import type { MarketFieldsValue, MarketRequest, PortfolioResponse, Rule } from '../types';
+import type { CheckStart, MarketFieldsValue, MarketRequest, PortfolioResponse, Rule } from '../types';
 import { describeBacktestError } from '../utils/describe-backtest-error';
 import { defaultMarketFields, toMarketRequest, type MarketFieldErrors, type MarketResult } from '../utils/market';
 import { availableRules, rulesError } from '../utils/portfolio';
@@ -17,10 +17,10 @@ type Run = { market: MarketRequest; rules: Rule[] };
 
 // "/backtest/portfolio" — several rules (the one of "/backtest/rule" and the ready-made ones) on one coin, alone and together
 function PortfolioPage() {
-  const { state }: { state: { rule?: Rule } | null } = useLocation();
+  const { state }: { state: CheckStart | null } = useLocation();
   const [rules] = useState<Rule[]>(() => availableRules(state?.rule));
   const [picked, setPicked] = useState<number[]>(state?.rule ? [0] : []);
-  const [market, setMarket] = useState<MarketFieldsValue>(defaultMarketFields);
+  const [market, setMarket] = useState<MarketFieldsValue>(() => state?.market ?? defaultMarketFields());
   const [errors, setErrors] = useState<MarketFieldErrors & { rules?: string }>({});
   // the rules travel with the run: the ticks may have changed when the answer is shown
   const portfolio: UseMutationResult<PortfolioResponse, Error, Run> = useMutation({

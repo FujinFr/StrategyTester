@@ -128,7 +128,7 @@ function RuleBacktestPage() {
               </div>
             </Stack>
           </Card>
-          <Card title="Or start with a check"><NextChecks rule={rule} busy={loading !== null} /></Card>
+          <Card title="Or start with a check"><NextChecks rule={rule} market={market} busy={loading !== null} /></Card>
         </>
       )}
 
