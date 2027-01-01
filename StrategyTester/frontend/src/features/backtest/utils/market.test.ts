@@ -2,17 +2,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultMarketFields, toMarketRequest, withInterval } from './market';
 import type { MarketFieldsValue } from '../types';
 
-const valid: MarketFieldsValue = { coin: ' ETH ', interval: '4h', beginDate: '2024-01-01', endDate: '2024-01-02', initialCapital: '10000', feeBps: '10' };
+const valid: MarketFieldsValue = { coin: ' ETH ', interval: '4h', beginDate: '2024-01-01', endDate: '2024-01-02', initialCapital: '10000', feeBps: '10', slippageBps: '5' };
 
 describe('toMarketRequest', () => {
   it('trims the coin, converts numbers and UTC dates to Unix seconds', () => {
     expect(toMarketRequest(valid)).toEqual({
       ok: true,
-      request: { coin: 'ETH', interval: '4h', beginTime: 1704067200, endTime: 1704153600, initialCapital: 10000, feeBps: 10 },
+      request: { coin: 'ETH', interval: '4h', beginTime: 1704067200, endTime: 1704153600, initialCapital: 10000, feeBps: 10, slippageBps: 5 },
     });
   });
 
-  it.each(['coin', 'initialCapital', 'feeBps'] as const)('empty %s → error on that field, never a silent 0', (field) => {
+  it.each(['coin', 'initialCapital', 'feeBps', 'slippageBps'] as const)('empty %s → error on that field, never a silent 0', (field) => {
     const r = toMarketRequest({ ...valid, [field]: '  ' });
     expect(!r.ok && r.errors[field]).toBeTruthy();
   });
@@ -23,6 +23,11 @@ describe('toMarketRequest', () => {
     expect(!r.ok && r.errors.initialCapital && r.errors.feeBps).toBeTruthy();
     const zero = toMarketRequest({ ...valid, initialCapital: '0' });
     expect(!zero.ok && zero.errors.initialCapital).toBeTruthy();
+  });
+
+  it.each(['-1', '1001', 'x'])('slippage %s refused', (slippageBps) => {
+    const r = toMarketRequest({ ...valid, slippageBps });
+    expect(!r.ok && r.errors.slippageBps).toBeTruthy();
   });
 
   it('dates: begin before end, impossible day (Feb 31) refused, empty refused', () => {
