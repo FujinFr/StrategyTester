@@ -5,7 +5,7 @@ export interface IOllamaMessage {
   content: string;
 }
 
-/** Body of POST /api/chat, minus what chat() always sets (stream: false, temperature 0). */
+/** Body of POST /api/chat, minus what chat() always sets (stream: false, think: false, the options). */
 export interface IOllamaChatRequest {
   model: string;
   messages: IOllamaMessage[];

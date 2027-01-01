@@ -13,7 +13,8 @@
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "jest"
+    "test": "jest",
+    "smoke:ollama": "OLLAMA_SMOKE=1 jest --testRegex 'smoke-spec\\.ts$'"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.15",

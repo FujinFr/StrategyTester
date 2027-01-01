@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import type { Env } from '../../src/config/env';
+import { loadEnv, type Env } from '../../src/config/env';
 import { MAX_PARSE_ATTEMPTS } from '../../src/strategy/strategy.constants';
 import { MARKET, createTestApp } from '../utils/test-app';
 import { testEnv } from '../utils/test-env';
@@ -16,8 +16,8 @@ import { classifyParse, renderReport, summarize, type ISmokeRow } from './ollama
 
 const ENABLED = process.env.OLLAMA_SMOKE === '1';
 const REPORT_DIR = path.resolve(__dirname, '../../smoke-reports'); // git-ignored
-/** A parse may take its whole 90 s budget (MAX_PARSE_DURATION_MS) before the backtest runs. */
-const PER_SENTENCE_TIMEOUT_MS = 150_000;
+/** Left for the backtest once the parse has used its whole budget. */
+const BACKTEST_MARGIN_MS = 60_000;
 const SERVICE_UNAVAILABLE = 503;
 
 /** Every node type present in a rule tree (the rule is plain JSON: objects with a "type", arrays, scalars). */
@@ -35,7 +35,14 @@ function collectTypes(node: unknown, found = new Set<string>()): Set<string> {
 function smokeEnv(): Env {
   const model = process.env.OLLAMA_MODEL;
   if (!model) throw new Error('OLLAMA_MODEL is required for the smoke test (e.g. OLLAMA_MODEL=qwen3:30b-a3b)');
-  return { ...testEnv, OLLAMA_URL: process.env.OLLAMA_URL ?? 'http://localhost:11434', OLLAMA_MODEL: model };
+  const budget = process.env.STRATEGY_PARSE_TIMEOUT_SECONDS;
+  // through loadEnv: the same bounds as the real backend
+  return loadEnv({
+    ...Object.fromEntries(Object.entries(testEnv).map(([key, value]) => [key, String(value)])),
+    OLLAMA_URL: process.env.OLLAMA_URL ?? 'http://localhost:11434',
+    OLLAMA_MODEL: model,
+    ...(budget && { STRATEGY_PARSE_TIMEOUT_SECONDS: budget }),
+  });
 }
 
 const suite = ENABLED ? describe : describe.skip;
@@ -93,7 +100,7 @@ suite('Ollama smoke test (OLLAMA_SMOKE=1)', () => {
 
   it.each(SMOKE_CORPUS)('$id', async (sentence) => {
     rows.push(await runSentence(sentence));
-  }, PER_SENTENCE_TIMEOUT_MS);
+  }, env.STRATEGY_PARSE_TIMEOUT_SECONDS * 1000 + BACKTEST_MARGIN_MS);
 
   it('the AI was available for at least one sentence (not every parse was a 503: absent, too slow or busy)', () => {
     expect(rows.some((r) => r.parseStatus !== SERVICE_UNAVAILABLE)).toBe(true);

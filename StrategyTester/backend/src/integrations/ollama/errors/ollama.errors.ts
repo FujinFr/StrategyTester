@@ -7,3 +7,11 @@ export class OllamaRequestError extends IntegrationRequestError {
     this.name = 'OllamaRequestError';
   }
 }
+
+/** Ollama answered, but the token limit stopped it before the end: what it wrote is not a whole document. */
+export class OllamaAnswerCutError extends OllamaRequestError {
+  constructor() {
+    super('chat: answer cut short by the token limit');
+    this.name = 'OllamaAnswerCutError';
+  }
+}

@@ -18,7 +18,9 @@ export async function postJson(
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (cause) {
-    throw toError(`request failed (${cause instanceof Error ? cause.message : String(cause)})`);
+    const error: IntegrationRequestError = toError(`request failed (${cause instanceof Error ? cause.message : String(cause)})`);
+    error.timedOut = (cause as { name?: unknown } | null)?.name === 'TimeoutError'; // the name AbortSignal.timeout gives
+    throw error;
   }
   if (!response.ok) throw toError(`HTTP ${response.status}`);
   return response;

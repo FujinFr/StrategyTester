@@ -1,7 +1,7 @@
 import { StrategyParseService } from '../../src/strategy/services/strategy-parse.service';
 import { RuleSchemaProvider } from '../../src/strategy/providers/rule-schema.provider';
 import { AiUnavailableError, RuleGenerationError } from '../../src/strategy/errors/strategy.errors';
-import { MAX_PARSE_ATTEMPTS, MAX_PARSE_DURATION_MS } from '../../src/strategy/strategy.constants';
+import { MAX_PARSE_ATTEMPTS } from '../../src/strategy/strategy.constants';
 import { testEnv } from '../utils/test-env';
 
 const valid = { version: 1, long: { type: 'gt', left: { type: 'sma', period: 10 }, right: { type: 'sma', period: 30 } } };
@@ -21,6 +21,7 @@ function mockReplies(...contents: string[]): jest.SpyInstance {
 const sentMessages = (spy: jest.SpyInstance, call: number): { role: string; content: string }[] =>
   JSON.parse(spy.mock.calls[call][1].body).messages;
 
+const BUDGET_MS = testEnv.STRATEGY_PARSE_TIMEOUT_SECONDS * 1000;
 const service = new StrategyParseService(testEnv, new RuleSchemaProvider(testEnv));
 
 afterEach(() => jest.restoreAllMocks());
@@ -84,7 +85,7 @@ describe('StrategyParseService.parse', () => {
     const now = Date.now();
     const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
     const spy = jest.spyOn(global, 'fetch').mockImplementationOnce(async () => {
-      clock.mockReturnValue(now + MAX_PARSE_DURATION_MS + 1);
+      clock.mockReturnValue(now + BUDGET_MS + 1);
       return reply(JSON.stringify(invalid));
     });
     await expect(service.parse('x')).rejects.toBeInstanceOf(AiUnavailableError);
@@ -92,10 +93,38 @@ describe('StrategyParseService.parse', () => {
   });
 
   it('gives each AI call only the time left in the overall budget', async () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const timeout = jest.spyOn(AbortSignal, 'timeout');
+    jest.spyOn(global, 'fetch')
+      .mockImplementationOnce(async () => {
+        clock.mockReturnValue(1_000_000 + 30_000);
+        return reply(JSON.stringify(invalid));
+      })
+      .mockResolvedValueOnce(reply(JSON.stringify(valid)));
+    await service.parse('x');
+    expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([BUDGET_MS, BUDGET_MS - 30_000]);
+  });
+
+  it('follows the budget of the env: a slow machine gets its whole time in one call', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
     const timeout = jest.spyOn(AbortSignal, 'timeout');
     mockReplies(JSON.stringify(valid));
-    await service.parse('x');
-    expect(timeout.mock.calls[0]?.[0]).toBeLessThanOrEqual(MAX_PARSE_DURATION_MS);
+    const slow = { ...testEnv, STRATEGY_PARSE_TIMEOUT_SECONDS: 240 };
+    await new StrategyParseService(slow, new RuleSchemaProvider(slow)).parse('x');
+    expect(timeout).toHaveBeenCalledWith(240_000);
+  });
+
+  it('does not ask again when the token limit cut the answer', async () => {
+    const spy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true, status: 200, json: async () => ({ message: { role: 'assistant', content: '{"ver' }, done_reason: 'length' }),
+    } as Response);
+    await expect(service.parse('x')).rejects.toThrow(/cut short/);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the AI is too slow, not unavailable, when the call runs out of time', async () => {
+    jest.spyOn(global, 'fetch').mockRejectedValue(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+    await expect(service.parse('x')).rejects.toThrow(/too slow/);
   });
 
   it('runs one generation at a time: a concurrent call is refused with 503, then the next one works', async () => {
