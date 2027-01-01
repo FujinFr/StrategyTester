@@ -87,6 +87,7 @@ test-backend: build-engine
 # Opt-in smoke test with a REAL Ollama (never in CI, not part of test-backend): French sentences go through
 # /api/strategy/parse then /api/backtest/rule on frozen candles; the report lands in backend/smoke-reports/ (git-ignored).
 #   OLLAMA_MODEL=qwen3:30b-a3b make smoke-ollama     (OLLAMA_URL defaults to http://localhost:11434)
+#   slow machine: add STRATEGY_PARSE_TIMEOUT_SECONDS=240
 smoke-ollama: build-engine
 	@test -n "$(OLLAMA_MODEL)" || { echo "OLLAMA_MODEL is required, e.g. OLLAMA_MODEL=qwen3:30b-a3b make smoke-ollama"; exit 1; }
 	cd backend && ENGINE_LIB_PATH=$(ENGINE_LIB) bun run smoke:ollama

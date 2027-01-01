@@ -7,6 +7,11 @@ const EnvSchema = z.object({
   HYPERLIQUID_INFO_URL: z.url({ protocol: /^https$/ }),
   OLLAMA_URL: z.url({ protocol: /^https?$/ }),
   OLLAMA_MODEL: z.string().min(1),
+  /**
+   * Total time given to the local AI for one sentence, repairs included; past it the answer is 503.
+   * Raise it on a slow machine. Under 300: Node's fetch gives up by itself after 5 minutes without an answer.
+   */
+  STRATEGY_PARSE_TIMEOUT_SECONDS: z.coerce.number().int().min(10).max(290).default(90),
   RULE_SCHEMA_PATH: z.string().min(1),
   /** The accounts service: it says whether the cookie of a request is a valid session. An origin: a path would be ignored. */
   ACCOUNTS_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3002'),

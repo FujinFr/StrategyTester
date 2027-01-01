@@ -1,5 +1,5 @@
 // Report of the Ollama smoke test: one row per sentence, rendered as a Markdown table + a short summary.
-export type TParseOutcome = 'valid' | 'invalid' | 'absent' | 'slow' | 'busy' | 'error';
+export type TParseOutcome = 'valid' | 'invalid' | 'absent' | 'slow' | 'busy' | 'cut' | 'error';
 
 /** The parse's status + detail → outcome. The 503 details are the ones of StrategyParseService. */
 export function classifyParse(status: number, detail: string): TParseOutcome {
@@ -8,11 +8,12 @@ export function classifyParse(status: number, detail: string): TParseOutcome {
   if (status !== 503) return 'error';
   if (/busy/i.test(detail)) return 'busy';
   if (/too slow/i.test(detail)) return 'slow';
+  if (/cut short/i.test(detail)) return 'cut';
   return 'absent';
 }
 
 const OUTCOME_LABEL: Record<TParseOutcome, string> = {
-  valid: 'valide', invalid: 'invalide (422)', absent: 'Ollama absent', slow: 'trop lent', busy: 'occupé', error: 'erreur',
+  valid: 'valide', invalid: 'invalide (422)', absent: 'Ollama absent', slow: 'trop lent', busy: 'occupé', cut: 'réponse coupée', error: 'erreur',
 };
 
 export interface ISmokeRow {
@@ -20,7 +21,7 @@ export interface ISmokeRow {
   text: string;
   /** HTTP status of POST /api/strategy/parse (200, 422 = never valid in MAX_PARSE_ATTEMPTS, 503 = AI not available). */
   parseStatus: number;
-  /** What the parse came to; a 503 is told apart by its detail: Ollama absent, too slow (90 s budget), or busy. */
+  /** What the parse came to; a 503 is told apart by its detail: Ollama absent, too slow (time budget), busy, or its answer cut. */
   parseOutcome: TParseOutcome;
   /** True when the AI produced a rule that validates against the schema (status 200). */
   jsonValid: boolean;
@@ -70,7 +71,7 @@ export function summarize(rows: ISmokeRow[]): string {
   return [
     `phrases: ${n}`,
     `JSON valide: ${valid}/${n} (dont du premier coup: ${first}) · invalide après les essais (422): ${count((r) => r.parseOutcome === 'invalid')}`,
-    `IA indisponible (503): absent ${count((r) => r.parseOutcome === 'absent')} · trop lent ${count((r) => r.parseOutcome === 'slow')} · occupé ${count((r) => r.parseOutcome === 'busy')}`,
+    `IA indisponible (503): absent ${count((r) => r.parseOutcome === 'absent')} · trop lent ${count((r) => r.parseOutcome === 'slow')} · occupé ${count((r) => r.parseOutcome === 'busy')} · coupé ${count((r) => r.parseOutcome === 'cut')}`,
     `backtest OK: ${ran}/${n} · avec au moins 1 trade: ${traded}/${n}`,
     `types attendus présents: ${understood}/${valid}`,
     `durée du parse: médiane ${median.toFixed(1)} s · total ${total.toFixed(1)} s`,
