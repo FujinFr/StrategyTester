@@ -13,6 +13,9 @@
 //! One deadline per token, fixed at `start`: the degraded budget mode only shortens the window of
 //! tokens started after it. Read-only: the only requests are account (un)subscriptions.
 //!
+//! Solana only sends changes: a subscription gives no first state, and a curve nobody trades says
+//! nothing. Its last state is written again while the connection is proven alive (ADR-023).
+//!
 //! A refused subscription ends the follow-up when the server says its parameters are invalid, and
 //! is otherwise retried at once, a few times (`MAX_SUBSCRIBE_RETRIES`), before giving up.
 
@@ -32,6 +35,14 @@ const INVALID_PARAMS: i64 = -32602;
 
 /// Resubscriptions tried per token after a transient error, before the token is dropped.
 const MAX_SUBSCRIBE_RETRIES: u8 = 2;
+
+/// Default age at which a state is written again by [`Tracker::repeat_quiet`]. With the longest silence of a
+/// live connection (`PING_EVERY` + `PONG_TIMEOUT`), it must stay under the age at which the paper
+/// simulation refuses a curve (`PaperConfig::max_curve_age_secs`).
+pub const REPEAT_AFTER: Duration = Duration::from_secs(30);
+
+/// [`Tracker::repeat_quiet`] runs on every frame, but looks at the tokens this often at most.
+const REPEAT_CHECK_EVERY: Duration = Duration::from_secs(1);
 
 /// What the driver must do after a tracker call. A call returns its actions in the order to carry
 /// them out: a `Write` always comes before the `Unsubscribe` that ends the same token.
@@ -53,6 +64,8 @@ pub struct Snapshot {
     /// Reception time of the notification: Solana gives a slot, not a time.
     pub captured_at: DateTime<Utc>,
     pub state: CurveState,
+    /// Nothing moved: the last state again, dated from a later frame of the same connection.
+    pub is_repeat: bool,
 }
 
 /// Counters for the periodic summary log (W6). They only grow.
@@ -66,7 +79,9 @@ pub struct TrackerStats {
     /// Subscription sent again after a transient error.
     pub subscribe_retried: u64,
     pub written: u64,
-    /// Same state as the last one written (e.g. the first notification after a resubscription).
+    /// States written again because their curve was quiet; not counted in `written`.
+    pub repeated: u64,
+    /// Notification carrying the same state as the last one written.
     pub unchanged: u64,
     /// Slot older than the last one written.
     pub stale: u64,
@@ -104,9 +119,42 @@ struct Entry {
     retries: u8,
     /// Last state written, with its slot: filters repeats and late frames.
     last: Option<(u64, CurveState)>,
+    /// `last` is the state of the curve now, as far as this connection tells. `false` after a cut
+    /// (changes may have been missed) or an unreadable change, until the next readable one.
+    is_current: bool,
+    /// When `last` was last written, repeats included.
+    written_at: Option<Instant>,
     /// `captured_at` of the last snapshot written: the next one is strictly later, to the
     /// millisecond, because the store keys a snapshot on `{ token, capturedAt }` at that precision.
     last_captured: Option<DateTime<Utc>>,
+}
+
+impl Entry {
+    /// The state to write again at `now`, if it is still the right one and old enough.
+    fn quiet_state(&self, now: Instant, repeat_after: Duration) -> Option<(u64, CurveState)> {
+        let is_due: bool = self
+            .written_at
+            .is_some_and(|at| now.saturating_duration_since(at) >= repeat_after);
+        if !is_due || !self.is_current || self.deadline <= now {
+            return None;
+        }
+        self.last
+    }
+
+    /// Notes a write and returns its `captured_at`: two states received within the same
+    /// millisecond (a burst after a stall) would share a key, and the store would drop the second
+    /// as a duplicate.
+    fn mark_written(&mut self, now: Instant, captured_at: DateTime<Utc>) -> DateTime<Utc> {
+        let captured_at: DateTime<Utc> = match self.last_captured {
+            Some(previous) if captured_at.timestamp_millis() <= previous.timestamp_millis() => {
+                previous + chrono::Duration::milliseconds(1)
+            }
+            _ => captured_at,
+        };
+        self.written_at = Some(now);
+        self.last_captured = Some(captured_at);
+        captured_at
+    }
 }
 
 /// Why a follow-up ends.
@@ -122,6 +170,7 @@ enum End {
 
 pub struct Tracker {
     max_live: usize,
+    repeat_after: Duration,
     connected: bool,
     last_request_id: u64,
     /// Followed tokens, by mint.
@@ -137,14 +186,18 @@ pub struct Tracker {
     closing: HashMap<u64, u64>,
     /// Earliest deadline first. Entries ended early leave a stale item, skipped when popped.
     deadlines: BinaryHeap<Reverse<(Instant, String)>>,
+    /// Before this instant, [`Self::repeat_quiet`] does nothing.
+    next_repeat_check: Option<Instant>,
     stats: TrackerStats,
 }
 
 impl Tracker {
-    /// `max_live`: most tokens followed at once. Starts disconnected.
-    pub fn new(max_live: usize) -> Self {
+    /// `max_live`: most tokens followed at once. `repeat_after`: see [`REPEAT_AFTER`]. Starts
+    /// disconnected.
+    pub fn new(max_live: usize, repeat_after: Duration) -> Self {
         Self {
             max_live,
+            repeat_after,
             connected: false,
             last_request_id: 0,
             entries: HashMap::new(),
@@ -152,6 +205,7 @@ impl Tracker {
             by_request: HashMap::new(),
             closing: HashMap::new(),
             deadlines: BinaryHeap::new(),
+            next_repeat_check: None,
             stats: TrackerStats::default(),
         }
     }
@@ -201,6 +255,8 @@ impl Tracker {
             link: Link::Offline,
             retries: 0,
             last: None,
+            is_current: false,
+            written_at: None,
             last_captured: None,
         };
         self.entries.insert(mint.to_owned(), entry);
@@ -290,41 +346,61 @@ impl Tracker {
                 return self.end(&mint, End::OtherQuote).into_iter().collect();
             }
             Err(_) => {
+                // The curve did change, into something unknown.
+                entry.is_current = false;
                 self.stats.decode_errors += 1;
                 return Vec::new();
             }
         };
-        if let Some((last_slot, last_state)) = entry.last {
-            if update.slot < last_slot {
-                self.stats.stale += 1;
-                return Vec::new();
-            }
-            if state == last_state {
-                self.stats.unchanged += 1;
-                return Vec::new();
-            }
+        if entry.last.is_some_and(|(slot, _)| update.slot < slot) {
+            self.stats.stale += 1;
+            return Vec::new();
+        }
+        entry.is_current = true;
+        if entry.last.is_some_and(|(_, last)| state == last) {
+            self.stats.unchanged += 1;
+            return Vec::new();
         }
         entry.last = Some((update.slot, state));
-        // Two different states received within the same millisecond (a burst after a stall) would
-        // share a key, and the store would drop the second as a duplicate.
-        let captured_at: DateTime<Utc> = match entry.last_captured {
-            Some(previous) if captured_at.timestamp_millis() <= previous.timestamp_millis() => {
-                previous + chrono::Duration::milliseconds(1)
-            }
-            _ => captured_at,
-        };
-        entry.last_captured = Some(captured_at);
         self.stats.written += 1;
         let mut actions = vec![Action::Write(Snapshot {
             mint: mint.clone(),
             slot: update.slot,
-            captured_at,
+            captured_at: entry.mark_written(now, captured_at),
             state,
+            is_repeat: false,
         })];
         if state.complete {
             actions.extend(self.end(&mint, End::Completed));
         }
         actions
+    }
+
+    /// Writes again the last state of every curve not written for `repeat_after`.
+    ///
+    /// To be called when a frame was just received, whatever it holds, with its reception time: the
+    /// frame proves that the connection is alive, so a change made earlier would have come before
+    /// it. Called on a timer instead, it would invent states during a cut nobody has noticed yet.
+    pub fn repeat_quiet(&mut self, now: Instant, captured_at: DateTime<Utc>) -> Vec<Action> {
+        if self.next_repeat_check.is_some_and(|next| now < next) {
+            return Vec::new();
+        }
+        self.next_repeat_check = now.checked_add(REPEAT_CHECK_EVERY);
+        let mut repeats: Vec<Action> = Vec::new();
+        for (mint, entry) in &mut self.entries {
+            let Some((slot, state)) = entry.quiet_state(now, self.repeat_after) else {
+                continue;
+            };
+            self.stats.repeated += 1;
+            repeats.push(Action::Write(Snapshot {
+                mint: mint.clone(),
+                slot,
+                captured_at: entry.mark_written(now, captured_at),
+                state,
+                is_repeat: true,
+            }));
+        }
+        repeats
     }
 
     /// Ends every follow-up whose deadline is `<= now`.
@@ -358,6 +434,7 @@ impl Tracker {
         self.closing.clear();
         for entry in self.entries.values_mut() {
             entry.link = Link::Offline;
+            entry.is_current = false;
         }
     }
 

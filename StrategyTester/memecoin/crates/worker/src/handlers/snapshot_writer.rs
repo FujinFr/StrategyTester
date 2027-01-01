@@ -86,7 +86,11 @@ impl SnapshotWriter {
     }
 
     /// Queues a snapshot without waiting. `Err` = lost: the queue is full, or the task is gone.
+    /// The last quarter of the queue is kept for real changes: a repeat must never cost one.
     pub(super) fn try_queue(&self, snapshot: Snapshot) -> Result<(), TrySendError<Snapshot>> {
+        if snapshot.is_repeat && self.queue.capacity() < self.queue.max_capacity() / 4 {
+            return Err(TrySendError::Full(snapshot));
+        }
         self.queue.try_send(snapshot)
     }
 
@@ -216,7 +220,12 @@ async fn write_with_retry<S: SnapshotSink>(
     loop {
         let attempt: Result<WriteOutcome, WriteError> = timeout(
             write_timeout,
-            sink.write(&snapshot.mint, snapshot.captured_at, &snapshot.state),
+            sink.write(
+                &snapshot.mint,
+                snapshot.captured_at,
+                &snapshot.state,
+                snapshot.is_repeat,
+            ),
         )
         .await
         .unwrap_or_else(|_| Err(WriteError::transient("timeout")));

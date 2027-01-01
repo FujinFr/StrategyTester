@@ -23,15 +23,24 @@ pub struct CurveSnapshotDoc {
     pub real_sol_reserves: Decimal128,
     pub real_token_reserves: Decimal128,
     pub is_curve_complete: bool,
+    /// The curve did not move: its last state, written again so that it stays recent (ADR-023).
+    /// Absent = a real change.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_repeat: bool,
     /// When MongoDB erases it (TTL index of the API); absent = kept for good.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<bson::DateTime>,
 }
 
 impl CurveSnapshotDoc {
-    /// `captured_at` is the reception instant of the account notification: Solana gives a slot,
+    /// `captured_at` is the reception instant of the frame that gave or confirmed the state: Solana gives a slot,
     /// not a time.
-    pub fn new(token: ObjectId, captured_at: DateTime<Utc>, state: &CurveState) -> Self {
+    pub fn new(
+        token: ObjectId,
+        captured_at: DateTime<Utc>,
+        state: &CurveState,
+        is_repeat: bool,
+    ) -> Self {
         Self {
             token,
             captured_at: date(captured_at),
@@ -40,6 +49,7 @@ impl CurveSnapshotDoc {
             real_sol_reserves: u64_to_decimal128(state.real_sol_reserves),
             real_token_reserves: u64_to_decimal128(state.real_token_reserves),
             is_curve_complete: state.complete,
+            is_repeat,
             expires_at: None,
         }
     }
@@ -105,7 +115,7 @@ mod tests {
     fn the_document_has_the_entity_field_names_and_values() {
         let token = ObjectId::from_bytes([7; 12]);
         let at: DateTime<Utc> = Utc.timestamp_millis_opt(1_800_000_000_123).unwrap();
-        let doc = bson::to_document(&CurveSnapshotDoc::new(token, at, &state())).unwrap();
+        let doc = bson::to_document(&CurveSnapshotDoc::new(token, at, &state(), false)).unwrap();
 
         let mut keys: Vec<&str> = doc.keys().map(String::as_str).collect();
         keys.sort_unstable();
@@ -128,14 +138,18 @@ mod tests {
         );
         assert!(doc.get_bool("isCurveComplete").unwrap());
 
-        let erased = CurveSnapshotDoc::new(token, at, &state()).expiring_at(at);
+        let erased = CurveSnapshotDoc::new(token, at, &state(), false).expiring_at(at);
         let doc = bson::to_document(&erased).unwrap();
         assert_eq!(doc.get_datetime("expiresAt").unwrap(), &date(at));
+
+        let repeat = CurveSnapshotDoc::new(token, at, &state(), true);
+        let doc = bson::to_document(&repeat).unwrap();
+        assert!(doc.get_bool("isRepeat").unwrap());
     }
 
     #[test]
     fn every_reserve_is_stored_as_the_exact_integer() {
-        let doc = CurveSnapshotDoc::new(ObjectId::new(), Utc::now(), &state());
+        let doc = CurveSnapshotDoc::new(ObjectId::new(), Utc::now(), &state(), false);
         assert_eq!(doc.virtual_sol_reserves.to_string(), "18446744073709551615");
         assert_eq!(doc.virtual_token_reserves.to_string(), "9007199254740993");
         assert_eq!(doc.real_sol_reserves.to_string(), "0");
@@ -158,7 +172,7 @@ mod tests {
             (1_800_000_000_999, 1_800_000_001),
         ] {
             let at: DateTime<Utc> = Utc.timestamp_millis_opt(millis).unwrap();
-            let doc = CurveSnapshotDoc::new(ObjectId::new(), at, &state());
+            let doc = CurveSnapshotDoc::new(ObjectId::new(), at, &state(), false);
             let point: CurvePoint = doc.curve_point().unwrap();
             assert_eq!((point.at, point.state), (second, state()));
         }
@@ -167,7 +181,7 @@ mod tests {
     #[test]
     fn a_reserve_that_is_not_a_u64_gives_no_point() {
         for bad in ["-1", "1.5", "1E+3", "18446744073709551616", "NaN"] {
-            let mut doc = CurveSnapshotDoc::new(ObjectId::new(), Utc::now(), &state());
+            let mut doc = CurveSnapshotDoc::new(ObjectId::new(), Utc::now(), &state(), false);
             doc.real_sol_reserves = bad.parse().unwrap();
             assert_eq!(doc.curve_point(), None, "{bad}");
         }

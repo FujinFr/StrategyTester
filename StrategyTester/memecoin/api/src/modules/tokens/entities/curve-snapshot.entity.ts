@@ -25,7 +25,10 @@ export class CurveSnapshot extends Document<any> {
   @Prop({ type: Boolean, required: true, description: 'True once the curve is completed and the token has graduated' })
   isCurveComplete: boolean;
 
-  @Prop({ type: Date, required: false, description: 'When this snapshot is erased. Absent = kept for good: the first one of each minute, and the end of the curve' })
+  @Prop({ type: Boolean, required: false, description: 'True when the curve did not move: its last state, written again so that it stays recent. Absent = a real change' })
+  isRepeat?: boolean;
+
+  @Prop({ type: Date, required: false, description: 'When this snapshot is erased. Absent = kept for good: the first change of each minute, and the end of the curve' })
   expiresAt?: Date;
 }
 

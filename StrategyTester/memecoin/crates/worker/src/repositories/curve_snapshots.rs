@@ -1,12 +1,12 @@
 //! Writes one curve snapshot into `curvesnapshots`, idempotently.
 //!
 //! ```text
-//!  write(mint, captured_at, state)
+//!  write(mint, captured_at, state, is_repeat)
 //!    ├─ mint ──► token _id   (cache, else `find_one` on `tokens`)   absent ─► UnknownToken
 //!    └─ insert_one(CurveSnapshotDoc)                                dup key ─► Duplicate
 //! ```
 //!
-//! Retention (spec § 13): the first snapshot of each minute of a token and the end of its curve are kept
+//! Retention (spec § 13): the first change of each minute of a token and the end of its curve are kept
 //! for good; the others carry `expiresAt`, and a TTL index of the API erases them. No job to run.
 //!
 //! The unique index `{ token, capturedAt }` (owned by the API) is what turns a replayed write into
@@ -89,29 +89,37 @@ impl MongoSnapshotWriter {
     }
 
     /// Stores the state read at `captured_at` for `mint`. Idempotent: the same instant twice is
-    /// `Duplicate`, not an error.
+    /// `Duplicate`, not an error. Kept for good: the first change of each minute and the end of the
+    /// curve; the rest expires after `raw_life`.
     pub async fn write(
         &self,
         mint: &str,
         captured_at: DateTime<Utc>,
         state: &CurveState,
+        is_repeat: bool,
     ) -> Result<WriteOutcome, WriteError> {
         let Some(token) = self.token(mint).await? else {
             return Ok(WriteOutcome::UnknownToken);
         };
-        let mut snapshot = CurveSnapshotDoc::new(token.id, captured_at, state);
+        let mut snapshot = CurveSnapshotDoc::new(token.id, captured_at, state, is_repeat);
         let minute: i64 = captured_at.timestamp().div_euclid(60);
-        if token.kept_minute == Some(minute) && !state.complete {
+        // A repeat says nothing the state before it does not: it never takes the place of its minute.
+        let kept_minute: Option<i64> = if is_repeat {
+            token.kept_minute
+        } else {
+            Some(minute)
+        };
+        if is_repeat || (token.kept_minute == Some(minute) && !state.complete) {
             snapshot = snapshot.expiring_at(captured_at + self.raw_life);
         }
         match self.snapshots.insert_one(&snapshot).await {
             Ok(_) => {
-                self.remember(mint, token.id, Some(minute)); // once stored: a failed write is tried again as it was
+                self.remember(mint, token.id, kept_minute); // once stored: a failed write is tried again as it was
                 Ok(WriteOutcome::Inserted)
             }
             Err(e) if is_duplicate_key(&e) => {
                 // stored by an earlier try whose answer was lost: its minute is covered too
-                self.remember(mint, token.id, Some(minute));
+                self.remember(mint, token.id, kept_minute);
                 Ok(WriteOutcome::Duplicate)
             }
             Err(e) => Err(write_error(&e)),
@@ -159,9 +167,10 @@ impl SnapshotSink for MongoSnapshotWriter {
         mint: &str,
         captured_at: DateTime<Utc>,
         state: &CurveState,
+        is_repeat: bool,
     ) -> Result<WriteOutcome, WriteError> {
         // The inherent method of the same name (inherent methods win over trait methods).
-        MongoSnapshotWriter::write(self, mint, captured_at, state).await
+        MongoSnapshotWriter::write(self, mint, captured_at, state, is_repeat).await
     }
 }
 

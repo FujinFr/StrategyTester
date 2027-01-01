@@ -7,8 +7,9 @@ use memecoin_core::CurveState;
 use memecoin_worker::repositories::{SnapshotSink, WriteError, WriteOutcome};
 use tokio::sync::Semaphore;
 
-/// What the fake stores per write: the mint, the instant the feed received the frame, the state.
-pub type Written = (String, DateTime<Utc>, CurveState);
+/// What the fake stores per write: the mint, the instant the feed received the frame, the state, and
+/// whether it is a repeat.
+pub type Written = (String, DateTime<Utc>, CurveState, bool);
 
 /// Fake storage, optionally GATED: a gated sink holds every write until [`open`](Self::open), like
 /// a database that does not answer yet.
@@ -48,6 +49,7 @@ impl SnapshotSink for FakeSnapshotSink {
         mint: &str,
         captured_at: DateTime<Utc>,
         state: &CurveState,
+        is_repeat: bool,
     ) -> Result<WriteOutcome, WriteError> {
         if let Some(gate) = &self.gate {
             gate.acquire().await.unwrap().forget();
@@ -55,7 +57,7 @@ impl SnapshotSink for FakeSnapshotSink {
         self.writes
             .lock()
             .unwrap()
-            .push((mint.to_owned(), captured_at, *state));
+            .push((mint.to_owned(), captured_at, *state, is_repeat));
         Ok(WriteOutcome::Inserted)
     }
 }

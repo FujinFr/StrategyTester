@@ -126,6 +126,34 @@ async fn an_unchanged_state_is_not_written_again() {
 }
 
 #[tokio::test]
+async fn a_quiet_curve_is_written_again_thanks_to_the_answers_to_the_pings() {
+    let feed = Feed::start_with(HeliusOptions::default(), FakeSnapshotSink::default(), |c| {
+        c.repeat_after = Duration::from_millis(100);
+        c.ping_every = Duration::from_millis(50);
+    })
+    .await;
+    feed.follow(1);
+    let subscription = feed.server.wait_subscription(&address(1)).await;
+    feed.server
+        .push(notification(subscription, 10, &curve_account(1_000, false)));
+
+    wait_until(|| feed.sink.count() >= 2).await;
+    let writes = feed.sink.writes.lock().unwrap().clone();
+    let report = feed.stop().await;
+
+    assert_eq!(
+        (writes[0].2, writes[0].3),
+        (curve_state(1_000, false), false)
+    );
+    assert_eq!(
+        (writes[1].2, writes[1].3),
+        (curve_state(1_000, false), true)
+    );
+    assert!(writes[1].1 > writes[0].1);
+    assert_eq!(report.tracker.written, 1);
+}
+
+#[tokio::test]
 async fn the_end_of_the_window_unsubscribes() {
     let feed = Feed::start_with(HeliusOptions::default(), FakeSnapshotSink::default(), |c| {
         c.window = Duration::from_millis(300);

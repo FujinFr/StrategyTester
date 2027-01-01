@@ -14,10 +14,12 @@ use super::{WriteError, WriteOutcome};
 /// writer retries a failed write, and the retry of a write that actually went through must be a
 /// `Duplicate`, not a second document.
 pub trait SnapshotSink {
+    /// `is_repeat`: the curve did not move, this is its last state again.
     fn write(
         &self,
         mint: &str,
         captured_at: DateTime<Utc>,
         state: &CurveState,
+        is_repeat: bool,
     ) -> impl Future<Output = Result<WriteOutcome, WriteError>> + Send;
 }

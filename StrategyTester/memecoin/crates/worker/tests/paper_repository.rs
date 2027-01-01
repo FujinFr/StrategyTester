@@ -329,7 +329,7 @@ async fn a_position_is_simulated_from_the_stored_curve_across_a_restart() {
             complete: false,
         };
         let at = Utc.timestamp_opt(1_800_000_000 + after, 0).unwrap();
-        writer.write(MINT, at, &state).await.unwrap();
+        writer.write(MINT, at, &state, false).await.unwrap();
     }
 
     let config = ValidPaperConfig::default();
@@ -367,9 +367,12 @@ async fn the_reader_returns_the_points_of_the_token_in_the_window_in_order() {
     let at = |millis: i64| -> DateTime<Utc> { Utc.timestamp_millis_opt(millis).unwrap() };
     // Seconds seen by the simulation: 13, 10 (too early), 11, 12, 13, 14 (too late).
     for millis in [12_001, 10_000, 10_001, 12_000, 13_000, 13_001] {
-        writer.write(MINT, at(millis), &state).await.unwrap();
+        writer.write(MINT, at(millis), &state, false).await.unwrap();
     }
-    writer.write("other", at(12_000), &state).await.unwrap();
+    writer
+        .write("other", at(12_000), &state, false)
+        .await
+        .unwrap();
 
     let reader = MongoCurveReader::new(&db);
     let points = reader.points(MINT, 11, 13).await.unwrap();

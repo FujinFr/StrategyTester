@@ -330,6 +330,7 @@ pub fn feed_config(url: String) -> FeedConfig {
         reconnect_max: Duration::from_millis(80),
         healthy_after: Duration::from_secs(30),
         // Out of the way unless a test is about them.
+        repeat_after: Duration::from_secs(30),
         ping_every: Duration::from_secs(30),
         pong_timeout: Duration::from_secs(30),
         summary_every: Duration::from_secs(60),

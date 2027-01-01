@@ -125,8 +125,9 @@ impl<S: SnapshotSink + Sync> SnapshotSink for AnalysedCurves<S> {
         mint: &str,
         captured_at: DateTime<Utc>,
         state: &CurveState,
+        is_repeat: bool,
     ) -> Result<WriteOutcome, WriteError> {
-        // Handed over first: a verdict needs a fresh curve, not a stored one. Sent twice, it changes nothing.
+        // Handed over first: a verdict needs a fresh curve, not a stored one. Sent again, it only says that the state is still true.
         if let Some(analysis) = &self.analysis
             && let Ok(observed_at) = captured_at.timestamp().try_into()
         {
@@ -138,7 +139,7 @@ impl<S: SnapshotSink + Sync> SnapshotSink for AnalysedCurves<S> {
                 },
             });
         }
-        self.inner.write(mint, captured_at, state).await
+        self.inner.write(mint, captured_at, state, is_repeat).await
     }
 }
 
@@ -168,6 +169,7 @@ mod tests {
             _: &str,
             _: DateTime<Utc>,
             _: &CurveState,
+            _: bool,
         ) -> Result<WriteOutcome, WriteError> {
             Ok(WriteOutcome::Inserted)
         }
@@ -223,7 +225,7 @@ mod tests {
             complete: false,
         };
         for _ in 0..3 {
-            curves.write("M", at(), &state).await.unwrap();
+            curves.write("M", at(), &state, false).await.unwrap();
         }
         assert!(matches!(
             events.recv().await,
