@@ -47,7 +47,7 @@ function ResultsPage() {
         <div className="st-stack">
           <TradeTable trades={result.trades} />
           {result.trades.length > 0 && (
-            <Button variant="ghost" onClick={() => downloadCsv('trades.csv', tradesToCsv(result.trades))}>Download as CSV</Button>
+            <div><Button variant="ghost" onClick={() => downloadCsv('trades.csv', tradesToCsv(result.trades))}>Download as CSV</Button></div>
           )}
         </div>
       </Card>

@@ -12,11 +12,11 @@ const result = (over: Partial<BacktestResponse> = {}): BacktestResponse => ({
 });
 
 describe('ConsistencyPanel', () => {
-  it('shows one row per year, a dash for the months outside the backtest', () => {
+  it('shows one row per year, its total first, a dash for the months outside the backtest', () => {
     render(<ConsistencyPanel result={result()} />);
     const row = within(screen.getByRole('table', { name: 'Return by month' })).getAllByRole('row')[1]!;
     const cells = within(row).getAllByRole('cell').map((c) => c.textContent);
-    expect(cells).toEqual(['2025', '10.0%', '10.0%', ...Array<string>(10).fill('—'), '21.0%']);
+    expect(cells).toEqual(['2025', '21.0%', '10.0%', '10.0%', ...Array<string>(10).fill('—')]);
     expect(screen.getByText('2 of 2')).toBeInTheDocument();
   });
 
