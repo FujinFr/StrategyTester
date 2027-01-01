@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
-import { fetchMarketHype, fetchPerformance, fetchPortfolio, fetchPosition, fetchPositions, fetchToken, fetchTokenCreator, fetchTokenHistory, fetchTokens, fetchTweetVerifications, fetchWalletTrades, fetchWatchedWallets } from './memecoin.api';
+import { fetchMarketHype, fetchPerformance, fetchPortfolio, fetchPosition, fetchPositions, fetchToken, fetchTokenCreator, fetchTokenHistory, fetchTokens, fetchTweetVerifications, fetchWalletTrades, fetchWatchedWallets, verifyTweet } from './memecoin.api';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const page = { items: [], nextCursor: null };
@@ -98,6 +98,14 @@ describe('memecoin api client (relative URLs through the shared http client)', (
     const spy = spyFetch(json(200, { items: [] }));
     await fetchTweetVerifications('../x');
     expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/tokens/..%2Fx/tweet-verifications');
+  });
+
+  it('verifyTweet: POST with the link and the mint', async () => {
+    const spy = spyFetch(json(202, { id: '1' }));
+    await verifyTweet('https://x.com/jack/status/20', 'M');
+    expect(spy.mock.calls[0]).toEqual(['/api/memecoin/tweets/verify', expect.objectContaining({
+      method: 'POST', body: '{"url":"https://x.com/jack/status/20","mint":"M"}',
+    })]);
   });
 
   it('fetchWatchedWallets: bare route, then the cursor', async () => {

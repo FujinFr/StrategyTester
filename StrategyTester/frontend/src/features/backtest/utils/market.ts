@@ -15,6 +15,9 @@ export function toMarketRequest(fields: MarketFieldsValue): MarketResult {
   return run.ok ? { ok: true, request: { coin, ...run.request } } : run;
 }
 
+/** 10 %, the limit of the backend. */
+const MAX_SLIPPAGE_BPS = 1000;
+
 /** The same without the coin, for a request that names several. */
 export function toRunRequest(fields: Omit<MarketFieldsValue, 'coin'>): RunResult {
   const errors: MarketFieldErrors = {};
@@ -25,6 +28,9 @@ export function toRunRequest(fields: Omit<MarketFieldsValue, 'coin'>): RunResult
   const feeBps = parseNumber(fields.feeBps);
   if (!(Number.isFinite(feeBps) && feeBps >= 0)) errors.feeBps = 'The fees must be zero or more (in basis points).';
 
+  const slippageBps = parseNumber(fields.slippageBps);
+  if (!(slippageBps >= 0 && slippageBps <= MAX_SLIPPAGE_BPS)) errors.slippageBps = `The slippage must be between 0 and ${MAX_SLIPPAGE_BPS} (in basis points).`;
+
   const beginTime = parseUtcDay(fields.beginDate);
   const endTime = parseUtcDay(fields.endDate);
   if (Number.isNaN(beginTime)) errors.beginDate = 'Invalid start date.';
@@ -32,12 +38,12 @@ export function toRunRequest(fields: Omit<MarketFieldsValue, 'coin'>): RunResult
   else if (beginTime >= endTime) errors.endDate = 'The end must be after the start.';
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, request: { interval: fields.interval, initialCapital, feeBps, beginTime, endTime } };
+  return { ok: true, request: { interval: fields.interval, initialCapital, feeBps, slippageBps, beginTime, endTime } };
 }
 
 /** Default values: BTC, over the last 365 days: the backend refuses a window that starts before the history of the coin. */
 export function defaultMarketFields(): MarketFieldsValue {
-  return { coin: 'BTC', interval: '1d', beginDate: daysAgo(365), endDate: daysAgo(0), initialCapital: '10000', feeBps: '10' };
+  return { coin: 'BTC', interval: '1d', beginDate: daysAgo(365), endDate: daysAgo(0), initialCapital: '10000', feeBps: '10', slippageBps: '0' };
 }
 
 /** Hyperliquid keeps the last 5,000 candles of an interval: how many days that is, with a margin. */

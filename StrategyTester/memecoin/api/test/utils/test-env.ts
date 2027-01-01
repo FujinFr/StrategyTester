@@ -8,6 +8,7 @@ export function useTestEnv(mongodbUri: string, overrides: Record<string, string>
     HELIUS_WEBHOOK_AUTH_SECRET: 'b'.repeat(32),
     // high enough that no functional test is ever throttled (http-security tests the limit)
     RATE_LIMIT_PER_MIN: '10000',
+    OUTSIDE_RATE_LIMIT_PER_MIN: '10000',
     ...overrides,
   });
 }

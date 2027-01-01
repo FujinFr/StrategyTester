@@ -17,7 +17,7 @@ describe('Session guard', () => {
   beforeEach(async () => {
     accounts = await startAccountsStub();
     // no database: a request the guard lets in goes on to a 400 on its query
-    ({ app } = await createTestApp('mongodb://127.0.0.1:1/memecoin', { ACCOUNTS_URL: accounts.url }));
+    ({ app } = await createTestApp('mongodb://127.0.0.1:1/memecoin', { ACCOUNTS_URL: accounts.url, OUTSIDE_RATE_LIMIT_PER_MIN: '2' }));
   });
   afterEach(async () => {
     jest.restoreAllMocks();
@@ -72,11 +72,18 @@ describe('Session guard', () => {
     const admin = [
       request(server).post('/api/memecoin/watched-wallets').send({ address: 'x' }),
       request(server).delete('/api/memecoin/watched-wallets/x'),
-      request(server).post('/api/memecoin/tweets/verify').send({}),
     ];
     for (const pending of admin) {
       expect((await pending.set('Authorization', `Bearer ${adminToken}`)).status).toBe(400); // past the guards, stopped by the validation
     }
     expect(accounts.calls).toEqual([]);
+  });
+
+  it('asks for a tweet verification: a signed-in user, a few times a minute; the admin token is not enough', async () => {
+    const verify = () => request(app.getHttpServer()).post('/api/memecoin/tweets/verify').send({});
+    expect((await verify().set('Authorization', `Bearer ${'a'.repeat(32)}`)).status).toBe(401);
+    expect((await verify().set('Cookie', VALID_COOKIE)).status).toBe(400); // past the guards, stopped by the validation
+    expect((await verify().set('Cookie', VALID_COOKIE)).status).toBe(429); // the refused one counts too
+    expect((await get(VALID_COOKIE)).status).toBe(400); // the other routes keep their own limit
   });
 });

@@ -61,6 +61,8 @@ export interface MarketRequest {
   interval: CandleInterval,
   initialCapital: number,
   feeBps: number,
+  /** Gap between the candle price and the price really paid, charged on entry and exit. */
+  slippageBps: number,
   beginTime: number,
   endTime: number
 };
@@ -97,7 +99,8 @@ export interface MarketFieldsValue {
   beginDate: string,
   endDate: string,
   initialCapital: string,
-  feeBps: string
+  feeBps: string,
+  slippageBps: string
 };
 
 // ── One rule on several coins ─────────────────────────────────────────────────
