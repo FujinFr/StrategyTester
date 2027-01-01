@@ -146,6 +146,23 @@ describe('POST /api/backtest/rule/portfolio', () => {
     expect(res.body.combined.equity).toEqual((await alone(HOLD)).equity);
   });
 
+  it('gives each rule the figures it has with the first one, half of the capital each', async () => {
+    const { body } = await post([HOLD, SHORT, TREND]);
+    expect(body.withFirst[0]).toBeNull();
+    for (const [k, other] of [SHORT, TREND].entries()) {
+      const pair = (await post([HOLD, other])).body;
+      expect(body.withFirst[k + 1]).toEqual(pair.combined.metrics);
+      // two accounts side by side, never rebalanced: the returns average
+      expect(body.withFirst[k + 1].totalReturnPct).toBeCloseTo((pair.rules[0].metrics.totalReturnPct + pair.rules[1].metrics.totalReturnPct) / 2, 6);
+    }
+  });
+
+  it('a rule never in a position, or not tested, completes nothing: it would only halve the risk as cash does', async () => {
+    expect((await post([HOLD, IDLE, UNKNOWN_NODE])).body.withFirst).toEqual([null, null, null]);
+    expect((await post([IDLE, HOLD])).body.withFirst).toEqual([null, null]);
+    expect((await post([UNKNOWN_NODE, HOLD, TREND])).body.withFirst).toEqual([null, null, null]);
+  });
+
   it('has no portfolio when no rule could be tested', async () => {
     const res = await post([UNKNOWN_NODE, TOO_LONG]);
     expect(res.status).toBe(200);

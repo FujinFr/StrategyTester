@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { MetricsDto, Rule } from '../types';
 import { EXAMPLE_RULES } from './example-rules';
-import { availableRules, averageCorrelation, averageDrawdown, rulesError } from './portfolio';
+import { availableRules, averageCorrelation, averageDrawdown, rulesError, smoothsRisk } from './portfolio';
 
 it('availableRules puts the rule of the user first', () => {
   const own: Rule = { version: 1, long: { type: 'obv' } };
@@ -25,4 +25,11 @@ it('averageDrawdown leaves out the rules that were not tested', () => {
   const tested = (maxDDPct: number) => ({ metrics: { maxDDPct } as MetricsDto, error: null });
   expect(averageDrawdown([tested(10), { metrics: null, error: 'x' }, tested(30)])).toBe(20);
   expect(averageDrawdown([{ metrics: null, error: 'x' }])).toBeNaN();
+});
+
+it('smoothsRisk asks for less risk and no worse return for that risk', () => {
+  const figures = (maxDDPct: number, sharpe: number) => ({ totalReturnPct: 5, maxDDPct, sharpe });
+  const alone = figures(20, 1);
+  expect([figures(12, 1.2), figures(12, 1), figures(12, 0.6), figures(25, 2), figures(20, 2)].map((pair) => smoothsRisk(pair, alone)))
+    .toEqual([true, true, false, false, false]);
 });

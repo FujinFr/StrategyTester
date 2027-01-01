@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
 import * as api from '../api/client';
-import type { MetricsDto, Rule } from '../types';
+import type { MetricsDto, PortfolioResponse, Rule } from '../types';
 import { EXAMPLE_RULES } from '../utils/example-rules';
 import PortfolioPage from './PortfolioPage';
 
@@ -39,6 +39,7 @@ describe('PortfolioPage', () => {
     runPortfolio.mockResolvedValue({
       rules: [{ metrics: metrics(12, 30), error: null }, { metrics: null, error: 'history too short' }, { metrics: metrics(-4, 10), error: null }],
       correlations: [[1, null, -0.25], [null, null, null], [-0.25, null, 1]],
+      withFirst: [null, null, { totalReturnPct: 4, maxDDPct: 8, sharpe: 1.3 }],
       combined: { metrics: { totalReturnPct: 4, maxDDPct: 8, sharpe: 0.7 }, equity: [{ time: 1, equity: 1 }, { time: 2, equity: 2 }] },
       buyAndHold: { metrics: metrics(15, 40), equity: [] },
     });
@@ -69,6 +70,11 @@ describe('PortfolioPage', () => {
       ['3. Accumulation (OBV)', '-0.25', '—', '1.00'],
     ]);
 
+    expect(cells('With the first strategy')).toEqual([
+      ['1. Moving average crossover, alone', '12.00%', '30.00%', '1.00', '—'],
+      ['3. Accumulation (OBV)', '4.00%', '8.00%', '1.30', 'Yes'],
+    ]);
+
     // what is shown is the run, not the current form
     await user.clear(screen.getByLabelText(/Asset \(Hyperliquid perp/));
     expect(screen.getByText(/Capital on BTC/)).toBeInTheDocument();
@@ -77,7 +83,7 @@ describe('PortfolioPage', () => {
   });
 
   it('opened with a rule: it is ticked first, and can join the ready-made ones up to ten', async () => {
-    runPortfolio.mockResolvedValue({ rules: [], correlations: [], combined: null, buyAndHold: null });
+    runPortfolio.mockResolvedValue({ rules: [], correlations: [], withFirst: [], combined: null, buyAndHold: null });
     const rule: Rule = { version: 1, long: { type: 'gt', left: { type: 'obv' }, right: { type: 'const', value: 0 } } };
     const user = renderPage({ rule });
     expect(screen.getByRole('checkbox', { name: 'My rule' })).toBeChecked();
@@ -88,9 +94,24 @@ describe('PortfolioPage', () => {
     expect(sent).toEqual([rule, ...EXAMPLE_RULES.slice(0, 9)]);
   });
 
+  it('says which strategies were not paired because they never took a position', async () => {
+    const answer = (withFirst: PortfolioResponse['withFirst']): PortfolioResponse => ({
+      rules: [{ metrics: metrics(12, 30), error: null }, { metrics: metrics(0, 0), error: null }, { metrics: metrics(-4, 10), error: null }],
+      correlations: [], withFirst, combined: null, buyAndHold: null,
+    });
+    runPortfolio.mockResolvedValueOnce(answer([null, null, { totalReturnPct: 4, maxDDPct: 8, sharpe: 1.3 }])).mockResolvedValueOnce(answer([null, null, null]));
+    const user = renderPage();
+    for (const name of [/Moving average crossover/, /Strong trend/, /Accumulation/]) await user.click(screen.getByRole('checkbox', { name }));
+    await run(user);
+    expect(await screen.findByText(/so not paired/)).toHaveTextContent('2. Strong trend (ADX).');
+    await run(user);
+    expect(await screen.findByText(/No pair to show/)).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'With the first strategy' })).not.toBeInTheDocument();
+  });
+
   it('nothing tested: the reasons, and no made-up figure', async () => {
     runPortfolio.mockResolvedValue({
-      rules: [{ metrics: null, error: 'too short' }, { metrics: null, error: 'wiped out' }], correlations: [[null, null], [null, null]], combined: null, buyAndHold: null,
+      rules: [{ metrics: null, error: 'too short' }, { metrics: null, error: 'wiped out' }], correlations: [[null, null], [null, null]], withFirst: [], combined: null, buyAndHold: null,
     });
     const user = renderPage();
     await user.click(screen.getByRole('button', { name: /first 10/ }));

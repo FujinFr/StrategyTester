@@ -30,6 +30,8 @@ export interface IPortfolio {
   rules: TRuleResult[];
   /** correlations[i][j]: rule i against rule j; null when one of them was not tested or never traded. */
   correlations: (number | null)[][];
+  /** Rule i with the first one, half of the capital each; null for the first one itself, and when one of the two was not tested or never traded. */
+  withFirst: (TPortfolioMetrics | null)[];
   /** null when no rule could be tested. */
   combined: ICombinedResult | null;
   /** The whole capital in the coin, on the same candles; null with `combined`. */
