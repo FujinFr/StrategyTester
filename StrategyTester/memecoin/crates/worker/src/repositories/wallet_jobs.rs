@@ -38,8 +38,8 @@ pub trait WalletJobs {
         addresses: &BTreeSet<&str>,
     ) -> impl Future<Output = Result<BTreeSet<String>, Error>> + Send;
 
-    /// Stores a trade; one already there is left as it is.
-    fn record(&self, trade: &WalletTradeDoc) -> impl Future<Output = Result<(), Error>> + Send;
+    /// Stores a trade. `false`: it was already there, and is left as it is.
+    fn record(&self, trade: &WalletTradeDoc) -> impl Future<Output = Result<bool, Error>> + Send;
 
     fn close(
         &self,
@@ -83,10 +83,11 @@ impl WalletJobs for MongoWalletJobs {
         self.wallets.active_among(addresses).await
     }
 
-    async fn record(&self, trade: &WalletTradeDoc) -> Result<(), Error> {
+    async fn record(&self, trade: &WalletTradeDoc) -> Result<bool, Error> {
         match self.trades.insert_one(trade).await {
-            Err(e) if !is_duplicate_key(&e) => Err(e),
-            _ => Ok(()),
+            Ok(_) => Ok(true),
+            Err(e) if is_duplicate_key(&e) => Ok(false),
+            Err(e) => Err(e),
         }
     }
 

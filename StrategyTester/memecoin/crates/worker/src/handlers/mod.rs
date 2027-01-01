@@ -20,6 +20,9 @@
 //! trades of the promising tokens and gives every token a verdict (filters, score). With `PAPER_ENABLED=true`,
 //! `FilteredBuys` buys the approved ones in a second simulated portfolio, compared with the first.
 //!
+//! `alerts::run_alerts` tells the operator on Telegram which tokens were approved and what the watched wallets
+//! bought (`TELEGRAM_BOT_TOKEN`).
+//!
 //! `tweets::run_tweet_verifications` answers the verifications asked through the API, on its own.
 //!
 //! `wallets::run_wallet_events` reads the events Helius sent about the watched wallets, on its own too.
@@ -35,12 +38,14 @@
 //! `x_accounts::run_x_accounts` reads which X account every new token names, on its own too.
 //!
 //! `socket` holds what both share: opening a connection, reading it and the way a session ends.
+mod alerts;
 mod analysis;
 mod analysis_sink;
 mod curve_feed;
 mod filtered_buys;
 mod follow;
 mod ingest;
+mod lossy_queue;
 mod market_hype;
 mod paper;
 mod performance;
@@ -59,6 +64,7 @@ mod wallets_tests;
 mod webhook_sync;
 mod x_accounts;
 
+pub use alerts::{ALERT_QUEUE, AlertSender, alert_channel, run_alerts};
 pub use analysis::{AnalysisConfig, run_analysis};
 pub use analysis_sink::{
     ANALYSIS_QUEUE, AnalysedCurves, AnalysedTokens, AnalysisEvent, AnalysisSender, analysis_channel,

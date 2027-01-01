@@ -38,6 +38,7 @@ cargo run -p memecoin-worker                         # dans un autre terminal, .
 | `HELIUS_WS_URL` | courbes en direct, filtres, score, page Opportunités ; sans elle, pas de note de hype (volume jamais mesuré) |
 | `PAPER_ENABLED=true` | en plus : une position simulée par nouveau token, page Résultats |
 | `HELIUS_API_KEY`, `PUBLIC_BASE_URL`, `HELIUS_WEBHOOK_SYNC=true` | achats des portefeuilles suivis : le worker crée le webhook Helius |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | un message Telegram quand les filtres approuvent un token et quand un portefeuille suivi achète |
 | `TWEET_LOOKUP_PROVIDER` (`oembed` par défaut) | vérification des tweets ; `none` l'éteint |
 
 Toutes les variables et leurs valeurs par défaut : [`.env.example`](.env.example). Limites et coûts des services : [`docs/fournisseurs.md`](docs/fournisseurs.md).
@@ -70,5 +71,5 @@ MONGODB_TEST_URI=mongodb://localhost:27017 cargo test -p memecoin-worker -- --ig
 
 ## Pas fait
 
-- Options de la spec : analyse narrative par LLM, recherche X par xAI, notification Telegram.
-- Jamais essayé avec une vraie clé Helius : flux de courbes, lecture des trades, webhook.
+- Options de la spec : analyse narrative par LLM, recherche X par xAI.
+- Jamais essayé avec une vraie clé Helius : flux de courbes, lecture des trades, webhook. Ni avec un vrai bot Telegram.

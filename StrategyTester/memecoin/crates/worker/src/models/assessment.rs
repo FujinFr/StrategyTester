@@ -5,7 +5,7 @@
 //! apart, for the application to sort and draw.
 
 use memecoin_core::score::RiskLevel;
-use memecoin_core::{ConfidenceLevel, Measured, Score, ScoreReport, SubScore};
+use memecoin_core::{Measured, Score, ScoreReport, SubScore};
 use mongodb::bson::{self, Decimal128};
 use serde::{Deserialize, Serialize};
 
@@ -112,7 +112,7 @@ impl ScoreDoc {
                 })
                 .collect(),
             missing: sentences(&score.missing),
-            confidence: confidence_name(score.confidence.level).to_owned(),
+            confidence: score.confidence.level.name().to_owned(),
             coverage_bps: score.confidence.coverage_bps.into(),
         }
     }
@@ -155,14 +155,6 @@ fn number(measure: Option<Measured<u32>>) -> Option<i64> {
 
 fn sentences(items: &[impl ToString]) -> Vec<String> {
     items.iter().map(ToString::to_string).collect()
-}
-
-fn confidence_name(level: ConfidenceLevel) -> &'static str {
-    match level {
-        ConfidenceLevel::Low => "low",
-        ConfidenceLevel::Medium => "medium",
-        ConfidenceLevel::High => "high",
-    }
 }
 
 #[cfg(test)]

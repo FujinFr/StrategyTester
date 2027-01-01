@@ -245,6 +245,17 @@ pub enum ConfidenceLevel {
     High,
 }
 
+impl ConfidenceLevel {
+    /// As stored and as read.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+        }
+    }
+}
+
 /// The level and the figure it comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Confidence {

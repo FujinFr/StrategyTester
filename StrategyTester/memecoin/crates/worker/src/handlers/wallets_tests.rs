@@ -7,6 +7,7 @@ use mongodb::bson::{self, Bson, Document, doc, oid::ObjectId};
 use mongodb::error::{Error, ErrorKind, WriteFailure};
 use tokio_util::sync::CancellationToken;
 
+use super::alerts::{AlertSender, alert_channel};
 use super::wallets::*;
 use crate::integrations::ipfs::{LinkedTweet, LinkedTweets};
 use crate::models::{TweetRequestDoc, WalletJobDoc, WalletTradeDoc};
@@ -35,13 +36,20 @@ impl WalletJobs for FakeQueue {
             .map(str::to_owned)
             .collect())
     }
-    async fn record(&self, trade: &WalletTradeDoc) -> Result<(), Error> {
+    async fn record(&self, trade: &WalletTradeDoc) -> Result<bool, Error> {
         if let Some(code) = self.error_code.filter(|_| trade.signature == "bad") {
             let failure = bson::from_document(doc! { "code": code, "errmsg": "test" }).unwrap();
             return Err(ErrorKind::Write(WriteFailure::WriteError(failure)).into());
         }
-        self.trades.lock().unwrap().push(trade.clone());
-        Ok(())
+        let mut trades = self.trades.lock().unwrap();
+        let same = |known: &WalletTradeDoc| {
+            (&known.signature, &known.wallet) == (&trade.signature, &trade.wallet)
+        };
+        let is_new = !trades.iter().any(same);
+        if is_new {
+            trades.push(trade.clone());
+        }
+        Ok(is_new)
     }
     async fn close(
         &self,
@@ -104,7 +112,7 @@ async fn asked_tweets(
         },
         links: FakeLinks(link),
     };
-    run_with(queue, jobs, Some(linked)).await;
+    run_with(queue, jobs, Some(linked), None).await;
     let asked = asked.lock().unwrap();
     asked.clone()
 }
@@ -137,20 +145,24 @@ fn payload(signature: &str, payer: &str, buyers: &[&str]) -> Document {
 
 /// Without the tweet verification.
 async fn run(queue: &FakeQueue, jobs: Vec<WalletJobDoc>) {
-    run_with(queue, jobs, None).await;
+    run_with(queue, jobs, None, None).await;
 }
 
 async fn run_with(
     queue: &FakeQueue,
     jobs: Vec<WalletJobDoc>,
     linked: Option<LinkedTweetRequests<FakeTweets, FakeLinks>>,
+    alerts: Option<AlertSender>,
 ) {
     queue.due.lock().unwrap().extend(jobs);
     let cancel = CancellationToken::new();
-    tokio::join!(run_wallet_events(queue.clone(), linked, &cancel), async {
-        tokio::time::sleep(WALLET_TICK * 3).await;
-        cancel.cancel();
-    });
+    tokio::join!(
+        run_wallet_events(queue.clone(), linked, alerts, &cancel),
+        async {
+            tokio::time::sleep(WALLET_TICK * 3).await;
+            cancel.cancel();
+        }
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -171,6 +183,24 @@ async fn a_purchase_of_a_watched_wallet_is_recorded_and_its_job_closed() {
     assert_eq!(trade.paid_lamports.unwrap().to_string(), "100000000");
     assert_eq!(trade.traded_at.timestamp_millis(), 1_800_000_000_000);
     assert_eq!(queue.closed.lock().unwrap()[0].1, JobOutcome::Done);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_operator_is_told_once_of_a_purchase_and_of_nothing_else() {
+    let (sender, mut alerts) = alert_channel(8);
+    let gift = payload("gift", "Stranger", &[WALLET]);
+    let jobs = vec![
+        job(1, payload("sig", WALLET, &[WALLET])),
+        job(2, payload("sig", WALLET, &[WALLET])), // read again
+        job(1, gift),
+    ];
+    run_with(&FakeQueue::default(), jobs, None, Some(sender)).await;
+    let alert = alerts.try_recv().unwrap();
+    assert_eq!(alert.at, 1_800_000_000);
+    for part in [WALLET, MEME, "0.1 SOL", "/tx/sig"] {
+        assert!(alert.text.contains(part), "{}", alert.text);
+    }
+    assert!(alerts.try_recv().is_err());
 }
 
 #[tokio::test(start_paused = true)]
@@ -279,8 +309,8 @@ async fn the_tweet_linked_by_a_bought_token_is_asked() {
 #[tokio::test(start_paused = true)]
 async fn unread_metadata_leaves_the_job_for_later_but_never_the_trade() {
     let queue = FakeQueue::default();
-    let buy = |attempts| job(attempts, payload("sig", WALLET, &[WALLET]));
-    let jobs = vec![buy(1), buy(MAX_JOB_ATTEMPTS)];
+    let buy = |signature, attempts| job(attempts, payload(signature, WALLET, &[WALLET]));
+    let jobs = vec![buy("first", 1), buy("last", MAX_JOB_ATTEMPTS)];
     let last = jobs[1].id;
     asked_tweets(&queue, jobs, Some("cid"), LinkedTweet::Unavailable).await;
     assert_eq!(queue.trades.lock().unwrap().len(), 2);

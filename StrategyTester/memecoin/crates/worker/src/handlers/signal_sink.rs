@@ -3,13 +3,10 @@
 //! Buying everything is not a strategy: it is the baseline the filters will be compared with, and
 //! it exercises the whole chain. The filtered strategy sends its own signals (`filtered_buys`).
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use chrono::{DateTime, Utc};
 use tokio::sync::mpsc;
-use tracing::warn;
 
+use super::lossy_queue::{LossySender, lossy_queue};
 use crate::integrations::pumpportal::NewTokenEvent;
 use crate::models::PaperStrategy;
 use crate::repositories::{PaperSignal, RecordOutcome, SinkError, TokenSink};
@@ -20,35 +17,10 @@ pub const SIGNAL_QUEUE: usize = 1_024;
 pub const BASELINE_REASON: &str = "baseline: every new token is bought";
 
 /// Hands signals to the paper loop without ever waiting for it.
-#[derive(Debug, Clone)]
-pub struct SignalSender {
-    queue: mpsc::Sender<PaperSignal>,
-    dropped: Arc<AtomicU64>,
-}
+pub type SignalSender = LossySender<PaperSignal>;
 
 pub fn signal_channel(capacity: usize) -> (SignalSender, mpsc::Receiver<PaperSignal>) {
-    let (queue, signals) = mpsc::channel(capacity);
-    let sender = SignalSender {
-        queue,
-        dropped: Arc::default(),
-    };
-    (sender, signals)
-}
-
-impl SignalSender {
-    /// Never waits. `false`: the queue is full or closed, the signal is lost.
-    pub(super) fn send(&self, signal: PaperSignal) -> bool {
-        let Err(e) = self.queue.try_send(signal) else {
-            return true;
-        };
-        let so_far: u64 = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
-        warn!(error = %e, so_far, "paper signal lost");
-        false
-    }
-
-    pub fn dropped(&self) -> u64 {
-        self.dropped.load(Ordering::Relaxed)
-    }
+    lossy_queue("paper signal", capacity)
 }
 
 /// A [`TokenSink`] that stores through `inner`, then signals the new token. `None`: paper trading
