@@ -182,3 +182,27 @@ describe('MarketDataRepository.findCandles — edge cases (07/12/2026)', () => {
     expect(out.map((c) => c.time)).toEqual([101 * DAY, 102 * DAY]);
   });
 });
+
+describe('MarketDataRepository.findCandlesUpToNow', () => {
+  beforeEach(() => jest.useFakeTimers({ now: (102 * DAY + 3_600) * 1000 }));
+  afterEach(() => jest.useRealTimers());
+
+  it('ends with the candle still open, which a backtest leaves out', async () => {
+    mocked.mockResolvedValue([day(100), day(101), day(102)]);
+    const times = (candles: { time: number }[]) => candles.map(({ time }) => time / DAY);
+    expect(times(await repo.findCandlesUpToNow({ coin: 'BTC', interval: '1d', begin: 100 * DAY }))).toEqual([100, 101, 102]);
+    expect(times(await repo.findCandles({ coin: 'BTC', interval: '1d', begin: 100 * DAY, end: 200 * DAY }))).toEqual([100, 101]);
+  });
+
+  it('gives what there is of a shorter history, or nothing: the caller knows what it needs', async () => {
+    mocked.mockResolvedValueOnce([day(101)]);
+    expect(await repo.findCandlesUpToNow({ coin: 'BTC', interval: '1d', begin: 10 * DAY })).toHaveLength(1);
+    expect(await repo.findCandlesUpToNow({ coin: 'BTC', interval: '1d', begin: 10 * DAY })).toEqual([]);
+  });
+
+  it('fails like a backtest on an unknown coin and on a silent source', async () => {
+    await expect(repo.findCandlesUpToNow({ coin: 'NOPE', interval: '1d', begin: 0 })).rejects.toThrow(MarketDataRequestError);
+    mocked.mockRejectedValueOnce(new HyperliquidRequestError('down'));
+    await expect(repo.findCandlesUpToNow({ coin: 'BTC', interval: '1d', begin: 0 })).rejects.toThrow(MarketDataUnavailableError);
+  });
+});

@@ -4,6 +4,7 @@ import { Button, Card, PageHeader } from '@/common/components';
 import { downloadCsv } from '@/common/utils/csv';
 import ConsistencyPanel from '../components/ConsistencyPanel';
 import EquityChart from '../components/EquityChart';
+import FollowStrategy from '../components/FollowStrategy';
 import FundingPanel from '../components/FundingPanel';
 import LuckPanel from '../components/LuckPanel';
 import MetricsPanel from '../components/MetricsPanel';
@@ -40,11 +41,12 @@ function ResultsPage() {
       />
       <ReadingPanel result={result} />
       <Card title="Capital over time">
-        <EquityChart equity={result.equity} trades={result.trades} buyAndHold={result.buyAndHold} />
+        <EquityChart equity={result.equity} trades={result.trades} holdingEquity={result.buyAndHold?.equity} />
       </Card>
       <MetricsPanel resultMetrics={result.metrics} holding={result.buyAndHold?.metrics} />
       {result.tested && <Card title="Check it further"><NextChecks rule={result.tested.rule} market={toMarketFields(result.tested.market)} /></Card>}
       {result.tested && <SaveStrategy rule={result.tested.rule} />}
+      {result.tested && <FollowStrategy tested={result.tested} />}
       <ConsistencyPanel result={result} />
       <LuckPanel result={result} />
       {result.funding && <FundingPanel funding={result.funding} />}

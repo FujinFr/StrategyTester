@@ -1,19 +1,22 @@
 // The computation: candles of the window (market-data) → engine → result, for one coin or several, one rule or several.
 import { Injectable } from '@nestjs/common';
+import { isoDate } from '../../common/utils/iso-date';
 import { InvalidUserValueError } from '../../engine/errors/engine.errors';
 import { EngineService } from '../../engine/services/engine.service';
 import { CANDLE_STRIDE, type IBacktestResult, type IEngineRuleParams } from '../../engine/interfaces/engine.interface';
-import { MarketDataUnavailableError } from '../../market-data/errors/market-data.errors';
+import { MarketDataRequestError, MarketDataUnavailableError } from '../../market-data/errors/market-data.errors';
 import { CANDLE_INTERVAL_MS, type ICandleWindow, type TCandleInterval } from '../../market-data/interfaces/candle.interface';
 import type { IFundingRate } from '../../market-data/interfaces/funding.interface';
 import { MarketDataService } from '../../market-data/services/market-data.service';
 import { BUY_AND_HOLD_RULE, type IBacktestReport, type IBacktestRequest, type IMarketRequest, type IRuleBacktestRequest } from '../interfaces/backtest.interface';
 import { MAX_COMPARISON_MS, type ICoinResult, type IComparison, type IComparisonRequest } from '../interfaces/comparison.interface';
 import type { IDcaReport, IDcaRequest, IDcaRun, IPurchase } from '../interfaces/dca.interface';
+import { FOLLOWED_CAPITAL, WARMUP_CANDLES, type IFollowReport, type IFollowRequest } from '../interfaces/follow.interface';
 import type { IFundedMarket, IFundingEffect, TFundedMarket, TFundingReport } from '../interfaces/funding.interface';
 import { WIPED_OUT, type IPortfolio, type IPortfolioRequest, type TRuleRun } from '../interfaces/portfolio.interface';
 import { isAboutThisCoin, summarizeComparison } from '../utils/comparison.utils';
 import { dcaFunding, firstUnpricedCandle, planPurchases, runPurchases } from '../utils/dca.utils';
+import { lastClosedCandle, toFollowReport, withDistinctLastClose } from '../utils/follow.utils';
 import { applyFunding, missingFundingProblem } from '../utils/funding.utils';
 import { buildPortfolio, isAboutThisRule, isSolvent } from '../utils/portfolio.utils';
 
@@ -33,6 +36,26 @@ export class BacktestService {
   async runRule(request: IRuleBacktestRequest): Promise<IBacktestReport> {
     const candles: Float64Array = await this.marketDataService.findFlatCandles(request.window);
     return this.toReport(candles, request, await this.engineService.runRule(candles, request));
+  }
+
+  /**
+   * What a rule did since an instant, and where it stands now. The backtest starts well before, for the indicators, and includes the
+   * candle still open: the signal of the last closed candle is executed at its open, and its close is the current price.
+   */
+  async followRule({ market, since, ...rule }: IFollowRequest): Promise<IFollowReport> {
+    const step: number = CANDLE_INTERVAL_MS[market.interval] / 1000;
+    const begin: number = Math.max(0, since - WARMUP_CANDLES * step);
+    const candles: Float64Array = withDistinctLastClose(await this.marketDataService.findFlatCandlesUpToNow({ ...market, begin }));
+    const start: number = lastClosedCandle(candles, Math.min(since, Date.now() / 1000), step); // the clock of a browser may be ahead
+    if (start === -1) {
+      throw new MarketDataRequestError(`Hyperliquid has no ${market.interval} candle of ${market.coin} from before ${isoDate(since)}: it only keeps the last 5,000. Follow the strategy again to start from today.`);
+    }
+    const params: IEngineRuleParams = { ...rule, initialCapital: FOLLOWED_CAPITAL };
+    // refused here when its indicators were not ready yet at that instant: it would look out of the market
+    await this.engineService.runRule(candles.subarray(0, (start + 1) * CANDLE_STRIDE), params);
+    const result: IBacktestResult = await this.engineService.runRule(candles, params);
+    if (!isSolvent(result.equity)) throw new InvalidUserValueError(WIPED_OUT);
+    return toFollowReport(candles, start, result, await this.hold(candles, params));
   }
 
   /** The result of the strategy, next to buying and holding, and what the funding changes to both. */
