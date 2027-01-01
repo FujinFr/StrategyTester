@@ -7,10 +7,16 @@ import { post } from '../post';
 
 const MetaAndAssetCtxsSchema = z.tuple([
   z.object({ universe: z.array(z.object({ name: z.string(), isDelisted: z.boolean().optional() })) }),
-  z.array(z.object({ dayNtlVlm: z.string() })),
+  z.array(z.object({
+    dayNtlVlm: z.string(),
+    funding: z.string().nullish(),
+    openInterest: z.string().nullish(),
+    markPx: z.string().nullish(),
+    prevDayPx: z.string().nullish(),
+  })),
 ]).refine(([{ universe }, contexts]) => universe.length === contexts.length, 'as many contexts as perps expected');
 
-/** Every perp, delisted ones included, with its volume of the last 24 hours. */
+/** Every perp, delisted ones included, with its live figures; one that is missing does not hide the perp. */
 export async function metaAndAssetCtxs(infoUrl: string): Promise<IHyperliquidPerp[]> {
   const response: Response = await post(infoUrl, { 'Content-Type': 'application/json' }, { type: 'metaAndAssetCtxs' });
   const parsed: z.ZodSafeParseResult<z.infer<typeof MetaAndAssetCtxsSchema>> =
@@ -19,5 +25,5 @@ export async function metaAndAssetCtxs(infoUrl: string): Promise<IHyperliquidPer
     throw new HyperliquidRequestError(`metaAndAssetCtxs: unexpected response shape (${parsed.error.issues[0]?.message})`);
   }
   const [{ universe }, contexts] = parsed.data;
-  return universe.map(({ name, isDelisted = false }, k) => ({ name, isDelisted, dayNtlVlm: contexts[k]!.dayNtlVlm }));
+  return universe.map(({ name, isDelisted = false }, k) => ({ name, isDelisted, ...contexts[k]! }));
 }

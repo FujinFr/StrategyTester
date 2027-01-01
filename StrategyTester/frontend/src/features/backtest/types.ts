@@ -147,7 +147,12 @@ export interface ComparisonResponse {
 export interface CoinDto {
   coin: string,
   /** Over the last 24 hours. */
-  dayVolumeUsd: number
+  dayVolumeUsd: number,
+  /** Share of the position the longs pay to the shorts every hour; below zero the shorts pay. Null when unknown, like the next ones. */
+  hourlyFundingRate: number | null,
+  /** Value of the open long positions, which is also that of the short ones. */
+  openInterestUsd: number | null,
+  dayChangePct: number | null
 };
 
 // ── Several rules on one coin ─────────────────────────────────────────────────

@@ -26,12 +26,19 @@ export interface IHyperliquidCandle {
   n: number;
 }
 
-/** One perp of `metaAndAssetCtxs`: its name and what is kept of its live figures. */
+/** One perp of `metaAndAssetCtxs`: its name and what is kept of its live figures, as decimal strings. */
 export interface IHyperliquidPerp {
   name: string;
   isDelisted: boolean;
-  /** Notional volume of the last 24 hours, in USD, as a decimal string. */
+  /** Notional volume of the last 24 hours, in USD. */
   dayNtlVlm: string;
+  /** Hourly rate: the longs pay this share of their position to the shorts (the other way round below zero). */
+  funding?: string | null;
+  /** In coins, one side only: there are as many longs as shorts. */
+  openInterest?: string | null;
+  markPx?: string | null;
+  /** Price 24 hours ago. */
+  prevDayPx?: string | null;
 }
 
 /** Bounds in ms, both included. */
