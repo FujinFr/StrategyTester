@@ -11,15 +11,17 @@ interface EquityChartProps {
   equity: EquityPoint[];
   trades: TradeDto[];
   buyAndHold?: BuyAndHold;
+  /** Name of the curve in the legend. */
+  line?: string;
 }
 
-export default function EquityChart({ equity, trades, buyAndHold }: EquityChartProps) {
+export default function EquityChart({ equity, trades, buyAndHold, line = 'This strategy' }: EquityChartProps) {
   const points = useMemo(() => toTimeSeries(equity), [equity]);
   const markers = useMemo(() => toTradeMarkers(trades), [trades]);
   const holding = useMemo(() => buyAndHold && toTimeSeries(buyAndHold.equity), [buyAndHold]);
   return (
     <>
-      {holding && <CurveLegend line="This strategy" reference="Buy and hold" />}
+      {holding && <CurveLegend line={line} reference="Buy and hold" />}
       <TimeSeriesChart points={points} reference={holding} markers={markers} />
     </>
   );

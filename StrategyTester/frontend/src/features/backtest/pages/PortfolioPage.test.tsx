@@ -40,6 +40,7 @@ describe('PortfolioPage', () => {
       rules: [{ metrics: metrics(12, 30), error: null }, { metrics: null, error: 'history too short' }, { metrics: metrics(-4, 10), error: null }],
       correlations: [[1, null, -0.25], [null, null, null], [-0.25, null, 1]],
       combined: { metrics: { totalReturnPct: 4, maxDDPct: 8, sharpe: 0.7 }, equity: [{ time: 1, equity: 1 }, { time: 2, equity: 2 }] },
+      buyAndHold: { metrics: metrics(15, 40), equity: [] },
     });
     const user = renderPage();
     // ticked out of order: sent in the order of the list
@@ -55,6 +56,7 @@ describe('PortfolioPage', () => {
 
     const tile = (label: string) => screen.getByText(label).parentElement;
     expect(tile('Return together')).toHaveTextContent('4.00%');
+    expect(tile('Return together')).toHaveTextContent('Holding: 15.00%');
     expect(tile('Max drawdown together')).toHaveTextContent('8.00%');
     expect(tile('Average correlation')).toHaveTextContent('-0.25');
     expect(screen.getByText('2 of 3')).toBeInTheDocument();
@@ -75,7 +77,7 @@ describe('PortfolioPage', () => {
   });
 
   it('opened with a rule: it is ticked first, and can join the ready-made ones up to ten', async () => {
-    runPortfolio.mockResolvedValue({ rules: [], correlations: [], combined: null });
+    runPortfolio.mockResolvedValue({ rules: [], correlations: [], combined: null, buyAndHold: null });
     const rule: Rule = { version: 1, long: { type: 'gt', left: { type: 'obv' }, right: { type: 'const', value: 0 } } };
     const user = renderPage({ rule });
     expect(screen.getByRole('checkbox', { name: 'My rule' })).toBeChecked();
@@ -88,7 +90,7 @@ describe('PortfolioPage', () => {
 
   it('nothing tested: the reasons, and no made-up figure', async () => {
     runPortfolio.mockResolvedValue({
-      rules: [{ metrics: null, error: 'too short' }, { metrics: null, error: 'wiped out' }], correlations: [[null, null], [null, null]], combined: null,
+      rules: [{ metrics: null, error: 'too short' }, { metrics: null, error: 'wiped out' }], correlations: [[null, null], [null, null]], combined: null, buyAndHold: null,
     });
     const user = renderPage();
     await user.click(screen.getByRole('button', { name: /first 10/ }));

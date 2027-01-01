@@ -1,6 +1,6 @@
 // Response contract of POST /api/backtest/rule/portfolio.
 import { ApiProperty, PickType } from '@nestjs/swagger';
-import { EquityPointDto, MetricsDto } from './backtest-response.dto';
+import { BuyAndHoldDto, EquityPointDto, MetricsDto } from './backtest-response.dto';
 
 export class RuleResultDto {
   @ApiProperty({ type: MetricsDto, nullable: true, description: 'Performance figures of this rule alone, null when it could not be tested' })
@@ -28,4 +28,6 @@ export class PortfolioResponseDto {
     description: 'The capital split equally between the tested rules at the start, never rebalanced; null when no rule was tested',
   })
   combined: CombinedResultDto | null;
+  @ApiProperty({ type: BuyAndHoldDto, nullable: true, description: 'The whole capital put in the coin at the start and held, on the same candles; null when no rule was tested' })
+  buyAndHold: BuyAndHoldDto | null;
 }

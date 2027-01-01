@@ -37,18 +37,20 @@ export class BacktestService {
 
   /** The result of the strategy, next to buying and holding, and what the funding changes to both. */
   private async toReport(candles: Float64Array, request: IMarketRequest, result: IBacktestResult): Promise<IBacktestReport> {
-    const { initialCapital, feeBps, slippageBps }: IMarketRequest = request;
-    const holding: IBacktestResult = await this.engineService.runRule(
-      candles, { initialCapital, feeBps, slippageBps, ruleJson: BUY_AND_HOLD_RULE },
-    );
+    const holding: IBacktestResult = await this.hold(candles, request);
     const effectOn = ({ trades, metrics }: IBacktestResult, market: IFundedMarket): IFundingEffect => (
-      applyFunding({ trades, totalReturnPct: metrics.totalReturnPct }, market, initialCapital)
+      applyFunding({ trades, totalReturnPct: metrics.totalReturnPct }, market, request.initialCapital)
     );
     const { market, error }: TFundedMarket = await this.findFundedMarket(candles, request.window);
     const funding: TFundingReport = market
       ? { strategy: effectOn(result, market), buyAndHold: effectOn(holding, market), error: null }
       : { strategy: null, buyAndHold: null, error };
     return { ...result, buyAndHold: { metrics: holding.metrics, equity: holding.equity }, funding };
+  }
+
+  /** Buying at the start and holding, on the account of the request. */
+  private hold(candles: Float64Array, { initialCapital, feeBps, slippageBps }: Omit<IEngineRuleParams, 'ruleJson'>): Promise<IBacktestResult> {
+    return this.engineService.runRule(candles, { initialCapital, feeBps, slippageBps, ruleJson: BUY_AND_HOLD_RULE });
   }
 
   /** Never fails because of Hyperliquid: the report is worth reading without the funding. */
@@ -106,10 +108,11 @@ export class BacktestService {
     try {
       const candles: Float64Array = await this.marketDataService.findFlatCandles(request.window);
       const { metrics }: IBacktestResult = await this.engineService.runRule(candles, request);
-      return { coin, metrics, error: null };
+      const holding: IBacktestResult = await this.hold(candles, request);
+      return { coin, metrics, holdingPct: holding.metrics.totalReturnPct, error: null };
     } catch (error) {
       if (!isAboutThisCoin(error)) throw error;
-      return { coin, metrics: null, error: error.message };
+      return { coin, metrics: null, holdingPct: null, error: error.message };
     }
   }
 
@@ -120,7 +123,10 @@ export class BacktestService {
     for (const ruleJson of rulesJson) {
       runs.push(await this.tryRule(candles, { ...account, ruleJson }));
     }
-    return buildPortfolio(runs);
+    const portfolio: Omit<IPortfolio, 'buyAndHold'> = buildPortfolio(runs);
+    if (portfolio.combined === null) return { ...portfolio, buyAndHold: null };
+    const { metrics, equity }: IBacktestResult = await this.hold(candles, account);
+    return { ...portfolio, buyAndHold: { metrics, equity } };
   }
 
   private async tryRule(candles: Float64Array, params: IEngineRuleParams): Promise<TRuleRun> {
