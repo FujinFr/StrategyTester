@@ -19,6 +19,13 @@ export function formatPercent(value: number, digits = 2): string {
   return Number.isFinite(value) ? `${formatNumber(value, digits)}%` : NOT_A_NUMBER;
 }
 
+const COMPACT_USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1, minimumFractionDigits: 0 });
+
+/** 2825578 → "$2.8M"; NaN/±Infinity → "—". */
+export function formatCompactUsd(value: number): string {
+  return Number.isFinite(value) ? COMPACT_USD.format(value) : NOT_A_NUMBER;
+}
+
 const U64_MAX = 18446744073709551615n;
 
 /**

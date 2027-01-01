@@ -8,6 +8,7 @@ describe('activeSpace / activeTab', () => {
     ['/backtest/rule', 'Backtest', 'Describe in words'],
     ['/backtest/compare', 'Backtest', 'Compare assets'],
     ['/backtest/portfolio', 'Backtest', 'Combine strategies'],
+    ['/backtest/crowding', 'Backtest', 'Crowded positions'],
     ['/results', 'Backtest', null],
     ['/memecoin', 'Memecoins', 'Tokens'],
     ['/memecoin/tokens/abc', 'Memecoins', 'Tokens'],

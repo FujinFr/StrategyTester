@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
 import * as api from '../api/client';
+import { coin } from '../test/coin';
 import type { CoinResult, MetricsDto, Rule } from '../types';
 import { BREAKOUT_RULE } from '../utils/comparison';
 import ComparePage from './ComparePage';
@@ -39,7 +40,7 @@ const firstCells = () => screen.getAllByRole('row').slice(1).map((row) => within
 beforeEach(() => {
   compareRule.mockReset();
   fetchCoins.mockReset();
-  fetchCoins.mockResolvedValue([{ coin: 'BTC', dayVolumeUsd: 3e9 }, { coin: 'ETH', dayVolumeUsd: 1e9 }]);
+  fetchCoins.mockResolvedValue([coin('BTC', { dayVolumeUsd: 3e9 }), coin('ETH', { dayVolumeUsd: 1e9 })]);
 });
 
 describe('ComparePage', () => {
