@@ -134,6 +134,13 @@ export interface MarketFieldsValue {
   slippageBps: string
 };
 
+/** What a check is opened with from a report or from the rule page; nothing when opened from its tab. */
+export interface CheckStart {
+  rule?: Rule,
+  /** As last typed or tested, so that the check runs in the same conditions. */
+  market?: MarketFieldsValue
+};
+
 // ── One rule on several coins ─────────────────────────────────────────────────
 
 /** POST /api/backtest/rule/compare (mirror of CompareRuleDto): 2 to 10 coins, each once. */

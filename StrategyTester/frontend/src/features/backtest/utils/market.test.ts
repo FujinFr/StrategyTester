@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { defaultMarketFields, toMarketRequest, withInterval } from './market';
+import { defaultMarketFields, toMarketFields, toMarketRequest, withInterval } from './market';
 import type { MarketFieldsValue } from '../types';
 
 const valid: MarketFieldsValue = { coin: ' ETH ', interval: '4h', beginDate: '2024-01-01', endDate: '2024-01-02', initialCapital: '10000', feeBps: '10', slippageBps: '5' };
@@ -44,6 +44,11 @@ describe('toMarketRequest', () => {
     const empty = toMarketRequest({ ...valid, endDate: '' });
     expect(!empty.ok && empty.errors.endDate).toBeTruthy();
   });
+});
+
+it('toMarketFields gives back the days and figures the request came from', () => {
+  const r = toMarketRequest(valid);
+  expect(r.ok && toMarketFields(r.request)).toEqual({ ...valid, coin: 'ETH' });
 });
 
 describe('defaultMarketFields', () => {

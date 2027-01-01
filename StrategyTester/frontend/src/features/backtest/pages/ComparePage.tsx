@@ -10,17 +10,18 @@ import ComparisonPanel from '../components/ComparisonPanel';
 import MarketFields from '../components/MarketFields';
 import RulePreview from '../components/RulePreview';
 import { useCoins } from '../hooks/useCoins';
-import type { CoinDto, CompareRuleRequest, ComparisonResponse, MarketFieldsValue, Rule } from '../types';
-import { BREAKOUT_RULE, coinsError } from '../utils/comparison';
+import type { CheckStart, CoinDto, CompareRuleRequest, ComparisonResponse, MarketFieldsValue, Rule } from '../types';
+import { BREAKOUT_RULE, coinsError, toCoinList } from '../utils/comparison';
 import { describeBacktestError } from '../utils/describe-backtest-error';
 import { defaultMarketFields, toRunRequest, type MarketFieldErrors, type RunResult } from '../utils/market';
 
 // "/backtest/compare" — one rule (the one of "/backtest/rule", else the breakout example) on several coins → one row per coin
 function ComparePage() {
-  const { state }: { state: { rule?: Rule } | null } = useLocation();
+  const { state }: { state: CheckStart | null } = useLocation();
   const rule: Rule = state?.rule ?? BREAKOUT_RULE;
-  const [coins, setCoins] = useState<string[]>([]);
-  const [market, setMarket] = useState<MarketFieldsValue>(defaultMarketFields);
+  // the coin it was tested on is the first to compare the others with
+  const [coins, setCoins] = useState<string[]>(() => toCoinList([state?.market?.coin ?? '']));
+  const [market, setMarket] = useState<MarketFieldsValue>(() => state?.market ?? defaultMarketFields());
   const [errors, setErrors] = useState<MarketFieldErrors & { coins?: string }>({});
   // only a help to choose: without it the coins are typed by hand
   const available: UseQueryResult<CoinDto[]> = useCoins();
