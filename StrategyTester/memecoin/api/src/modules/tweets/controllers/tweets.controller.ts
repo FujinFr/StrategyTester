@@ -1,11 +1,9 @@
-// Tweet verification (spec §10.6): asking needs the admin token, reading needs a session. Delegated to TweetsService.
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common';
+// Tweet verification (spec §10.6): every route needs a session. Delegated to TweetsService.
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import {
-  ApiAcceptedResponse, ApiBadRequestResponse, ApiBearerAuth, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags,
-  ApiUnauthorizedResponse,
+  ApiAcceptedResponse, ApiBadRequestResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags, ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
-import { AdminGuard } from '../../../common/guards/admin.guard';
-import { WithoutSession } from '../../session/decorators/without-session.decorator';
+import { AsksOutside } from '../../../common/decorators/asks-outside.decorator';
 import { MintParamsDto } from '../../tokens/dto/tokens.dto';
 import { TweetVerificationDto, TweetVerificationListDto } from '../dto/tweets-response.dto';
 import { TweetVerificationParamsDto, VerifyTweetDto } from '../dto/tweets.dto';
@@ -17,12 +15,10 @@ export class TweetsController {
   constructor(private readonly tweetsService: TweetsService) {}
 
   @ApiOperation({ summary: 'Ask for the verification of a tweet; the worker answers later, follow it by its id (a report under 10 minutes old is served as it is)' })
-  @ApiBearerAuth()
   @ApiAcceptedResponse({ type: TweetVerificationDto })
   @ApiBadRequestResponse({ description: 'The link is not a tweet, or the mint is not a Solana address' })
-  @ApiUnauthorizedResponse({ description: 'Missing or wrong admin token' })
-  @WithoutSession()
-  @UseGuards(AdminGuard)
+  @ApiTooManyRequestsResponse({ description: 'Too many requests in a minute' })
+  @AsksOutside()
   @HttpCode(HttpStatus.ACCEPTED)
   @Post('tweets/verify')
   verify(@Body() body: VerifyTweetDto): Promise<TweetVerificationDto> {
