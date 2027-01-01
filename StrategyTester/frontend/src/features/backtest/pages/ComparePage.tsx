@@ -43,7 +43,7 @@ function ComparePage() {
       <Card title="Market">
         <Stack spacing={2}>
           <CoinPicker available={available.data ?? []} value={coins} onChange={setCoins} error={errors.coins} disabled={comparison.isPending} />
-          <MarketFields value={market} onChange={setMarket} errors={errors} disabled={comparison.isPending} withCoin={false} />
+          <MarketFields value={market} onChange={setMarket} errors={errors} disabled={comparison.isPending} without={['coin']} />
           <div>
             <Button onClick={handleCompare} busy={comparison.isPending}>
               {comparison.isPending ? 'Comparing…' : 'Compare'}
