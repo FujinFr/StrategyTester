@@ -1,6 +1,6 @@
 # StrategyTester — ce que fait le projet
 
-Description de ce qui existe dans ce dépôt au 30 décembre 2026. Tout ce qui est écrit ici est codé ; ce que l'application ne fait pas est dit au § 7.
+Description de ce qui existe dans ce dépôt au 1er janvier 2027. Tout ce qui est écrit ici est codé ; ce que l'application ne fait pas est dit au § 7.
 
 ## 1. En bref
 
@@ -69,6 +69,8 @@ Capital final, courbe du capital, liste des trades, et sept chiffres :
 
 Le rapport montre aussi si le résultat est régulier : rendement de chaque mois et de chaque année, part de mois gagnants, rendement estimé sans le meilleur trade, temps passé en position, plus longue période sous un ancien sommet. La liste des trades se télécharge en CSV.
 
+Il compare enfin la stratégie à **« acheter et garder »** : le même actif acheté au début et vendu à la fin, avec les mêmes frais. Un gain de 20 % ne dit rien si l'actif a pris 60 %.
+
 ### Comparer plusieurs actifs
 
 Une même règle peut être testée sur 2 à 10 actifs à la fois. L'écran « Comparer » affiche un tableau triable, le rendement médian et la part d'actifs gagnants. Un actif impossible à tester est signalé avec la raison, sans bloquer les autres.
@@ -80,6 +82,10 @@ L'écran rappelle un piège : choisir des actifs parce qu'ils sont très échang
 De 2 à 10 stratégies peuvent être testées sur le même actif, une par une puis ensemble : dix approches sont prêtes à l'emploi, et on peut ajouter la sienne. L'écran « Combiner » partage le capital à parts égales, trace la courbe commune et montre à quel point les stratégies bougent en même temps (corrélation).
 
 L'écran rappelle que des stratégies peu liées sur le passé peuvent quand même chuter ensemble.
+
+### Tester la robustesse
+
+Toutes les périodes d'une règle sont raccourcies et allongées de 10, 20 et 30 %, puis testées sur le même actif. L'écran « Test robustness » montre le résultat d'origine, la médiane, le pire cas et la part de variantes encore gagnantes. Un résultat qui s'effondre quand une moyenne passe de 30 à 27 jours a sans doute été ajusté au passé. Une période laissée à sa valeur par défaut n'est pas testée.
 
 ### Ce qui rend le calcul sérieux
 
@@ -136,7 +142,7 @@ Pour les autres tokens du même créateur, la page montre la part rejetée par l
 
 ### La vérification de tweets
 
-Pour un tweet associé à un token, l'outil regarde s'il existe, qui l'a écrit, s'il cite l'adresse exacte du token et si le compte en imite un autre. Le verdict est « authentique », « invérifiable », « douteux » ou « faux ou supprimé ». Seul un compte présent dans la liste de confiance de l'utilisateur peut donner « authentique ».
+Pour un tweet associé à un token, l'outil regarde s'il existe, qui l'a écrit, s'il cite l'adresse exacte du token et si le compte en imite un autre. Le verdict est « authentique », « invérifiable », « douteux » ou « faux ou supprimé ». La vérification se demande depuis la page du token, en collant le lien du tweet. Seul un compte présent dans la liste de confiance de l'utilisateur peut donner « authentique ».
 
 ### La simulation (paper trading)
 
@@ -202,7 +208,7 @@ L'installation demande d'être à l'aise avec un terminal. Lancement du backtest
 - Pas d'historique des backtests : un rapport n'est pas enregistré.
 - La connexion avec Google ou Apple est codée, mais demande des clés que ce dépôt ne fournit pas.
 - Pas de notification ni d'alerte.
-- Ajouter un portefeuille à suivre ou demander la vérification d'un tweet se fait par l'API, pas depuis l'interface.
+- Ajouter un portefeuille à suivre se fait par l'API, pas depuis l'interface.
 - Les parties qui dépendent de Helius sont couvertes par des tests, mais n'ont pas encore été utilisées avec une vraie clé.
 
 ## 8. Pour présenter le projet sans se tromper
