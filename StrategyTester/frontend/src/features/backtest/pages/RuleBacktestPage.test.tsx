@@ -140,7 +140,7 @@ describe('RuleBacktestPage', () => {
     expect(screen.queryByRole('button', { name: /run the backtest/i })).not.toBeInTheDocument();
   });
 
-  it.each([/compare several assets/i, /combine with other strategies/i])('%s opens with the rule as corrected by the user', async (name) => {
+  it.each([/compare several assets/i, /combine with other strategies/i, /test its robustness/i])('%s opens with the rule as corrected by the user', async (name) => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(200, { rule, attempts: 1 }));
     const user = userEvent.setup();
     renderPage();
