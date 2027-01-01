@@ -91,6 +91,11 @@ smoke-ollama: build-engine
 	@test -n "$(OLLAMA_MODEL)" || { echo "OLLAMA_MODEL is required, e.g. OLLAMA_MODEL=qwen3:30b-a3b make smoke-ollama"; exit 1; }
 	cd backend && ENGINE_LIB_PATH=$(ENGINE_LIB) bun run smoke:ollama
 
+# Checks a running deployment from outside (smoke/README.md):  make smoke-deployment SMOKE_URL=https://my.host
+SMOKE_URL ?= http://localhost:5173
+smoke-deployment:
+	SMOKE_URL="$(SMOKE_URL)" node --test --test-reporter=spec smoke/deployment.test.mjs
+
 run-frontend:
 	cd frontend && bun run dev
 
@@ -98,7 +103,7 @@ clean:
 	rm -rf $(ENGINE_BUILD) $(TESTS_BUILD)
 	rm -rf backend/dist
 
-.PHONY: build-engine run-engine test-engine test-rules test-guards test-equivalence test-indicators test-catalogue test-parser run-backend test-backend run-accounts test-accounts run-frontend clean
+.PHONY: build-engine run-engine test-engine test-rules test-guards test-equivalence test-indicators test-catalogue test-parser run-backend test-backend run-accounts test-accounts run-frontend smoke-deployment clean
 
 run-accounts:
 	cd accounts && bun run dev
