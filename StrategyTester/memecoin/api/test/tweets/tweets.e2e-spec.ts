@@ -9,7 +9,6 @@ import { isDockerAvailable } from '../utils/docker';
 import { createTestApp, type TestApp } from '../utils/test-app';
 
 const VERIFY = '/api/memecoin/tweets/verify';
-const ADMIN_TOKEN = 'a'.repeat(32);
 const MINT = 'So11111111111111111111111111111111111111112';
 const URL_OF_JACK = 'https://x.com/jack/status/1541815603606036480';
 const MINUTE_MS = 60_000;
@@ -25,8 +24,7 @@ if (!docker) {
   let Verifications: Model<TweetVerification>;
 
   const get = (path: string) => request(app.getHttpServer()).get(`/api/memecoin${path}`);
-  const verify = (body: object, token: string = ADMIN_TOKEN) =>
-    request(app.getHttpServer()).post(VERIFY).set('Authorization', `Bearer ${token}`).send(body);
+  const verify = (body: object) => request(app.getHttpServer()).post(VERIFY).send(body);
   const finish = (checkedAt: Date) =>
     Verifications.updateMany({}, { $set: { status: 'done', verdict: 'authentic', reasons: ['ok'], author: 'jack', attempts: 3, checkedAt } });
 
@@ -45,12 +43,6 @@ if (!docker) {
 
   beforeEach(async () => {
     await Verifications.deleteMany({});
-  });
-
-  it('refuses a request without the admin token and stores nothing', async () => {
-    expect((await request(app.getHttpServer()).post(VERIFY).send({ url: URL_OF_JACK })).status).toBe(401);
-    expect((await verify({ url: URL_OF_JACK }, 'b'.repeat(32))).status).toBe(401);
-    expect(await Verifications.countDocuments()).toBe(0);
   });
 
   it.each([

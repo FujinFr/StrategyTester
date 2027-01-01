@@ -58,7 +58,7 @@ describe('ComparePage', () => {
     expect(screen.getByText(/flatters the result/)).toBeInTheDocument();
     expect(screen.getByText(/listed too late/)).toHaveTextContent('NEW: listed too late');
     const [sent] = compareRule.mock.calls[0]!;
-    expect(sent).toMatchObject({ coins: ['BTC', 'ETH'], interval: '1d', initialCapital: 10000, feeBps: 10 });
+    expect(sent).toMatchObject({ coins: ['BTC', 'ETH'], interval: '1d', initialCapital: 10000, feeBps: 10, slippageBps: 0 });
     expect(sent).not.toHaveProperty('coin');
     expect(JSON.parse(sent.ruleJson)).toEqual(BREAKOUT_RULE);
 
