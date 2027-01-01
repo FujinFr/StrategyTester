@@ -3,6 +3,9 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { ICandle } from '../../src/market-data/interfaces/candle.interface';
+import { MarketDataUnavailableError } from '../../src/market-data/errors/market-data.errors';
+import type { IFundingRate } from '../../src/market-data/interfaces/funding.interface';
+import { FundingRepository } from '../../src/market-data/repositories/funding.repository';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
 import { testEnv } from '../utils/test-env';
 import { MARKET, createTestApp } from '../utils/test-app';
@@ -64,6 +67,49 @@ describe('POST /api/backtest', () => {
     };
     expect(await holding({ feeBps: 10, slippageBps: 25 })).toBe(await holding({ feeBps: 35 }));
     expect(await holding({ feeBps: 10, slippageBps: 25 })).toBeLessThan(await holding({ feeBps: 10 }));
+  });
+
+  describe('funding', () => {
+    const fundedApp = (findRates: () => Promise<IFundingRate[]>): Promise<INestApplication> => (
+      createTestApp(env, fixedCandles, [{ provide: FundingRepository, useValue: { findRates } }])
+    );
+    const report = async (funded: INestApplication, costs: object = {}) => {
+      try {
+        const res = await request(funded.getHttpServer()).post('/api/backtest').send({ ...body, ...costs });
+        expect(res.status).toBe(200);
+        return res.body;
+      } finally {
+        await funded.close();
+      }
+    };
+    const DAY = 86_400;
+    const everyEightHours = (rate: number): IFundingRate[] => fixedCandles.flatMap(({ time }) => [0, 1, 2].map((k) => ({ time: time + (k * DAY) / 3, rate })));
+
+    it('counts it apart: the metrics stay those of the engine, holding pays on the rising price', async () => {
+      const without = await report(await createTestApp(env, fixedCandles));
+      const { funding, ...rest } = await report(await fundedApp(async () => everyEightHours(0.0001)));
+      expect(rest).toEqual({ metrics: without.metrics, equity: without.equity, trades: without.trades, buyAndHold: without.buyAndHold });
+      // bought at the open of the 2nd candle, held until the last one closes: 3 payments a day but the one of the entry
+      const entry = fixedCandles[1]?.open ?? NaN;
+      const held = (3 * fixedCandles.slice(1).reduce((sum, { open }) => sum + open, 0) - entry) / entry;
+      expect(funding.error).toBeNull();
+      expect(funding.buyAndHold.paid).toBeCloseTo(body.initialCapital * held * 0.0001, 6);
+      expect(funding.buyAndHold.totalReturnPct).toBeCloseTo(rest.buyAndHold.metrics.totalReturnPct - held * 0.01, 6);
+      expect(funding.strategy.totalReturnPct).toBeLessThan(rest.metrics.totalReturnPct);
+    });
+
+    it('a null rate changes nothing', async () => {
+      const { funding, metrics } = await report(await fundedApp(async () => everyEightHours(0)));
+      expect(funding.strategy).toEqual({ paid: 0, totalReturnPct: metrics.totalReturnPct });
+    });
+
+    it('says why it is not known, and still gives the report', async () => {
+      const failed = await report(await fundedApp(async () => { throw new MarketDataUnavailableError('again in a minute'); }));
+      expect(failed.funding).toEqual({ strategy: null, buyAndHold: null, error: 'again in a minute' });
+      expect(failed.equity).toHaveLength(400);
+      const { funding } = await report(await fundedApp(async () => everyEightHours(0.0001).slice(300)));
+      expect(funding).toEqual({ strategy: null, buyAndHold: null, error: expect.stringMatching(/no funding history between 2020-01-01 and 2020-04-10/) });
+    });
   });
 
   it('answers 400 with engineCode -1 on an invalid body', async () => {

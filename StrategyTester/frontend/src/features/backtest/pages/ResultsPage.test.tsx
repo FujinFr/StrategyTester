@@ -33,6 +33,22 @@ describe('ResultsPage', () => {
     expect(screen.getByRole('heading', { name: 'Final capital: 112.50' })).toBeInTheDocument();
     expect(screen.getByText('2 points, no behind')).toBeInTheDocument();
     expect(screen.queryByText(/holding/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('Funding')).not.toBeInTheDocument();
+  });
+
+  it('shows the funding apart: paid by one, received by the other', () => {
+    renderPage({ ...report, funding: { strategy: { paid: -27.94, totalReturnPct: 12.78 }, buyAndHold: { paid: 464.9, totalReturnPct: 15.35 }, error: null } });
+    expect(screen.getByText('Funding received')).toBeInTheDocument();
+    expect(screen.getByText('27.94')).toBeInTheDocument();
+    expect(screen.getByText('Holding: 464.90 paid')).toBeInTheDocument();
+    expect(screen.getByText('12.78%')).toBeInTheDocument();
+    expect(screen.getByText('Holding: 15.35%')).toBeInTheDocument();
+  });
+
+  it('says why the funding is not counted, never a zero', () => {
+    renderPage({ ...report, funding: { strategy: null, buyAndHold: null, error: 'Run the backtest again in a minute.' } });
+    expect(screen.getByText(/Not counted in this report\. Run the backtest again in a minute\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Funding (paid|received)/)).not.toBeInTheDocument();
   });
 
   it('without a report, offers to run a backtest', () => {

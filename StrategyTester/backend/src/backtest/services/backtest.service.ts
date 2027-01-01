@@ -3,11 +3,15 @@ import { Injectable } from '@nestjs/common';
 import { EngineService } from '../../engine/services/engine.service';
 import type { IBacktestResult, IEngineRuleParams } from '../../engine/interfaces/engine.interface';
 import { MarketDataUnavailableError } from '../../market-data/errors/market-data.errors';
+import { CANDLE_INTERVAL_MS } from '../../market-data/interfaces/candle.interface';
+import type { IFundingRate } from '../../market-data/interfaces/funding.interface';
 import { MarketDataService } from '../../market-data/services/market-data.service';
-import { BUY_AND_HOLD_RULE, type IBacktestReport, type IBacktestRequest, type IRuleBacktestRequest } from '../interfaces/backtest.interface';
+import { BUY_AND_HOLD_RULE, type IBacktestReport, type IBacktestRequest, type IMarketRequest, type IRuleBacktestRequest } from '../interfaces/backtest.interface';
 import { MAX_COMPARISON_MS, type ICoinResult, type IComparison, type IComparisonRequest } from '../interfaces/comparison.interface';
+import type { IFundingEffect, TFundingReport } from '../interfaces/funding.interface';
 import { WIPED_OUT, type IPortfolio, type IPortfolioRequest, type TRuleRun } from '../interfaces/portfolio.interface';
 import { isAboutThisCoin, summarizeComparison } from '../utils/comparison.utils';
+import { applyFunding, missingFundingProblem } from '../utils/funding.utils';
 import { buildPortfolio, isAboutThisRule, isSolvent } from '../utils/portfolio.utils';
 
 @Injectable()
@@ -19,22 +23,43 @@ export class BacktestService {
 
   async run(request: IBacktestRequest): Promise<IBacktestReport> {
     const candles: Float64Array = await this.marketDataService.findFlatCandles(request.window);
-    return this.withBuyAndHold(candles, request, await this.engineService.run(candles, request));
+    return this.toReport(candles, request, await this.engineService.run(candles, request));
   }
 
   /** Voie B: same candle path, the rule JSON goes to the engine untouched. */
   async runRule(request: IRuleBacktestRequest): Promise<IBacktestReport> {
     const candles: Float64Array = await this.marketDataService.findFlatCandles(request.window);
-    return this.withBuyAndHold(candles, request, await this.engineService.runRule(candles, request));
+    return this.toReport(candles, request, await this.engineService.runRule(candles, request));
   }
 
-  private async withBuyAndHold(
-    candles: Float64Array, { initialCapital, feeBps, slippageBps }: Omit<IEngineRuleParams, 'ruleJson'>, result: IBacktestResult,
-  ): Promise<IBacktestReport> {
-    const { metrics, equity }: IBacktestResult = await this.engineService.runRule(
+  /** The result of the strategy, next to buying and holding, and what the funding changes to both. */
+  private async toReport(candles: Float64Array, request: IMarketRequest, result: IBacktestResult): Promise<IBacktestReport> {
+    const { initialCapital, feeBps, slippageBps }: IMarketRequest = request;
+    const holding: IBacktestResult = await this.engineService.runRule(
       candles, { initialCapital, feeBps, slippageBps, ruleJson: BUY_AND_HOLD_RULE },
     );
-    return { ...result, buyAndHold: { metrics, equity } };
+    const funding: TFundingReport = await this.findFunding(candles, request, result, holding);
+    return { ...result, buyAndHold: { metrics: holding.metrics, equity: holding.equity }, funding };
+  }
+
+  /** Never fails because of Hyperliquid: the report is worth reading without the funding. */
+  private async findFunding(
+    candles: Float64Array, { window, initialCapital }: IMarketRequest, result: IBacktestResult, holding: IBacktestResult,
+  ): Promise<TFundingReport> {
+    const begin: number = result.equity[0]!.time;
+    const end: number = result.equity[result.equity.length - 1]!.time + CANDLE_INTERVAL_MS[window.interval] / 1000;
+    try {
+      const rates: IFundingRate[] = await this.marketDataService.findFundingRates(window.coin, begin, end);
+      const problem: string | null = missingFundingProblem(rates, begin, end);
+      if (problem !== null) return { strategy: null, buyAndHold: null, error: problem };
+      const effectOn = ({ trades, metrics }: IBacktestResult): IFundingEffect => (
+        applyFunding({ trades, totalReturnPct: metrics.totalReturnPct }, { candles, end, rates }, initialCapital)
+      );
+      return { strategy: effectOn(result), buyAndHold: effectOn(holding), error: null };
+    } catch (error) {
+      if (!(error instanceof MarketDataUnavailableError)) throw error;
+      return { strategy: null, buyAndHold: null, error: error.message };
+    }
   }
 
   /** The same rule on every coin, one by one: neither Hyperliquid nor the engine is asked in parallel. */

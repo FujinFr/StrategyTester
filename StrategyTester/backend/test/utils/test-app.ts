@@ -7,6 +7,8 @@ import { configureApp } from '../../src/app.setup';
 import { ENV } from '../../src/config/config.constants';
 import type { Env } from '../../src/config/env';
 import type { ICandle } from '../../src/market-data/interfaces/candle.interface';
+import type { IFundingRate } from '../../src/market-data/interfaces/funding.interface';
+import { FundingRepository } from '../../src/market-data/repositories/funding.repository';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
 import { SessionService } from '../../src/session/services/session.service';
 
@@ -19,9 +21,12 @@ export interface IProviderOverride {
 /** The market part shared by every backtest request of the tests (a Voie A or Voie B body spreads it). */
 export const MARKET = { coin: 'BTC', initialCapital: 10_000, feeBps: 10, beginTime: 0, endTime: 2e9 };
 
+/** An empty history: the reports say that the funding is not known. */
+const NO_FUNDING: IFundingRate[] = [];
+
 /**
  * The app, initialised. With `candles`, the market data repository returns them instead of the (absent) real
- * source; `overrides` replaces any other provider (the AI, for instance). Every caller is signed in, unless
+ * source, without any funding; `overrides` replaces any other provider (the AI, for instance). Every caller is signed in, unless
  * `signedIn` is false: the accounts service of `env` is then really asked.
  */
 export async function createTestApp(
@@ -32,7 +37,8 @@ export async function createTestApp(
 ): Promise<INestApplication> {
   let builder: TestingModuleBuilder = Test.createTestingModule({ imports: [AppModule] }).overrideProvider(ENV).useValue(env);
   if (candles) {
-    builder = builder.overrideProvider(MarketDataRepository).useValue({ findCandles: async () => candles });
+    builder = builder.overrideProvider(MarketDataRepository).useValue({ findCandles: async () => candles })
+      .overrideProvider(FundingRepository).useValue({ findRates: async () => NO_FUNDING });
   }
   if (signedIn) {
     builder = builder.overrideProvider(SessionService).useValue({ isSignedIn: async () => true });
