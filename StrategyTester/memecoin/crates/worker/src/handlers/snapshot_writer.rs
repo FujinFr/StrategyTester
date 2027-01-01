@@ -17,6 +17,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use backon::ExponentialBackoff;
+use chrono::Utc;
+use memecoin_core::PaperConfig;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
@@ -38,6 +40,9 @@ pub const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct WriterStats {
     pub inserted: u64,
+    /// Inserted more than [`PaperConfig::max_ingest_lag_secs`] after the capture: a paper outcome may
+    /// have been given without this snapshot. A lower bound: when a `duplicate` was stored is unknown.
+    pub late: u64,
     pub duplicate: u64,
     pub unknown_token: u64,
     /// Refused by the database (bad document): not retried.
@@ -161,6 +166,7 @@ fn count(stats: &mut WriterStats, snapshot: &Snapshot, written: Result<WriteOutc
     match written {
         Ok(WriteOutcome::Inserted) => {
             stats.inserted += 1;
+            count_if_late(stats, snapshot);
             debug!(mint = %snapshot.mint, slot = snapshot.slot, "curve snapshot stored");
         }
         Ok(WriteOutcome::Duplicate) => {
@@ -179,6 +185,20 @@ fn count(stats: &mut WriterStats, snapshot: &Snapshot, written: Result<WriteOutc
             }
             error!(mint = %snapshot.mint, error = %e, transient = e.transient, "curve snapshot not stored");
         }
+    }
+}
+
+/// The paper simulation takes for granted that every snapshot is stored within a fixed time; nothing
+/// else says when a slow database breaks that. One line at the first, a backlog has hundreds of them.
+/// The default lag is the one in use: `settings.rs` never overrides it. Pass it here the day it does.
+fn count_if_late(stats: &mut WriterStats, snapshot: &Snapshot) {
+    let delay_secs: i64 = (Utc::now() - snapshot.captured_at).num_seconds();
+    if delay_secs <= PaperConfig::default().max_ingest_lag_secs.cast_signed() {
+        return;
+    }
+    stats.late += 1;
+    if stats.late == 1 {
+        warn!(mint = %snapshot.mint, delay_secs, "curve snapshots stored too late for the paper simulation: the summary counts them");
     }
 }
 
