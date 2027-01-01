@@ -32,6 +32,7 @@ export interface IDcaOutcome {
   averagePrice: number | null;
 }
 
+/** `value` is at the close; the last one is net of the cost of selling. */
 export interface IDcaPoint {
   time: number;
   invested: number;
