@@ -6,12 +6,13 @@ import { formatNumber } from '@/common/utils/format';
 import ConsistencyPanel from '../components/ConsistencyPanel';
 import EquityChart from '../components/EquityChart';
 import FundingPanel from '../components/FundingPanel';
+import LuckPanel from '../components/LuckPanel';
 import MetricsPanel from '../components/MetricsPanel';
 import TradeTable from '../components/TradeTable';
 import { tradesToCsv } from '../utils/trades-csv';
 import { versusHolding } from '../utils/versus-holding';
 
-// "/results" — the report: final capital, equity curve, metrics, funding, consistency, trades.
+// "/results" — the report: final capital, equity curve, metrics, funding, consistency, luck, trades.
 function ResultsPage() {
   const location: Location = useLocation();
   const navigate: NavigateFunction = useNavigate();
@@ -43,6 +44,7 @@ function ResultsPage() {
         <EquityChart equity={result.equity} trades={result.trades} buyAndHold={result.buyAndHold} />
       </Card>
       <ConsistencyPanel result={result} />
+      <LuckPanel result={result} />
       <Card title={`Trades (${result.trades.length})`}>
         <div className="st-stack">
           <TradeTable trades={result.trades} />
