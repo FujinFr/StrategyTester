@@ -13,6 +13,7 @@ import type { BacktestReport, BacktestResponse, MarketFieldsValue, ParsedRule, R
 import type { ErrorDescription } from '@/common/api/describe-http-error';
 import { describeBacktestError } from '../utils/describe-backtest-error';
 import { defaultMarketFields, toMarketRequest, type MarketFieldErrors } from '../utils/market';
+import { useHistory, type History } from '../hooks/useHistory';
 import { UNNAMED_RULE } from '../utils/portfolio';
 import { parseRuleText, ruleToText, type RuleTextResult } from '../utils/rule-text';
 
@@ -29,6 +30,7 @@ function RuleBacktestPage() {
   const [marketErrors, setMarketErrors] = useState<MarketFieldErrors>({});
   const navigate: NavigateFunction = useNavigate();
   const isMounted: () => boolean = useIsMounted();
+  const { remember }: History = useHistory();
 
   const check: RuleTextResult | null = json.trim() === '' ? null : parseRuleText(json);
   const rule: Rule | null = check?.ok ? check.rule : null;
@@ -74,6 +76,7 @@ function RuleBacktestPage() {
     try {
       const result: BacktestResponse = await runRuleBacktest({ ...marketCheck.request, ruleJson: json });
       const report: BacktestReport = { ...result, tested: { name: rule.name ?? UNNAMED_RULE, rule, market: marketCheck.request } };
+      remember(report);
       if (isMounted()) navigate('/results', { state: report });
     } catch (e) {
       setError(describeBacktestError(e));

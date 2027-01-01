@@ -23,8 +23,8 @@ function ResultsPage() {
     return (
       <PageHeader
         title="No result to show"
-        subtitle="Reports are not kept: they show right after a backtest."
-        actions={<Button onClick={() => navigate('/backtest')}>Run a backtest</Button>}
+        subtitle="A report shows right after a backtest. Your past tests can be opened again."
+        actions={<Button onClick={() => navigate('/backtest/history')}>See past tests</Button>}
       />
     );
   }

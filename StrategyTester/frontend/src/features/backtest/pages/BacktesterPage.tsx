@@ -3,6 +3,7 @@ import type { BacktestReport, BacktestResponse } from '../types';
 import { runBacktest, runRuleBacktest } from '../api/client';
 import type { ErrorDescription } from '@/common/api/describe-http-error';
 import { useIsMounted } from '@/common/hooks/useIsMounted';
+import { useHistory, type History } from '../hooks/useHistory';
 import type { PresetRun } from '../utils/backtest-form';
 import { describeBacktestError } from '../utils/describe-backtest-error';
 import StrategyForm from '../components/StrategyForm';
@@ -17,6 +18,7 @@ function BacktesterPage() {
   const [loading, setLoading] = useState<boolean>(false);
   const navigate: NavigateFunction = useNavigate();
   const isMounted: () => boolean = useIsMounted();
+  const { remember }: History = useHistory();
 
   const handleRunBacktest = async ({ request, tested }: PresetRun) => {
     setLoading(true);
@@ -25,6 +27,7 @@ function BacktesterPage() {
     try {
       const resOfBacktest: BacktestResponse = await ('ruleJson' in request ? runRuleBacktest(request) : runBacktest(request));
       const report: BacktestReport = { ...resOfBacktest, tested };
+      remember(report);
       // envoie les resultats a la page dediee
       if (isMounted()) navigate('/results', { state: report });
     } catch (e) {
