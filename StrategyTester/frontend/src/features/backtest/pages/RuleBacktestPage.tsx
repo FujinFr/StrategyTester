@@ -123,7 +123,7 @@ function RuleBacktestPage() {
                 <Button variant="ghost" onClick={() => navigate('/backtest/portfolio', { state: { rule } })} busy={loading !== null}>
                   Combine with other strategies
                 </Button>
-                <Button variant="ghost" onClick={() => navigate('/backtest/robustness', { state: { rule: parsed.rule } })} busy={loading !== null}>
+                <Button variant="ghost" onClick={() => navigate('/backtest/robustness', { state: { rule } })} busy={loading !== null}>
                   Test its robustness
                 </Button>
               </Stack>

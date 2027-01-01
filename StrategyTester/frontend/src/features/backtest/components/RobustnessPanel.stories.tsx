@@ -12,7 +12,7 @@ const tested = (changePct: number, totalReturnPct: number): VariantResult => ({
 const meta = {
   title: 'Backtest/RobustnessPanel',
   component: RobustnessPanel,
-  args: { market: { coin: 'BTC', interval: '1d', initialCapital: 10_000, feeBps: 10, beginTime: 0, endTime: 1 } },
+  args: { market: { coin: 'BTC', interval: '1d', initialCapital: 10_000, feeBps: 10, slippageBps: 0, beginTime: 0, endTime: 1 } },
 } satisfies Meta<typeof RobustnessPanel>;
 export default meta;
 type Story = StoryObj<typeof meta>;
