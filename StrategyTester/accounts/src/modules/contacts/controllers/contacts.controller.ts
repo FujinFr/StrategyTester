@@ -28,8 +28,8 @@ export class ContactsController {
 
   @ApiOperation({ summary: 'Add one contact' })
   @ApiCreatedResponse({ type: ContactDto })
-  @ApiBadRequestResponse({ description: 'Not an X handle, or the list is full' })
-  @ApiConflictResponse({ description: 'Already in the list' })
+  @ApiBadRequestResponse({ description: 'Not an X handle' })
+  @ApiConflictResponse({ description: 'Already in the list, or the list is full' })
   @Post()
   add(@CurrentUser() user: ISessionUser, @Body() body: CreateContactDto): Promise<ContactDto> {
     return this.contactsService.add(user.id, body.handle, body.label);
@@ -37,7 +37,8 @@ export class ContactsController {
 
   @ApiOperation({ summary: 'Add the contacts of a CSV file; those already in the list are left untouched, bad lines are reported' })
   @ApiOkResponse({ type: ContactImportDto })
-  @ApiBadRequestResponse({ description: 'Empty file, or more contacts than a list holds' })
+  @ApiBadRequestResponse({ description: 'Empty file, or a quote that is never closed' })
+  @ApiConflictResponse({ description: 'The file would take the list past its limit: nothing is added' })
   @HttpCode(HttpStatus.OK)
   @Post('import')
   importCsv(@CurrentUser() user: ISessionUser, @Body() body: ImportContactsDto): Promise<ContactImportDto> {

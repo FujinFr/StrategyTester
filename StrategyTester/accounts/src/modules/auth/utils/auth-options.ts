@@ -2,7 +2,7 @@
 import type { BetterAuthOptions } from 'better-auth';
 import type { SendMail } from '../../../integrations/smtp/send-mail';
 import { AUTH_BASE_PATH, CLIENT_IP_HEADER, MIN_PASSWORD_LENGTH } from '../auth.constants';
-import { resetPasswordMail, verificationMail } from './auth-mails';
+import { existingAccountMail, resetPasswordMail, verificationMail } from './auth-mails';
 
 const APPLE_ORIGIN = 'https://appleid.apple.com'; // Apple posts its answer from its own origin
 const ONE_HOUR_SECONDS = 3600;
@@ -37,7 +37,11 @@ export function buildAuthOptions(
       requireEmailVerification: sendMail !== undefined,
       revokeSessionsOnPasswordReset: true,
       resetPasswordTokenExpiresIn: ONE_HOUR_SECONDS,
-      ...(sendMail && { sendResetPassword: ({ user, url }) => sendMail(resetPasswordMail(user.email, url)) }),
+      ...(sendMail && {
+        sendResetPassword: ({ user, url }) => sendMail(resetPasswordMail(user.email, url)),
+        // the answer does not tell that the address is taken: its owner learns it from this message
+        onExistingUserSignUp: ({ user }) => sendMail(existingAccountMail(user.email, publicUrl)),
+      }),
     },
     ...(sendMail && {
       emailVerification: {
