@@ -13,6 +13,11 @@ describe('format', () => {
     expect(plain(formatNumber(13998.891))).toBe('13,998.89');
   });
 
+  it('formatNumber: what rounds to zero has no sign', () => {
+    expect(formatNumber(-0.001)).toBe('0.00');
+    expect(formatNumber(-0.01)).toBe('-0.01');
+  });
+
   it('non-finite → em dash, never "NaN %"', () => {
     expect(formatPercent(NaN)).toBe('—');
     expect(formatNumber(Infinity)).toBe('—');

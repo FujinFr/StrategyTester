@@ -75,6 +75,12 @@ Une même règle peut être testée sur 2 à 10 actifs à la fois. L'écran « C
 
 L'écran rappelle un piège : choisir des actifs parce qu'ils sont très échangés aujourd'hui embellit le résultat.
 
+### Combiner plusieurs stratégies
+
+De 2 à 10 stratégies peuvent être testées sur le même actif, une par une puis ensemble : dix approches sont prêtes à l'emploi, et on peut ajouter la sienne. L'écran « Combiner » partage le capital à parts égales, trace la courbe commune et montre à quel point les stratégies bougent en même temps (corrélation).
+
+L'écran rappelle que des stratégies peu liées sur le passé peuvent quand même chuter ensemble.
+
 ### Ce qui rend le calcul sérieux
 
 - **Pas de triche avec le futur** : une décision n'utilise que les bougies déjà connues, et elle est exécutée à l'ouverture de la bougie suivante.

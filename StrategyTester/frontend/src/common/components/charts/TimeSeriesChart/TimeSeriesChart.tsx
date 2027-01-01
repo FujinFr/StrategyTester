@@ -55,6 +55,7 @@ export function TimeSeriesChart({ points, markers, height = 320 }: TimeSeriesCha
 
     const chart = createChart(container, {
       autoSize: true,
+      localization: { locale: 'en-US' }, // else the months follow the browser, in an app that is in English
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
         textColor: token('--st-text-muted'),

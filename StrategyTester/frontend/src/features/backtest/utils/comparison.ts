@@ -4,7 +4,7 @@ import type { CoinDto, Rule } from '../types';
 export const MIN_COINS = 2;
 export const MAX_COINS = 10;
 
-/** Compared when the page is opened without a rule: schema/examples/06-breakout-volume.json (a test keeps the conditions equal). */
+/** Compared when the page is opened without a rule: schema/examples/06-breakout-volume.json (example-rules.test.ts keeps the conditions equal). */
 export const BREAKOUT_RULE: Rule = {
   version: 1,
   name: 'Breakout confirmed by volume',

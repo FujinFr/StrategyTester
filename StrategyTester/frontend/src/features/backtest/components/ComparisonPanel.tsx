@@ -1,27 +1,13 @@
 // ComparisonPanel — the summary over the tested coins, then one sortable row per coin (figures, or why there are none).
 import { Alert, Stack } from '@mui/material';
-import { Badge, Card, DataTable, StatStrip, StatTile, type DataTableColumn } from '@/common/components';
-import { formatNumber, formatPercent, NOT_A_NUMBER } from '@/common/utils/format';
-import type { CoinResult, ComparisonResponse, MetricsDto } from '../types';
-
-const metric = (id: keyof MetricsDto, header: string, format: (value: number) => string): DataTableColumn<CoinResult> => ({
-  id, header, align: 'right', mono: true,
-  cell: ({ metrics }) => (metrics ? format(metrics[id]) : NOT_A_NUMBER),
-  sortValue: ({ metrics }) => (metrics ? metrics[id] : null),
-});
+import { Card, DataTable, StatStrip, StatTile, type DataTableColumn } from '@/common/components';
+import { formatPercent } from '@/common/utils/format';
+import type { CoinResult, ComparisonResponse } from '../types';
+import { metricColumns } from './metric-columns';
 
 const COLUMNS: DataTableColumn<CoinResult>[] = [
   { id: 'coin', header: 'Asset', cell: ({ coin }) => <strong>{coin}</strong> },
-  {
-    ...metric('totalReturnPct', 'Return', formatPercent),
-    cell: ({ metrics }) => (metrics
-      ? <Badge tone={metrics.totalReturnPct > 0 ? 'up' : metrics.totalReturnPct < 0 ? 'down' : 'neutral'}>{formatPercent(metrics.totalReturnPct)}</Badge>
-      : NOT_A_NUMBER),
-  },
-  metric('sharpe', 'Sharpe', formatNumber),
-  metric('maxDDPct', 'Max drawdown', formatPercent),
-  metric('winRatePct', 'Winning trades', formatPercent),
-  metric('numTrades', 'Trades', String),
+  ...metricColumns<CoinResult>(),
 ];
 
 export default function ComparisonPanel({ comparison }: { comparison: ComparisonResponse }) {

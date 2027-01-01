@@ -1,13 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Rule } from '../types';
-import { BREAKOUT_RULE, coinsError, mostTraded, toCoinList } from './comparison';
+import { coinsError, mostTraded, toCoinList } from './comparison';
 
 afterEach(() => vi.useRealTimers());
-
-it('the breakout rule is the example of the schema', () => {
-  const examples = import.meta.glob<Rule>('../../../../../schema/examples/06-*.json', { eager: true, import: 'default' });
-  expect(Object.values(examples).map(({ long, short }) => ({ long, short }))).toEqual([{ long: BREAKOUT_RULE.long, short: undefined }]);
-});
 
 it('toCoinList trims, drops blanks and repeats, keeps the case', () => {
   expect(toCoinList([' BTC ', 'BTC', '', 'kPEPE'])).toEqual(['BTC', 'kPEPE']);

@@ -15,6 +15,7 @@ import { RequireSession } from './app/RequireSession.tsx'
 import { ACCOUNT_ROUTE, signInRoutes } from './features/account/routes.tsx'
 import BacktesterPage from './features/backtest/pages/BacktesterPage.tsx'
 import ComparePage from './features/backtest/pages/ComparePage.tsx'
+import PortfolioPage from './features/backtest/pages/PortfolioPage.tsx'
 import ResultsPage from './features/backtest/pages/ResultsPage.tsx'
 import RuleBacktestPage from './features/backtest/pages/RuleBacktestPage.tsx'
 import { memecoinRoutes } from './features/memecoin/routes.tsx'
@@ -25,7 +26,7 @@ import { memecoinRoutes } from './features/memecoin/routes.tsx'
    ├─ sign-in, sign-up, forgot-password, reset-password
    └─ RequireSession: the pages for signed-in users
         ├─ account
-        ├─ backtest, backtest/rule, backtest/compare, results
+        ├─ backtest, backtest/rule, backtest/compare, backtest/portfolio, results
         └─ memecoin/* (features/memecoin/routes.tsx)
 */
 const queryClient: QueryClient = createQueryClient()
@@ -45,6 +46,7 @@ const router = createBrowserRouter([
           { path: 'backtest', element: <BacktesterPage /> },
           { path: 'backtest/rule', element: <RuleBacktestPage /> },
           { path: 'backtest/compare', element: <ComparePage /> },
+          { path: 'backtest/portfolio', element: <PortfolioPage /> },
           { path: 'results', element: <ResultsPage /> },
           { path: 'memecoin', element: <MemecoinSpace />, children: memecoinRoutes },
         ],

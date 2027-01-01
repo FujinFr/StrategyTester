@@ -120,6 +120,9 @@ function RuleBacktestPage() {
                 <Button variant="ghost" onClick={() => navigate('/backtest/compare', { state: { rule } })} busy={loading !== null}>
                   Compare several assets
                 </Button>
+                <Button variant="ghost" onClick={() => navigate('/backtest/portfolio', { state: { rule } })} busy={loading !== null}>
+                  Combine with other strategies
+                </Button>
               </Stack>
             </Stack>
           </Card>
