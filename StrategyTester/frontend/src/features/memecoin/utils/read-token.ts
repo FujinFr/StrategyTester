@@ -1,6 +1,6 @@
 // What the verdict on a token means, in plain words: the first thing its page says. Pure, no React.
 // The colours follow the points the Rust core gave to each part of the score: no second opinion is formed here.
-import { formatAge, formatNumber } from '@/common/utils/format';
+import { countOf, formatAge } from '@/common/utils/format';
 import type { Reading } from '@/common/components';
 import type { AssessmentDto, AssessmentMeasuresDto, ScoreDto, SubScoreDto, TokenStatus } from '../types';
 import { formatSol } from './amounts';
@@ -9,7 +9,7 @@ import { STATUS_LABELS, STATUS_TONES } from './tokens';
 
 /** What each status says of a token, and what it does not say. */
 export const STATUS_MEANINGS: Record<TokenStatus, string> = {
-  paper_eligible: 'It passes every filter with a margin. The simulator may buy it; nothing says that it will go up.',
+  paper_eligible: 'It passes every filter with a margin. Nothing says that it will go up.',
   watched: 'It passes every filter, but at least one figure is close to its limit.',
   quarantined: 'Not cleared: figures are missing or too old, or the token can still be minted or frozen. Quarantine alone does not mean dangerous.',
   rejected: 'At least one filter stopped it.',
@@ -51,7 +51,7 @@ function readScore({ exit, activity, distribution }: ScoreDto, measures: Assessm
     distinctBuyers === null || distinctSellers === null
       ? unknown('Activity', 'The buyers and sellers were not counted.')
       : graded(activity, ['Traded a lot', 'Traded a little', 'Hardly traded'],
-        `${count(distinctBuyers, 'buyer')} and ${count(distinctSellers, 'seller')} in 5 minutes.`),
+        `${countOf(distinctBuyers, 'buyer')} and ${countOf(distinctSellers, 'seller')} in 5 minutes.`),
     top10ShareBps === null
       ? unknown('Holders', 'The share of the largest holders was not measured.')
       : graded(distribution, ['Well spread', 'Partly concentrated', 'In few hands'],
@@ -67,10 +67,6 @@ function graded({ points, max }: SubScoreDto, [good, middling, bad]: readonly [s
   if (max === 0) return { tone: 'neutral', label: middling, text }; // this part is switched off in the score
   if (points >= max * GOOD) return { tone: 'up', label: good, text };
   return points < max * BAD ? { tone: 'down', label: bad, text } : { tone: 'warn', label: middling, text };
-}
-
-function count(value: number, noun: string): string {
-  return `${formatNumber(value, 0)} ${noun}${value === 1 ? '' : 's'}`;
 }
 
 function capitalised(sentence: string): string {

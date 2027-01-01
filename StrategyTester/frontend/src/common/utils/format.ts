@@ -106,3 +106,8 @@ export function formatUtc(ms: number, pattern = 'dd/MM/yyyy HH:mm'): string {
 export function formatUtcDay(seconds: number): string {
   return formatUtc(seconds * 1000, 'dd/MM/yyyy');
 }
+
+/** "1 buyer", "1,240 buyers": a count and its noun, plural in -s. */
+export function countOf(value: number, noun: string): string {
+  return `${formatNumber(value, 0)} ${noun}${value === 1 ? '' : 's'}`;
+}

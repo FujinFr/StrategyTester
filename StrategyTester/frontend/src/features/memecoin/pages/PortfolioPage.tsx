@@ -3,7 +3,7 @@ import { Stack } from '@mui/material';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { NavigateFunction } from 'react-router-dom';
-import { Card, HttpErrorMessage, Loader, PageHeader } from '@/common/components';
+import { Card, HttpErrorMessage, Loader, PageHeader, ReadingList } from '@/common/components';
 import { LoadMoreButton } from '../components/LoadMoreButton';
 import { PortfolioSummary } from '../components/PortfolioSummary';
 import { PositionTable } from '../components/PositionTable';
@@ -12,6 +12,7 @@ import { usePortfolio, usePositions } from '../hooks/usePaper';
 import { useStatusParam } from '../hooks/useStatusParam';
 import { POSITION_STATUSES, type PositionDto, type PositionStatus } from '../types';
 import { mergePositionPages, parsePositionStatus, POSITION_STATUS_LABELS, type PositionLocationState } from '../utils/paper';
+import { SIMULATION_RULES } from '../utils/read-performance';
 
 export default function PortfolioPage() {
   const navigate: NavigateFunction = useNavigate();
@@ -29,7 +30,7 @@ export default function PortfolioPage() {
   return (
     <Stack spacing={3}>
       <PageHeader title="Paper portfolio"
-        subtitle="Simulated positions: no real order is ever sent." />
+        subtitle="What the simulator would hold, with no real money: no order is ever sent." />
       <Loader active={portfolio.isPending} label="Loading the portfolio" />
       {portfolio.isError && <HttpErrorMessage error={portfolio.error} />}
       {portfolio.data && <PortfolioSummary portfolio={portfolio.data} />}
@@ -47,6 +48,7 @@ export default function PortfolioPage() {
           )}
         </Stack>
       </Card>
+      <Card title="How the simulator trades"><ReadingList readings={SIMULATION_RULES} /></Card>
     </Stack>
   );
 }

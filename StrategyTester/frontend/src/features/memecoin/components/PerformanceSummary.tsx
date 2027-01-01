@@ -1,4 +1,4 @@
-// PerformanceSummary — results of the closed paper positions in stat tiles, with what they leave out and the "sample too small" warning.
+// PerformanceSummary — results of the closed paper positions in stat tiles, with what they leave out. What they mean: utils/read-performance.ts.
 import { Alert, Stack } from '@mui/material';
 import { StatStrip, StatTile } from '@/common/components';
 import { formatNumber, formatPercent, NOT_A_NUMBER } from '@/common/utils/format';
@@ -13,11 +13,6 @@ export function PerformanceSummary({ performance }: { performance: PerformanceDt
   const { closedPositions, expectancyLamports, profitFactorBps, winRateBps, unreadablePositions } = performance;
   return (
     <Stack spacing={2}>
-      {performance.isSampleTooSmall && (
-        <Alert severity="warning">
-          {`Sample too small: ${closedPositions} closed position(s) out of the ${performance.minClosedPositions} needed. No conclusion possible.`}
-        </Alert>
-      )}
       {unreadablePositions > 0 && (
         <Alert severity="warning">{`Partial results: ${unreadablePositions} stored position(s) could not be read.`}</Alert>
       )}

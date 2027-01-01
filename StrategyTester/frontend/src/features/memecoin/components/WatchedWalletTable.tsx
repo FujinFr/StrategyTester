@@ -12,5 +12,5 @@ const COLUMNS: DataTableColumn<WatchedWalletDto>[] = [
 ];
 
 export function WatchedWalletTable({ wallets }: { wallets: WatchedWalletDto[] }) {
-  return <DataTable rows={wallets} columns={COLUMNS} rowKey={(w) => w.address} ariaLabel="Tracked wallets" empty="No tracked wallet." />;
+  return <DataTable rows={wallets} columns={COLUMNS} rowKey={(w) => w.address} ariaLabel="Tracked wallets" empty="No tracked wallet. The administrator of the app adds them, by public address only." />;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAge, formatCompactUsd, formatFixedPoint, formatInstant, formatInstantSeconds, formatNumber, formatPercent, formatUtc } from './format';
+import { countOf, formatAge, formatCompactUsd, formatFixedPoint, formatInstant, formatInstantSeconds, formatNumber, formatPercent, formatUtc } from './format';
 
 const plain = (s: string) => s.replace(/[\u202f\u00a0]/g, ' ');
 
@@ -77,4 +77,10 @@ describe('formatAge', () => {
     ['2026-12-01T10:16:30.000Z', '0 s ago'],
     ['soon', '—'],
   ])('%s → %s', (iso, shown) => expect(formatAge(iso, now)).toBe(shown));
+});
+
+describe('countOf', () => {
+  it('writes the plural except for one', () => {
+    expect([0, 1, 1240].map((value) => countOf(value, 'buyer'))).toEqual(['0 buyers', '1 buyer', '1,240 buyers']);
+  });
 });

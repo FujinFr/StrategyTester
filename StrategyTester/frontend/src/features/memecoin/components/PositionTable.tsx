@@ -32,5 +32,5 @@ export function PositionTable({ positions, onSelect }: PositionTableProps) {
     { id: 'pnl', header: 'PnL', align: 'right', mono: true, cell: (p) => <PnlBadge lamports={positionPnl(p)} /> },
     { id: 'exit', header: 'Exit', cell: (p) => (p.exitReason === null ? '—' : EXIT_REASON_LABELS[p.exitReason]) },
   ];
-  return <DataTable rows={positions} columns={columns} rowKey={(p) => p.id} ariaLabel="Positions" empty="No position. The simulator opens one when a token passes every filter with a margin." />;
+  return <DataTable rows={positions} columns={columns} rowKey={(p) => p.id} ariaLabel="Positions" empty="No position. The simulator opens one for every new token." />;
 }

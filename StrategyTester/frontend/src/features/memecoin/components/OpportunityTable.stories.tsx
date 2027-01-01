@@ -5,7 +5,7 @@ import { OpportunityTable } from './OpportunityTable';
 const meta = {
   title: 'Memecoin/OpportunityTable',
   component: OpportunityTable,
-  args: { onSelect: () => undefined },
+  args: { onSelect: () => undefined, now: Date.parse(SCORED.evaluatedAt) + 42_000 },
 } satisfies Meta<typeof OpportunityTable>;
 export default meta;
 

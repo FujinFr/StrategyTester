@@ -19,6 +19,13 @@ describe('MarketHypePanel', () => {
     ]);
   });
 
+  it.each([[61, /busier than usual/], [60, /close to a usual market/], [40, /close to a usual market/], [39, /quieter than usual/]])(
+    'says what a score of %i means', (score, meaning) => {
+      render(<MarketHypePanel hype={{ ...HOT, score }} checkedAt={measuredAt} />);
+      expect(screen.getByText(meaning)).toBeInTheDocument();
+    },
+  );
+
   it('a score of 0 is a score; no score draws no gauge but still says why', () => {
     const { rerender } = render(<MarketHypePanel hype={{ ...HOT, score: 0 }} checkedAt={measuredAt} />);
     expect(screen.getByText('0 / 100')).toBeInTheDocument();
