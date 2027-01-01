@@ -1,31 +1,36 @@
-// StrategyForm — Voie A: the predefined strategy and its two periods, then the shared market fields (MUI).
+// StrategyForm — a ready-made strategy (the crossover also asks its two periods), then the shared market fields (MUI).
 // Validation lives in utils/backtest-form.ts: an empty or invalid field shows its error, nothing is sent.
 import { useState, type FormEvent } from 'react';
 import { Stack, TextField } from '@mui/material';
 import { Button, Card } from '@/common/components';
-import type { BacktestRequest, MarketFieldsValue } from '../types';
-import { toBacktestRequest, type BacktestFormErrors, type BacktestFormResult } from '../utils/backtest-form';
+import type { MarketFieldsValue } from '../types';
+import { toPresetRun, type BacktestFormErrors, type PresetRun, type PresetRunResult } from '../utils/backtest-form';
 import { defaultMarketFields } from '../utils/market';
+import { PRESETS, type Preset } from '../utils/preset-strategies';
 import MarketFields from './MarketFields';
+import PresetPicker from './PresetPicker';
 
 type Props = {
-  onRun: (request: BacktestRequest) => void;
+  onRun: (run: PresetRun) => void;
   /** A run is in flight: Submit is disabled (no double backtest). */
   loading?: boolean;
 };
 
 export default function StrategyForm({ onRun, loading = false }: Props) {
+  const [picked, setPicked] = useState<number>(0);
   const [market, setMarket] = useState<MarketFieldsValue>(defaultMarketFields);
   const [fast, setFast] = useState<string>('10');
   const [slow, setSlow] = useState<string>('30');
   const [errors, setErrors] = useState<BacktestFormErrors>({});
 
+  const preset: Preset = PRESETS[picked]!;
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const result: BacktestFormResult = toBacktestRequest({ market, fast, slow });
+    const result: PresetRunResult = toPresetRun(preset, { market, fast, slow });
     if (result.ok) {
       setErrors({});
-      onRun(result.request);
+      onRun(result.run);
     } else {
       setErrors(result.errors);
     }
@@ -34,15 +39,15 @@ export default function StrategyForm({ onRun, loading = false }: Props) {
   return (
     <form noValidate onSubmit={handleSubmit}>
       <Stack spacing={3}>
-        <Card title="Crossover of two moving averages">
-          <Stack spacing={2}>
-            <div>
-              Long when the fast average goes above the slow one, short when it goes back below.
-            </div>
-            <div className="st-fields">
-              <PeriodField id="fast" label="Fast average (candles)" value={fast} onChange={setFast} error={errors.fast} disabled={loading} />
-              <PeriodField id="slow" label="Slow average (candles)" value={slow} onChange={setSlow} error={errors.slow} disabled={loading} />
-            </div>
+        <Card title="Strategy">
+          <Stack spacing={3}>
+            <PresetPicker value={picked} onChange={setPicked} disabled={loading} />
+            {preset.rule === null && (
+              <div className="st-fields">
+                <PeriodField id="fast" label="Fast average (candles)" value={fast} onChange={setFast} error={errors.fast} disabled={loading} />
+                <PeriodField id="slow" label="Slow average (candles)" value={slow} onChange={setSlow} error={errors.slow} disabled={loading} />
+              </div>
+            )}
           </Stack>
         </Card>
         <Card title="Market">

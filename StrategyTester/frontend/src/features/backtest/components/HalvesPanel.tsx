@@ -1,7 +1,7 @@
 // HalvesPanel — the same rule on the first and on the second half of the period, each next to buying and holding.
 import { Alert, Stack } from '@mui/material';
 import { Card, DataTable, type DataTableColumn } from '@/common/components';
-import { formatPercent, formatUtc } from '@/common/utils/format';
+import { formatPercent, formatUtcDay } from '@/common/utils/format';
 import type { HalfResult } from '../utils/halves';
 import { metricColumns } from './metric-columns';
 
@@ -9,7 +9,7 @@ type Props = { results: HalfResult[] };
 
 const COLUMNS: DataTableColumn<HalfResult>[] = [
   { id: 'half', header: 'Period', cell: ({ name }) => <strong>{name}</strong> },
-  { id: 'dates', header: 'Dates', mono: true, cell: ({ market }) => `${day(market.beginTime)} – ${day(market.endTime)}` },
+  { id: 'dates', header: 'Dates', mono: true, cell: ({ market }) => `${formatUtcDay(market.beginTime)} – ${formatUtcDay(market.endTime)}` },
   { id: 'holding', header: 'Buy and hold', align: 'right', mono: true, cell: ({ holdingPct }) => formatPercent(holdingPct ?? NaN) },
   ...metricColumns<HalfResult>(),
 ];
@@ -28,8 +28,4 @@ export default function HalvesPanel({ results }: Props) {
       </Stack>
     </Card>
   );
-}
-
-function day(seconds: number): string {
-  return formatUtc(seconds * 1000, 'dd/MM/yyyy');
 }

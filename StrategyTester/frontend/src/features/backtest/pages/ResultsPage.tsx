@@ -1,22 +1,23 @@
 import { useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom';
-import { type BacktestResponse } from '../types';
+import type { BacktestReport } from '../types';
 import { Button, Card, PageHeader } from '@/common/components';
 import { downloadCsv } from '@/common/utils/csv';
-import { formatNumber } from '@/common/utils/format';
 import ConsistencyPanel from '../components/ConsistencyPanel';
 import EquityChart from '../components/EquityChart';
 import FundingPanel from '../components/FundingPanel';
 import LuckPanel from '../components/LuckPanel';
 import MetricsPanel from '../components/MetricsPanel';
+import NextChecks from '../components/NextChecks';
+import ReadingPanel from '../components/ReadingPanel';
 import TradeTable from '../components/TradeTable';
+import { describeTested, reportTitle } from '../utils/read-report';
 import { tradesToCsv } from '../utils/trades-csv';
-import { versusHolding } from '../utils/versus-holding';
 
-// "/results" — the report: final capital, equity curve, metrics, funding, consistency, luck, trades.
+// "/results" — the report: what to make of it, equity curve, metrics, what to check next, then the details.
 function ResultsPage() {
   const location: Location = useLocation();
   const navigate: NavigateFunction = useNavigate();
-  const result = location.state as BacktestResponse | null;
+  const result = location.state as BacktestReport | null;
 
   if (!result) {
     return (
@@ -28,23 +29,22 @@ function ResultsPage() {
     );
   }
 
-  const finalCapital = result.equity[result.equity.length - 1]?.equity ?? NaN // no .at(): Safari < 15.4;
-
   return (
     <div className="st-stack">
       <PageHeader
-        title={`Final capital: ${formatNumber(finalCapital)}`}
-        subtitle="A backtest measures a credible edge on the past, not a guarantee for the future."
+        title={reportTitle(result)}
+        subtitle={result.tested && describeTested(result.tested)}
         actions={<Button variant="ghost" onClick={() => navigate('/backtest')}>New backtest</Button>}
       />
-      <MetricsPanel resultMetrics={result.metrics} holding={result.buyAndHold?.metrics} />
-      {result.funding && <FundingPanel funding={result.funding} />}
+      <ReadingPanel result={result} />
       <Card title="Capital over time">
-        {result.buyAndHold && <p>{versusHolding(result.metrics, result.buyAndHold.metrics)}</p>}
         <EquityChart equity={result.equity} trades={result.trades} buyAndHold={result.buyAndHold} />
       </Card>
+      <MetricsPanel resultMetrics={result.metrics} holding={result.buyAndHold?.metrics} />
+      {result.tested && <Card title="Check it further"><NextChecks rule={result.tested.rule} /></Card>}
       <ConsistencyPanel result={result} />
       <LuckPanel result={result} />
+      {result.funding && <FundingPanel funding={result.funding} />}
       <Card title={`Trades (${result.trades.length})`}>
         <div className="st-stack">
           <TradeTable trades={result.trades} />
@@ -53,6 +53,7 @@ function ResultsPage() {
           )}
         </div>
       </Card>
+      <p className="st-label">A backtest measures a credible edge on the past, not a guarantee for the future.</p>
     </div>
   );
 }
