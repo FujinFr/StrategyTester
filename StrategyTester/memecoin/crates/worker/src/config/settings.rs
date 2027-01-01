@@ -88,6 +88,8 @@ struct RawSettings {
     helius_api_key: Option<Secret>,
     helius_webhook_auth_secret: Option<Secret>,
     public_base_url: Option<String>,
+    telegram_bot_token: Option<Secret>,
+    telegram_chat_id: Option<String>,
 }
 
 /// Validated settings.
@@ -113,6 +115,16 @@ pub struct Settings {
     pub tweets: Option<TweetSettings>,
     /// `None` unless `HELIUS_WEBHOOK_SYNC` is `true`: the worker then changes a webhook of the account.
     pub webhook: Option<WebhookSettings>,
+    /// Messages to the operator; `None` without `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+    pub telegram: Option<TelegramSettings>,
+}
+
+/// Settings of the alerts: a bot, and the conversation it writes to.
+#[derive(Debug, Clone)]
+pub struct TelegramSettings {
+    pub bot_token: Secret,
+    /// A number (negative for a group), or the `@name` of a channel.
+    pub chat_id: String,
 }
 
 /// Settings of the webhook that sends the transactions of the watched wallets to the API.
@@ -254,6 +266,7 @@ impl Settings {
         Ok(Self {
             tweets: tweet_settings(&raw)?,
             webhook: webhook_settings(&raw)?,
+            telegram: telegram_settings(&raw)?,
             snapshots: snapshots.map(|snapshots| leave_credits_to(analysis.as_ref(), snapshots)),
             analysis,
             paper,
@@ -482,6 +495,48 @@ fn webhook_settings(raw: &RawSettings) -> Result<Option<WebhookSettings>, Settin
         auth_secret: auth_secret.clone(),
         url: format!("{}{WEBHOOK_ROUTE}", base.trim_end_matches('/')),
     }))
+}
+
+/// Both values or none: with only one, the alerts would be silently off.
+fn telegram_settings(raw: &RawSettings) -> Result<Option<TelegramSettings>, SettingsError> {
+    let token: &str = raw.telegram_bot_token.as_ref().map_or("", Secret::expose);
+    let chat_id: &str = raw.telegram_chat_id.as_deref().unwrap_or_default();
+    if token.is_empty() && chat_id.is_empty() {
+        return Ok(None);
+    }
+    if !is_bot_token(token) {
+        return Err(invalid(
+            "TELEGRAM_BOT_TOKEN",
+            "must be the token given by @BotFather (digits:letters), with TELEGRAM_CHAT_ID",
+        ));
+    }
+    if !is_chat_id(chat_id) {
+        return Err(invalid(
+            "TELEGRAM_CHAT_ID",
+            "must be a number or the @name of a channel, with TELEGRAM_BOT_TOKEN",
+        ));
+    }
+    Ok(Some(TelegramSettings {
+        bot_token: Secret::new(token),
+        chat_id: chat_id.to_owned(),
+    }))
+}
+
+/// It goes into an address, like [`is_api_key`].
+fn is_bot_token(token: &str) -> bool {
+    token.split_once(':').is_some_and(|(bot, key)| {
+        let is_key_byte = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+        let is_bot = !bot.is_empty() && bot.bytes().all(|b| b.is_ascii_digit());
+        is_bot && !key.is_empty() && key.bytes().all(is_key_byte)
+    })
+}
+
+fn is_chat_id(id: &str) -> bool {
+    let is_name_byte = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    id.parse::<i64>().is_ok()
+        || id
+            .strip_prefix('@')
+            .is_some_and(|name| !name.is_empty() && name.bytes().all(is_name_byte))
 }
 
 /// It goes into an address: nothing that would change that address.
@@ -974,6 +1029,33 @@ mod tests {
             pairs.push((variable, wrong));
             let refused = Settings::from_environment(env(&pairs)).unwrap_err();
             assert!(refused.to_string().starts_with(variable), "{refused}");
+        }
+    }
+
+    #[test]
+    fn the_alerts_need_both_their_values_and_never_show_the_token() {
+        const TOKEN: &str = "123456:AbC-d_9";
+        let with = |token: &str, chat: &str| {
+            Settings::from_environment(env(&[
+                ("MONGODB_URI", GOOD_URI),
+                ("TELEGRAM_BOT_TOKEN", token),
+                ("TELEGRAM_CHAT_ID", chat),
+            ]))
+        };
+        assert!(with("", "").unwrap().telegram.is_none());
+        for chat in ["42", "-1001234567890", "@my_channel"] {
+            let found = with(TOKEN, chat).unwrap();
+            assert!(!format!("{found:?}").contains("AbC"));
+            assert_eq!(found.telegram.unwrap().chat_id, chat);
+        }
+        for token in ["", "123456", "123456:", ":AbC", "1:a/b", "1:a?b", "x:AbC"] {
+            let refused = with(token, "42").unwrap_err().to_string();
+            assert!(refused.starts_with("TELEGRAM_BOT_TOKEN"), "{refused}");
+        }
+        for chat in ["", "name", "@", "@a b", "4.2"] {
+            let refused = with(TOKEN, chat).unwrap_err().to_string();
+            assert!(refused.starts_with("TELEGRAM_CHAT_ID"), "{refused}");
+            assert!(!refused.contains("AbC"));
         }
     }
 

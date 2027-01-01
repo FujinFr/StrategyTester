@@ -131,8 +131,8 @@ async fn the_event_stored_by_the_api_gives_one_trade_even_read_twice() {
     let action = classify(&event.changes_of("W"));
     let trade =
         WalletTradeDoc::new(&event, "W", action, event.traded_at().unwrap(), now()).unwrap();
-    store.record(&trade).await.unwrap();
-    store.record(&trade).await.unwrap();
+    assert!(store.record(&trade).await.unwrap());
+    assert!(!store.record(&trade).await.unwrap(), "already there");
 
     assert_eq!(trades.count_documents(doc! {}).await.unwrap(), 1);
     let stored = trades.find_one(doc! {}).await.unwrap().unwrap();

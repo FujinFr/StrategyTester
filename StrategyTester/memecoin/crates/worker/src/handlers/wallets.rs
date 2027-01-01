@@ -8,6 +8,7 @@
 //!                                                │
 //!                                                │      a purchase: the tweet its token links to
 //!                                                │      (IPFS metadata) ──► `tweetverifications` {pending}
+//!                                                │      and a message to the operator (`alerts`)
 //!                                                └ event that cannot be read: {failed}, with the reason
 //! ```
 
@@ -22,9 +23,11 @@ use tokio::time::{Interval, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
+use super::alerts::AlertSender;
 use crate::integrations::ipfs::{LinkedTweet, LinkedTweets};
 use crate::models::{WalletEventDoc, WalletJobDoc, WalletTradeDoc};
 use crate::repositories::{JobOutcome, TokenIdentity, TweetStorage, WalletJobs};
+use crate::services::Alert;
 use crate::utils::mongo::is_rejection_of_this_document;
 
 /// Wait between two looks at the queue.
@@ -37,9 +40,14 @@ pub const MAX_JOB_ATTEMPTS: i64 = 60;
 pub async fn run_wallet_events(
     store: impl WalletJobs,
     linked: Option<LinkedTweetRequests<impl TweetStorage, impl LinkedTweets>>,
+    alerts: Option<AlertSender>,
     cancel: &CancellationToken,
 ) {
-    let reader = EventReader { store, linked };
+    let reader = EventReader {
+        store,
+        linked,
+        alerts,
+    };
     let mut ticks: Interval = tokio::time::interval(WALLET_TICK);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let work = async {
@@ -66,6 +74,8 @@ struct EventReader<S, T, L> {
     store: S,
     /// `None` while the tweet verification is off: nobody would answer.
     linked: Option<LinkedTweetRequests<T, L>>,
+    /// `None`: nobody to tell.
+    alerts: Option<AlertSender>,
 }
 
 impl<S: WalletJobs, T: TweetStorage, L: LinkedTweets> EventReader<S, T, L> {
@@ -104,13 +114,25 @@ impl<S: WalletJobs, T: TweetStorage, L: LinkedTweets> EventReader<S, T, L> {
         let mut bought: BTreeSet<String> = BTreeSet::new();
         for wallet in self.store.watched(&event.addresses()).await? {
             let action: WalletAction = classify(&event.changes_of(&wallet));
-            if let WalletAction::Buy { mint, .. } = &action {
+            let mut purchase: Option<Alert> = None;
+            if let WalletAction::Buy { mint, paid, .. } = &action {
                 bought.insert(mint.clone());
+                purchase = Some(Alert::wallet_bought(
+                    &wallet,
+                    mint,
+                    paid,
+                    &event.signature,
+                    u64::try_from(traded_at.timestamp()).unwrap_or_default(),
+                ));
             }
             let trade: Option<WalletTradeDoc> =
                 WalletTradeDoc::new(&event, &wallet, action, traded_at, Utc::now());
             if let Some(trade) = trade {
-                self.store.record(&trade).await?;
+                // a job read again tells nothing twice
+                let is_new: bool = self.store.record(&trade).await?;
+                if is_new && let (Some(alerts), Some(purchase)) = (&self.alerts, purchase) {
+                    alerts.send(purchase);
+                }
                 info!(signature = %trade.signature, kind = %trade.kind, "watched wallet: trade recorded");
             }
         }

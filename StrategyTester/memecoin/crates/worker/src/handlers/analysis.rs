@@ -9,7 +9,7 @@
 //! ```
 //!
 //! An approved token is also bought by the simulator, before the write: a slow database must not date the buy
-//! from a price already gone.
+//! from a price already gone. The operator is told once (`alerts`).
 //!
 //! The paid calls have their own share of the monthly credits. Past it, the verdicts go on with the
 //! curve alone: the measures are missing, so the token is quarantined, never approved.
@@ -26,6 +26,7 @@ use tokio::time::{Interval, MissedTickBehavior, timeout};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 
+use super::alerts::AlertSender;
 use super::analysis_sink::AnalysisEvent;
 use super::filtered_buys::FilteredBuys;
 use crate::integrations::solana_rpc::{
@@ -33,8 +34,8 @@ use crate::integrations::solana_rpc::{
 };
 use crate::repositories::AssessmentStorage;
 use crate::services::{
-    Assessment, BudgetMode, CreditMeter, Due, History, NewToken, PriceStart, Rules, Schedule,
-    Watchlist,
+    Alert, Assessment, BudgetMode, CreditMeter, Due, History, NewToken, PriceStart, Rules,
+    Schedule, Watchlist,
 };
 use crate::utils::retry::write_retry_waits;
 use crate::utils::time::unix_now;
@@ -69,6 +70,7 @@ pub async fn run_analysis<C, S>(
     chain: C,
     store: S,
     buys: Option<FilteredBuys>,
+    alerts: Option<AlertSender>,
     mut events: mpsc::Receiver<AnalysisEvent>,
     cancel: &CancellationToken,
 ) where
@@ -80,6 +82,7 @@ pub async fn run_analysis<C, S>(
         chain,
         store,
         buys,
+        alerts,
         rules: config.rules,
         follows_prices: config.follows_prices,
         meter: Mutex::new(CreditMeter::new(config.monthly_credits, 100)),
@@ -140,6 +143,8 @@ struct Analyst<C, S> {
     store: S,
     /// `None`: paper trading is off.
     buys: Option<FilteredBuys>,
+    /// `None`: nobody to tell.
+    alerts: Option<AlertSender>,
     rules: Rules,
     follows_prices: bool,
     meter: Mutex<CreditMeter>,
@@ -173,6 +178,12 @@ impl<C: ChainReader, S: AssessmentStorage> Analyst<C, S> {
             && !history.is_bought
         {
             history.is_bought = buys.buy(&token, &assessment).await;
+        }
+        if let Some(alerts) = &self.alerts
+            && !history.is_announced
+            && let Some(alert) = Alert::approved(&token, &assessment)
+        {
+            history.is_announced = alerts.send(alert);
         }
         self.save(&assessment).await;
         if self.follows_prices

@@ -11,8 +11,10 @@
 //!  assessment     Rules            measures -> filters + score = Assessment
 //!  price_follow   Followed         the price of a judged token 1 min, 5 min, 1 h and 24 h later
 //!  market_hype    hype_input       stored counts -> the hourly series the hype compares
+//!  alerts         Alert            what is worth a message to the operator, and its words
 //!  webhook_plan   plan             the change that makes Helius follow the watched wallets
 //! ```
+mod alerts;
 mod assessment;
 mod breaker;
 mod credit_meter;
@@ -24,6 +26,7 @@ mod price_follow;
 mod watchlist;
 mod webhook_plan;
 
+pub use alerts::Alert;
 pub use assessment::{Assessment, Rules};
 pub use breaker::BreakerConfig;
 pub(crate) use breaker::{Gate, SinkBreaker};

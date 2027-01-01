@@ -5,6 +5,7 @@ use memecoin_core::{Authorities, CurveState, Measured, Side, Status, Trade, Vali
 use mongodb::error::Error;
 use tokio::task::JoinHandle;
 
+use super::super::alerts::alert_channel;
 use super::super::analysis_sink::analysis_channel;
 use super::super::curve_feed::{FollowRequest, start_channel};
 use super::super::filtered_buys::FILTERED_REASON;
@@ -155,6 +156,18 @@ async fn judged(
     buys: Option<FilteredBuys>,
     count: usize,
 ) -> FakeStore {
+    judged_and_told(chain, sol, monthly_credits, is_mayhem, buys, None, count).await
+}
+
+async fn judged_and_told(
+    chain: FakeChain,
+    sol: u64,
+    monthly_credits: u64,
+    is_mayhem: Option<bool>,
+    buys: Option<FilteredBuys>,
+    alerts: Option<AlertSender>,
+    count: usize,
+) -> FakeStore {
     let created_at = unix_now() - 100;
     let token = NewToken {
         mint: MINT.into(),
@@ -182,7 +195,7 @@ async fn judged(
     let given = store.clone();
     let stop = cancel.clone();
     let task = tokio::spawn(async move {
-        run_analysis(config, chain, store, buys, events, &stop).await;
+        run_analysis(config, chain, store, buys, alerts, events, &stop).await;
     });
     while given.verdicts.lock().unwrap().len() < count {
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -283,6 +296,47 @@ async fn a_token_not_approved_or_maybe_mayhem_is_not_bought() {
         assert!(bought.try_recv().is_err(), "{sol} SOL, {is_mayhem:?}");
         assert!(follows.try_recv().is_err());
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_operator_is_told_once_of_an_approved_token_and_never_of_another() {
+    let (sender, mut alerts) = alert_channel(8);
+    let told = Some(sender.clone());
+    judged_and_told(healthy_chain(), 10, 1_000_000, None, None, told, 2).await;
+    let text = alerts.try_recv().unwrap().text;
+    for part in [
+        "approved by the filters\nMINT\nScore: ",
+        " confidence\n",
+        "may be a mayhem token",
+        "https://pump.fun/coin/MINT",
+    ] {
+        assert!(text.contains(part), "{text}");
+    }
+    assert!(alerts.try_recv().is_err(), "approved again, not told again");
+    judged_and_told(healthy_chain(), 1, 1_000_000, None, None, Some(sender), 1).await;
+    assert!(alerts.try_recv().is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_alert_that_was_lost_is_sent_with_the_next_verdict() {
+    let (sender, mut alerts) = alert_channel(1);
+    sender.send(Alert {
+        at: 0,
+        text: "in the way".into(),
+    });
+    let analysis = tokio::spawn(judged_and_told(
+        healthy_chain(),
+        10,
+        1_000_000,
+        Some(false),
+        None,
+        Some(sender),
+        2,
+    ));
+    tokio::time::sleep(Duration::from_secs(30)).await; // after the first verdict
+    assert_eq!(alerts.try_recv().unwrap().text, "in the way");
+    analysis.await.unwrap();
+    assert!(alerts.try_recv().unwrap().text.contains(MINT));
 }
 
 #[tokio::test(start_paused = true)]

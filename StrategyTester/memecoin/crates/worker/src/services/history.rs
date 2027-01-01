@@ -19,6 +19,8 @@ pub struct History {
     mint: Option<Measured<MintAccount>>,
     /// The filtered strategy of the simulator bought the token: it does so once.
     pub is_bought: bool,
+    /// The operator was told that the filters approve the token: once is enough.
+    pub is_announced: bool,
 }
 
 impl History {

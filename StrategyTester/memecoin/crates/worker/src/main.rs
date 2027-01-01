@@ -4,16 +4,17 @@
 use anyhow::{Context, Result};
 use memecoin_core::ValidPaperConfig;
 use memecoin_worker::config::{
-    AnalysisSettings, FIRST_VERDICT_SECS, PaperSettings, Settings, SnapshotSettings, TweetSettings,
-    WebhookSettings, without_secrets, ws_host_for_logs,
+    AnalysisSettings, FIRST_VERDICT_SECS, PaperSettings, Settings, SnapshotSettings,
+    TelegramSettings, TweetSettings, WebhookSettings, without_secrets, ws_host_for_logs,
 };
 use memecoin_worker::handlers::{
-    ANALYSIS_QUEUE, AnalysedCurves, AnalysedTokens, AnalysisConfig, AnalysisEvent, AnalysisSender,
-    FeedConfig, FilteredBuys, FollowRequest, IngestConfig, LinkedTweetRequests, PaperStats,
-    SIGNAL_QUEUE, SINK_TIMEOUT, START_QUEUE, SignalSender, SignalSink, TrackerHandle,
-    analysis_channel, ingest_and_follow, run_analysis, run_ingestion, run_market_hype, run_paper,
-    run_performance, run_reputations, run_returns, run_tweet_verifications, run_wallet_events,
-    run_webhook_sync, run_x_accounts, signal_channel, start_channel,
+    ALERT_QUEUE, ANALYSIS_QUEUE, AlertSender, AnalysedCurves, AnalysedTokens, AnalysisConfig,
+    AnalysisEvent, AnalysisSender, FeedConfig, FilteredBuys, FollowRequest, IngestConfig,
+    LinkedTweetRequests, PaperStats, SIGNAL_QUEUE, SINK_TIMEOUT, START_QUEUE, SignalSender,
+    SignalSink, TrackerHandle, alert_channel, analysis_channel, ingest_and_follow, run_alerts,
+    run_analysis, run_ingestion, run_market_hype, run_paper, run_performance, run_reputations,
+    run_returns, run_tweet_verifications, run_wallet_events, run_webhook_sync, run_x_accounts,
+    signal_channel, start_channel,
 };
 use memecoin_worker::integrations::choose_tls_provider;
 use memecoin_worker::integrations::helius_webhooks::{HELIUS_WEBHOOKS_URL, HeliusWebhooks};
@@ -21,6 +22,7 @@ use memecoin_worker::integrations::hyperliquid::{HYPERLIQUID_INFO_URL, Hyperliqu
 use memecoin_worker::integrations::ipfs::IpfsClient;
 use memecoin_worker::integrations::oembed::{OEMBED_URL, OembedClient};
 use memecoin_worker::integrations::solana_rpc::RpcClient;
+use memecoin_worker::integrations::telegram::{TELEGRAM_URL, Telegram};
 use memecoin_worker::repositories::{
     MongoAssessmentStore, MongoHypeStore, MongoPaperStore, MongoPerformanceStore,
     MongoReputationStore, MongoReturnStore, MongoSnapshotWriter, MongoTokenSink, MongoTweetStore,
@@ -29,7 +31,7 @@ use memecoin_worker::repositories::{
     unique_return_index_exists, unique_snapshot_index_exists, unique_tweet_request_index_exists,
     unique_wallet_trade_index_exists, wait_until_ready,
 };
-use memecoin_worker::services::{BreakerConfig, Rules, Schedule};
+use memecoin_worker::services::{Alert, BreakerConfig, Rules, Schedule};
 use mongodb::Client;
 use mongodb::Database;
 use mongodb::bson::doc;
@@ -144,6 +146,7 @@ async fn main() -> Result<()> {
         returns_per_verdict = returns_credits.is_some(),
         paper_trading = settings.paper.is_some(),
         webhook_sync = settings.webhook.is_some(),
+        telegram_alerts = settings.telegram.is_some(),
         tweet_verification = settings.tweets.is_some(),
         trusted_x_accounts = settings.tweets.as_ref().map_or(0, |tweets| tweets.known_accounts.len()),
         "worker starting (read-only: it never signs nor sends a transaction)"
@@ -166,8 +169,13 @@ async fn main() -> Result<()> {
             (Some(signals), Some(task))
         }
     };
+    let (alerts, messages): (Option<AlertSender>, Option<JoinHandle<()>>) = settings
+        .telegram
+        .map(|telegram| start_alerts(telegram, &cancel))
+        .transpose()?
+        .unzip();
     let wallets: JoinHandle<()> =
-        start_wallet_events(&database, settings.tweets.as_ref(), &cancel)?;
+        start_wallet_events(&database, settings.tweets.as_ref(), alerts.clone(), &cancel)?;
     let market: JoinHandle<()> = start_market_hype(&database, &cancel)?;
     let reputations: JoinHandle<()> = start_reputations(&database, &cancel);
     let webhook: Option<JoinHandle<()>> = settings
@@ -198,7 +206,8 @@ async fn main() -> Result<()> {
     let is_buying_on_verdicts: bool = buys.is_some() && settings.analysis.is_some();
     let (analysis_events, analysis) = match (settings.analysis, &settings.snapshots) {
         (Some(analysis), Some(snapshots)) => {
-            let (events, task) = start_analysis(&database, analysis, snapshots, buys, &cancel)?;
+            let (events, task) =
+                start_analysis(&database, analysis, snapshots, buys, alerts, &cancel)?;
             (Some(events), Some(task))
         }
         _ => (None, None),
@@ -244,6 +253,9 @@ async fn main() -> Result<()> {
         let _ = task.await; // same
     }
     if let Some(task) = returns {
+        let _ = task.await; // same
+    }
+    if let Some(task) = messages {
         let _ = task.await; // same
     }
     let _ = wallets.await; // same
@@ -294,6 +306,7 @@ fn start_analysis(
     settings: AnalysisSettings,
     snapshots: &SnapshotSettings,
     buys: Option<FilteredBuys>,
+    alerts: Option<AlertSender>,
     cancel: &CancellationToken,
 ) -> Result<(AnalysisSender, JoinHandle<()>)> {
     let (sender, events): (AnalysisSender, mpsc::Receiver<AnalysisEvent>) =
@@ -313,12 +326,33 @@ fn start_analysis(
         follows_prices: settings.returns_monthly_credits.is_some(),
     };
     let stop: CancellationToken = cancel.clone();
-    let verdicts: JoinHandle<()> =
-        tokio::spawn(async move { run_analysis(config, chain, store, buys, events, &stop).await });
+    let verdicts: JoinHandle<()> = tokio::spawn(async move {
+        run_analysis(config, chain, store, buys, alerts, events, &stop).await
+    });
     // Watched by another task, so that a crash is logged when it happens and not at the stop.
     let task: JoinHandle<()> = tokio::spawn(async move {
         if let Err(e) = verdicts.await {
             error!(error = %e, "the analysis died: tokens and curves are still stored");
+        }
+    });
+    Ok((sender, task))
+}
+
+/// Sends the alerts to Telegram, in its own task.
+fn start_alerts(
+    settings: TelegramSettings,
+    cancel: &CancellationToken,
+) -> Result<(AlertSender, JoinHandle<()>)> {
+    let telegram: Telegram = Telegram::new(TELEGRAM_URL, settings.bot_token, &settings.chat_id)
+        .context("cannot create the HTTP client")?;
+    let (sender, alerts): (AlertSender, mpsc::Receiver<Alert>) = alert_channel(ALERT_QUEUE);
+    let stop: CancellationToken = cancel.clone();
+    let messages: JoinHandle<()> =
+        tokio::spawn(async move { run_alerts(telegram, alerts, &stop).await });
+    // Watched by another task, so that a crash is logged when it happens and not at the stop.
+    let task: JoinHandle<()> = tokio::spawn(async move {
+        if let Err(e) = messages.await {
+            error!(error = %e, "the alerts died: the rest goes on");
         }
     });
     Ok((sender, task))
@@ -350,6 +384,7 @@ fn start_returns(
 fn start_wallet_events(
     database: &Database,
     tweets: Option<&TweetSettings>,
+    alerts: Option<AlertSender>,
     cancel: &CancellationToken,
 ) -> Result<JoinHandle<()>> {
     let store: MongoWalletJobs = MongoWalletJobs::new(database);
@@ -363,7 +398,7 @@ fn start_wallet_events(
     };
     let stop: CancellationToken = cancel.clone();
     let events: JoinHandle<()> =
-        tokio::spawn(async move { run_wallet_events(store, linked, &stop).await });
+        tokio::spawn(async move { run_wallet_events(store, linked, alerts, &stop).await });
     // Watched by another task, so that a crash is logged when it happens and not at the stop.
     Ok(tokio::spawn(async move {
         if let Err(e) = events.await {
