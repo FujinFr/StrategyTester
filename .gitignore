@@ -111,6 +111,9 @@ node_modules
 hs_err_pid*
 replay_pid*
 
+# PID of a server started by hand
+*.pid
+
 #Perso
 .DS_Store
 
