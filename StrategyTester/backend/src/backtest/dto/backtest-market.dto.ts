@@ -27,6 +27,15 @@ export abstract class BacktestMarketDto {
   @Max(10000)
   feeBps: number;
 
+  @ApiProperty({
+    description: 'Slippage in basis points (bps): the price really paid is worse than the candle price by this much, on entry AND exit; in [0, 1000]',
+    default: 0, required: false,
+  })
+  @IsNumber()
+  @Min(0)
+  @Max(1000)
+  slippageBps: number = 0;
+
   @ApiProperty({ description: 'Window start, Unix seconds (UTC)' })
   @IsInt()
   @Min(0)

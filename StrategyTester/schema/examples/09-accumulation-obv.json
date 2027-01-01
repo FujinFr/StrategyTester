@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Accumulation, lue dans le volume",
+  "description": "Long quand l'OBV passe au-dessus de sa moyenne et monte : le volume est du cote des hausses. Ne regarde pas le niveau du prix.",
+  "long": {
+    "type": "and",
+    "operands": [
+      { "type": "gt",
+        "left":  { "type": "obv" },
+        "right": { "type": "sma", "period": 20, "source": { "type": "obv" } } },
+      { "type": "rising", "source": { "type": "obv" }, "lookback": 5 }
+    ]
+  }
+}

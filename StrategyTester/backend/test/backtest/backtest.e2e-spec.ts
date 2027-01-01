@@ -31,6 +31,19 @@ describe('POST /api/backtest', () => {
     expect(res.body.metrics.numTrades).toBe(res.body.trades.length);
   });
 
+  it.each([['/api/backtest', body], ['/api/backtest/rule', ruleBody]])('%s charges the slippage like a fee', async (path, sent) => {
+    const totalReturnPct = async (costs: object): Promise<number> => {
+      const res = await request(app.getHttpServer()).post(path).send({ ...sent, ...costs });
+      expect(res.status).toBe(200);
+      return res.body.metrics.totalReturnPct;
+    };
+    const without: number = await totalReturnPct({ feeBps: 10 });
+    expect(await totalReturnPct({ feeBps: 10, slippageBps: 0 })).toBe(without);
+    const slipped: number = await totalReturnPct({ feeBps: 10, slippageBps: 25 });
+    expect(slipped).toBeLessThan(without);
+    expect(slipped).toBe(await totalReturnPct({ feeBps: 35 }));
+  });
+
   it('says what buying at the start and holding would have given: same candles, same fees', async () => {
     const res = await request(app.getHttpServer()).post('/api/backtest').send(body);
     const { metrics, equity } = res.body.buyAndHold;
@@ -42,6 +55,15 @@ describe('POST /api/backtest', () => {
     expect(equity[399].equity).toBeCloseTo(body.initialCapital * (growth * (1 - fee) - fee), 6);
     expect(metrics.totalReturnPct).toBeCloseTo((growth * (1 - fee) - fee - 1) * 100, 9);
     expect(metrics.numTrades).toBe(1);
+  });
+
+  it('charges the slippage to buying and holding too', async () => {
+    const holding = async (costs: object): Promise<number> => {
+      const res = await request(app.getHttpServer()).post('/api/backtest').send({ ...body, ...costs });
+      return res.body.buyAndHold.metrics.totalReturnPct;
+    };
+    expect(await holding({ feeBps: 10, slippageBps: 25 })).toBe(await holding({ feeBps: 35 }));
+    expect(await holding({ feeBps: 10, slippageBps: 25 })).toBeLessThan(await holding({ feeBps: 10 }));
   });
 
   it('answers 400 with engineCode -1 on an invalid body', async () => {
@@ -59,7 +81,7 @@ describe('POST /api/backtest', () => {
 
   it('answers 400 with engineCode -1 on out-of-bounds values (DTO)', async () => {
     for (const bad of [{ params: [0, 30] }, { params: [10.5, 30] }, { feeBps: 1e308 }, { initialCapital: 0 },
-      { strategyId: 1e20 }, { endTime: 0 }]) {
+      { strategyId: 1e20 }, { endTime: 0 }, { slippageBps: -1 }, { slippageBps: 1001 }]) {
       const res = await request(app.getHttpServer()).post('/api/backtest').send({ ...body, ...bad });
       expect(res.status).toBe(400);
       expect(res.body.engineCode).toBe(-1);

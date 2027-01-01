@@ -1,6 +1,6 @@
 // The backtester's REST calls, all through common/api/http.ts (relative URLs, typed HttpError).
 import { getJson, postJson } from '@/common/api/http';
-import type { BacktestRequest, BacktestResponse, CoinDto, CompareRuleRequest, ComparisonResponse, ParsedRule, RuleBacktestRequest } from '../types';
+import type { BacktestRequest, BacktestResponse, CoinDto, CompareRuleRequest, ComparisonResponse, ParsedRule, PortfolioRequest, PortfolioResponse, RuleBacktestRequest } from '../types';
 
 /** Voie A: predefined strategy by id. */
 export function runBacktest(request: BacktestRequest): Promise<BacktestResponse> {
@@ -20,6 +20,11 @@ export function runRuleBacktest(request: RuleBacktestRequest): Promise<BacktestR
 /** The same rule on 2 to 10 coins. */
 export function compareRule(request: CompareRuleRequest): Promise<ComparisonResponse> {
   return postJson<ComparisonResponse>('/api/backtest/rule/compare', request);
+}
+
+/** 2 to 10 rules on the same coin, alone and together. */
+export function runPortfolio(request: PortfolioRequest): Promise<PortfolioResponse> {
+  return postJson<PortfolioResponse>('/api/backtest/rule/portfolio', request);
 }
 
 /** The coins that trade now, most traded first. */

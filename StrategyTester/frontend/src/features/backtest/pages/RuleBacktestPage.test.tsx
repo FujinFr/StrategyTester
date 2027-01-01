@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -17,6 +17,7 @@ function renderPage() {
       <Routes>
         <Route path="/backtest/rule" element={<RuleBacktestPage />} />
         <Route path="/results" element={<ResultsStub />} />
+        <Route path="/backtest/:tool" element={<ResultsStub />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -54,7 +55,7 @@ describe('RuleBacktestPage', () => {
     expect(spy.mock.calls[1]?.[0]).toBe('/api/backtest/rule');
     const sent = JSON.parse(String(spy.mock.calls[1]?.[1]?.body));
     expect(JSON.parse(sent.ruleJson)).toEqual(rule);
-    expect(sent).toMatchObject({ coin: 'BTC', interval: '1d', initialCapital: 10000, feeBps: 10 });
+    expect(sent).toMatchObject({ coin: 'BTC', interval: '1d', initialCapital: 10000, feeBps: 10, slippageBps: 0 });
     expect(Number.isInteger(sent.beginTime) && Number.isInteger(sent.endTime)).toBe(true);
     expect(sent.beginTime).toBeLessThan(sent.endTime);
   });
@@ -109,6 +110,55 @@ describe('RuleBacktestPage', () => {
     await user.type(screen.getByLabelText(/your strategy/i), ' and rsi');
     expect(screen.queryByText('SMA(10) > SMA(30)')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /run the backtest/i })).not.toBeInTheDocument();
+  });
+
+  it('runs the rule corrected by the user, not the one of the AI', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(json(200, { rule, attempts: 2 }))
+      .mockResolvedValueOnce(json(200, backtest));
+    const user = userEvent.setup();
+    renderPage();
+    await translate(user);
+    expect(await screen.findByText(/Corrected by the AI in 2 attempts/)).toBeInTheDocument();
+    const field = screen.getByLabelText<HTMLTextAreaElement>('Rule');
+    fireEvent.change(field, { target: { value: field.value.replace('30', '50') } });
+    expect(screen.getByText('SMA(10) > SMA(50)')).toBeInTheDocument();
+    expect(screen.queryByText(/Corrected by the AI/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /run the backtest/i }));
+    await screen.findByTestId('results-state');
+    expect(JSON.parse(JSON.parse(String(spy.mock.calls[1]?.[1]?.body)).ruleJson).long.right.period).toBe(50);
+  });
+
+  it('works without the AI, and hides the run while the JSON is wrong', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByText(/write or correct the rule yourself/i));
+    await user.click(screen.getByRole('button', { name: /start from an example/i }));
+    expect(screen.getByRole('button', { name: /run the backtest/i })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Rule'), { target: { value: '{ "version": 1, "long": {} }' } });
+    expect(screen.getByText(/^long: every/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /run the backtest/i })).not.toBeInTheDocument();
+  });
+
+  it.each([/compare several assets/i, /combine with other strategies/i, /test its robustness/i])('%s opens with the rule as corrected by the user', async (name) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(200, { rule, attempts: 1 }));
+    const user = userEvent.setup();
+    renderPage();
+    await translate(user);
+    const field = await screen.findByLabelText<HTMLTextAreaElement>('Rule');
+    fireEvent.change(field, { target: { value: field.value.replace('30', '50') } });
+    await user.click(screen.getByRole('button', { name }));
+    expect(JSON.parse(screen.getByTestId('results-state').textContent ?? '').rule.long.right.period).toBe(50);
+  });
+
+  it('keeps the rule written by the user when a sentence is typed and the AI fails', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(503, { status: 503, detail: 'Local AI unavailable', engineCode: -1 }));
+    const user = userEvent.setup();
+    renderPage();
+    fireEvent.change(screen.getByLabelText('Rule'), { target: { value: JSON.stringify(rule) } });
+    await translate(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Local AI unavailable/);
+    expect(screen.getByText('SMA(10) > SMA(30)')).toBeInTheDocument();
   });
 
   it('asks to rephrase when the AI produced no valid rule (422)', async () => {

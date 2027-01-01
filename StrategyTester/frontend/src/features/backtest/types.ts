@@ -68,6 +68,8 @@ export interface MarketRequest {
   interval: CandleInterval,
   initialCapital: number,
   feeBps: number,
+  /** Gap between the candle price and the price really paid, charged on entry and exit. */
+  slippageBps: number,
   beginTime: number,
   endTime: number
 };
@@ -104,7 +106,8 @@ export interface MarketFieldsValue {
   beginDate: string,
   endDate: string,
   initialCapital: string,
-  feeBps: string
+  feeBps: string,
+  slippageBps: string
 };
 
 // ── One rule on several coins ─────────────────────────────────────────────────
@@ -131,4 +134,25 @@ export interface CoinDto {
   coin: string,
   /** Over the last 24 hours. */
   dayVolumeUsd: number
+};
+
+// ── Several rules on one coin ─────────────────────────────────────────────────
+
+/** POST /api/backtest/rule/portfolio (mirror of PortfolioRuleDto): 2 to 10 rules as JSON texts, each once. */
+export interface PortfolioRequest extends MarketRequest {
+  rulesJson: string[]
+};
+
+/** The figures of a rule, or why it has none. */
+export type RuleResult =
+  | { metrics: MetricsDto, error: null }
+  | { metrics: null, error: string };
+
+/** Mirror of PortfolioResponseDto: `rules` and `correlations` follow the order asked. */
+export interface PortfolioResponse {
+  rules: RuleResult[],
+  /** Rule i against rule j, in [-1, 1]; null when it does not exist. */
+  correlations: (number | null)[][],
+  /** The capital split equally between the tested rules, never rebalanced; null when none was tested. */
+  combined: { metrics: Pick<MetricsDto, 'totalReturnPct' | 'maxDDPct' | 'sharpe'>, equity: EquityPoint[] } | null
 };

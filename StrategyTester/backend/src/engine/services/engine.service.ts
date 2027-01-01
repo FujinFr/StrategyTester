@@ -35,7 +35,7 @@ export class EngineService {
     const out = allocateOutputs(n);
     const params = Float64Array.from(run.params);
     const rc = await callNative('run_backtest', () => this.native.runBacktest(candles, n, run.strategyId, params,
-      params.length, out.equity, out.trades, out.maxTrades, out.nTrades, out.metrics, run.initialCapital, run.feeBps));
+      params.length, out.equity, out.trades, out.maxTrades, out.nTrades, out.metrics, run.initialCapital, costBps(run)));
     if (rc !== EngineCode.OK) {
       throw EngineError.forCode(rc);
     }
@@ -48,13 +48,18 @@ export class EngineService {
     const out = allocateOutputs(n);
     const error = new Uint8Array(ERROR_CAP);
     const rc = await callNative('run_backtest_rule', () => this.native.runBacktestRule(candles, n, rule.ruleJson,
-      out.equity, out.trades, out.maxTrades, out.nTrades, out.metrics, rule.initialCapital, rule.feeBps,
+      out.equity, out.trades, out.maxTrades, out.nTrades, out.metrics, rule.initialCapital, costBps(rule),
       error, ERROR_CAP));
     if (rc !== EngineCode.OK) {
       throw EngineError.forCode(rc, decodeCString(error));
     }
     return readResult(candles, out);
   }
+}
+
+/** Both are a share of the amount traded, on each side of a trade: the engine takes them as one fee (C ABI unchanged). */
+function costBps({ feeBps, slippageBps }: Pick<IEngineRunParams, 'feeBps' | 'slippageBps'>): number {
+  return feeBps + slippageBps;
 }
 
 /** Number of candles in the flat buffer; refuses a broken layout or an oversized window. */

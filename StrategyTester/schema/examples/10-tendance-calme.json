@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Hausse dans le calme",
+  "description": "Long au-dessus de la SMA 100, seulement quand la volatilite (NATR, en % du prix) est sous sa propre moyenne. Sort du marche dans les secousses.",
+  "long": {
+    "type": "and",
+    "operands": [
+      { "type": "gt", "left": { "type": "field", "name": "close" }, "right": { "type": "sma", "period": 100 } },
+      { "type": "lt",
+        "left":  { "type": "natr", "period": 14 },
+        "right": { "type": "sma", "period": 100, "source": { "type": "natr", "period": 14 } } }
+    ]
+  }
+}

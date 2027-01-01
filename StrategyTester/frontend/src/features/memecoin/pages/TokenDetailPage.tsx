@@ -9,6 +9,7 @@ import { CurveHistory } from '../components/CurveHistory';
 import { CurveSnapshotPanel } from '../components/CurveSnapshotPanel';
 import { TokenInfo } from '../components/TokenInfo';
 import { TweetVerificationTable } from '../components/TweetVerificationTable';
+import { VerifyTweetForm } from '../components/VerifyTweetForm';
 import { useCurveHistory, useToken, useTokenCreator, type CurveHistoryState } from '../hooks/useTokens';
 import { useTweetVerifications } from '../hooks/useTweets';
 import { backLink, isTokenNotFound, refreshInterval } from '../utils/tokens';
@@ -47,9 +48,12 @@ export default function TokenDetailPage() {
           <Card title="Latest curve snapshot"><CurveSnapshotPanel snapshot={tokenQuery.data.latestSnapshot} checkedAt={checkedAt} /></Card>
           <Card title="The curve over time"><CurveHistory {...history} resetKey={mint} /></Card>
           <Card title="Checked tweets">
-            <Loader active={tweets.isPending} label="Loading the checked tweets" />
-            {tweets.isError && <HttpErrorMessage error={tweets.error} />}
-            {tweets.data && <TweetVerificationTable verifications={tweets.data.items} />}
+            <Stack>
+              <VerifyTweetForm key={mint} mint={mint} />
+              <Loader active={tweets.isPending} label="Loading the checked tweets" />
+              {tweets.isError && <HttpErrorMessage error={tweets.error} />}
+              {tweets.data && <TweetVerificationTable verifications={tweets.data.items} />}
+            </Stack>
           </Card>
         </>
       )}

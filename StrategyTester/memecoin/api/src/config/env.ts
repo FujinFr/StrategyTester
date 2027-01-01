@@ -15,6 +15,8 @@ const EnvSchema = z.object({
   ACCOUNTS_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3002'),
   /** Requests per minute and per IP, every route. */
   RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(120),
+  /** Same, for the routes that make us call another service (a tweet verification asks X). */
+  OUTSIDE_RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(10),
   /** Simulated starting capital of the paper portfolio, in lamports: a u64 as decimal text (it can exceed 2^53). Default 10 SOL. */
   PAPER_INITIAL_CAPITAL_LAMPORTS: z.string().regex(/^(0|[1-9]\d{0,19})$/, 'must be a u64 as decimal digits')
     .refine((value) => BigInt(value) <= U64_MAX, 'must not exceed 18446744073709551615').default('10000000000'),

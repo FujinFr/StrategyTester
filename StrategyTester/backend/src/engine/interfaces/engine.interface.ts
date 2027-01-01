@@ -68,6 +68,8 @@ export interface IBacktestResult {
 interface IEngineBaseParams {
   initialCapital: number;
   feeBps: number;
+  /** Gap between the price of the candle and the price really paid; charged like a fee, on entry AND exit. */
+  slippageBps: number;
 }
 
 /** What the engine needs to run one Voie A backtest, besides the candles. */

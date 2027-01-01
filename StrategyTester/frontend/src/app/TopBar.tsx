@@ -1,5 +1,6 @@
 // TopBar — the brand, the two spaces of the app (signed-in users only), the way to the account, and under them the pages of
 // the open space.
+import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useSession } from '@/features/account/hooks/useSession';
 import { activeSpace, activeTab, SPACES, type NavSpace, type NavTab } from './navigation';
@@ -8,7 +9,6 @@ export function TopBar() {
   const { pathname }: { pathname: string } = useLocation();
   const { data: user } = useSession();
   const space: NavSpace | null = user ? activeSpace(pathname) : null;
-  const tab: NavTab | null = space && activeTab(space, pathname);
   return (
     <header className="st-nav">
       <nav className="st-nav__row" aria-label="Spaces">
@@ -23,16 +23,27 @@ export function TopBar() {
         ))}
         {user !== undefined && <AccountLink isSignedIn={user !== null} pathname={pathname} />}
       </nav>
-      {space && (
-        <nav className="st-nav__row st-nav__row--tabs" aria-label={space.label}>
-          {space.tabs.map((item) => (
-            <Link key={item.to} to={item.to} className={`st-tab-link${item === tab ? ' active' : ''}`} aria-current={item === tab ? 'page' : undefined}>
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-      )}
+      {space && <SpaceTabs space={space} pathname={pathname} />}
     </header>
+  );
+}
+
+function SpaceTabs({ space, pathname }: { space: NavSpace; pathname: string }) {
+  const tab: NavTab | null = activeTab(space, pathname);
+  const row = useRef<HTMLElement>(null);
+  // on a phone the row is wider than the screen: bring the current tab to its middle
+  useEffect(() => {
+    const current: HTMLElement | null | undefined = row.current?.querySelector<HTMLElement>('.active');
+    if (row.current && current) row.current.scrollLeft = current.offsetLeft - row.current.offsetLeft - (row.current.clientWidth - current.offsetWidth) / 2;
+  }, [tab]);
+  return (
+    <nav ref={row} className="st-nav__row st-nav__row--tabs" aria-label={space.label}>
+      {space.tabs.map((item) => (
+        <Link key={item.to} to={item.to} className={`st-tab-link${item === tab ? ' active' : ''}`} aria-current={item === tab ? 'page' : undefined}>
+          {item.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
