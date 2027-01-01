@@ -10,6 +10,7 @@ import MetricsPanel from '../components/MetricsPanel';
 import NextChecks from '../components/NextChecks';
 import ReadingPanel from '../components/ReadingPanel';
 import TradeTable from '../components/TradeTable';
+import { toMarketFields } from '../utils/market';
 import { describeTested, reportTitle } from '../utils/read-report';
 import { tradesToCsv } from '../utils/trades-csv';
 
@@ -41,7 +42,7 @@ function ResultsPage() {
         <EquityChart equity={result.equity} trades={result.trades} buyAndHold={result.buyAndHold} />
       </Card>
       <MetricsPanel resultMetrics={result.metrics} holding={result.buyAndHold?.metrics} />
-      {result.tested && <Card title="Check it further"><NextChecks rule={result.tested.rule} /></Card>}
+      {result.tested && <Card title="Check it further"><NextChecks rule={result.tested.rule} market={toMarketFields(result.tested.market)} /></Card>}
       <ConsistencyPanel result={result} />
       <LuckPanel result={result} />
       {result.funding && <FundingPanel funding={result.funding} />}

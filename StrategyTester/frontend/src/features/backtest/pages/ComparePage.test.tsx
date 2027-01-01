@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
 import * as api from '../api/client';
 import { coin } from '../test/coin';
-import type { CoinResult, MetricsDto, Rule } from '../types';
+import type { CheckStart, CoinResult, MetricsDto, Rule } from '../types';
 import { BREAKOUT_RULE } from '../utils/comparison';
 import ComparePage from './ComparePage';
 
@@ -18,7 +18,7 @@ const metrics = (totalReturnPct: number): MetricsDto =>
   ({ totalReturnPct, cagrPct: 1, sharpe: 1, maxDDPct: 5, winRatePct: 50, profitFactor: 1, numTrades: 3 });
 const tested = (coin: string, totalReturnPct: number): CoinResult => ({ coin, metrics: metrics(totalReturnPct), holdingPct: 20 - totalReturnPct, error: null });
 
-function renderPage(state?: { rule: Rule }) {
+function renderPage(state?: CheckStart) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -88,6 +88,20 @@ describe('ComparePage', () => {
     // nothing could be tested: no made-up figure
     expect(await screen.findByText('0 of 0')).toBeInTheDocument();
     expect(screen.getAllByText('—')).toHaveLength(3);
+  });
+
+  it('opened from a report, starts from its asset, dates and costs', async () => {
+    compareRule.mockResolvedValue({ coins: [], medianReturnPct: null, winningCoinsPct: null, beatingHoldingPct: null });
+    const user = renderPage({
+      rule: BREAKOUT_RULE,
+      market: { coin: 'SOL', interval: '4h', beginDate: '2026-01-01', endDate: '2026-02-01', initialCapital: '500', feeBps: '5', slippageBps: '20' },
+    });
+    await typeCoins(user, 'ETH');
+    await user.click(screen.getByRole('button', { name: 'Compare' }));
+    await vi.waitFor(() => expect(compareRule).toHaveBeenCalled());
+    expect(compareRule.mock.calls[0]![0]).toMatchObject({
+      coins: ['SOL', 'ETH'], interval: '4h', beginTime: Date.UTC(2026, 0, 1) / 1000, initialCapital: 500, feeBps: 5, slippageBps: 20,
+    });
   });
 
   it('sends nothing with a single coin or an empty capital, and says why on the fields', async () => {

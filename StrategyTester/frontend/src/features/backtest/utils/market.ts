@@ -48,6 +48,18 @@ export function defaultMarketFields(): MarketFieldsValue {
   return { coin: 'BTC', interval: '1d', beginDate: daysAgo(365), endDate: daysAgo(0), initialCapital: '10000', feeBps: '10', slippageBps: '0' };
 }
 
+/** The fields that give `market` back, once read by `toMarketRequest`. */
+export function toMarketFields({ coin, interval, beginTime, endTime, initialCapital, feeBps, slippageBps }: MarketRequest): MarketFieldsValue {
+  return {
+    coin, interval, beginDate: utcDay(beginTime), endDate: utcDay(endTime),
+    initialCapital: String(initialCapital), feeBps: String(feeBps), slippageBps: String(slippageBps),
+  };
+}
+
+function utcDay(seconds: number): string {
+  return new Date(seconds * 1000).toISOString().slice(0, 10);
+}
+
 /** Hyperliquid keeps the last 5,000 candles of an interval: how many days that is, with a margin. */
 const HISTORY_DAYS: Record<CandleInterval, number> = { '15m': 50, '1h': 200, '4h': 800, '1d': 4900 };
 

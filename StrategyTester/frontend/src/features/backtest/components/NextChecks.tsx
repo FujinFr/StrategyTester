@@ -1,7 +1,7 @@
-// NextChecks — the tools that put the same rule to the test, opened with it.
+// NextChecks — the tools that put the same rule to the test, opened with it and with the market it was tested on.
 import { useNavigate, type NavigateFunction } from 'react-router-dom';
 import { Button } from '@/common/components';
-import type { Rule } from '../types';
+import type { CheckStart, MarketFieldsValue, Rule } from '../types';
 
 const CHECKS: { to: string; label: string }[] = [
   { to: '/backtest/robustness', label: 'Change its settings a little' },
@@ -11,14 +11,16 @@ const CHECKS: { to: string; label: string }[] = [
 
 type Props = {
   rule: Rule;
+  market: MarketFieldsValue;
   busy?: boolean;
 };
 
-export default function NextChecks({ rule, busy = false }: Props) {
+export default function NextChecks({ rule, market, busy = false }: Props) {
   const navigate: NavigateFunction = useNavigate();
+  const start: CheckStart = { rule, market };
   return (
     <div className="st-actions">
-      {CHECKS.map(({ to, label }) => <Button key={to} variant="ghost" busy={busy} onClick={() => navigate(to, { state: { rule } })}>{label}</Button>)}
+      {CHECKS.map(({ to, label }) => <Button key={to} variant="ghost" busy={busy} onClick={() => navigate(to, { state: start })}>{label}</Button>)}
     </div>
   );
 }
