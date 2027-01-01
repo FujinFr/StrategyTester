@@ -9,6 +9,14 @@ export function verificationMail(to: string, url: string): IMail {
   };
 }
 
+export function existingAccountMail(to: string, publicUrl: string): IMail {
+  return {
+    to,
+    subject: 'You already have an account',
+    text: `Someone tried to create a StrategyTester account with this address, which already has one.\n\nSign in, or choose a new password:\n${publicUrl}/sign-in\n${publicUrl}/forgot-password\n\nIt was not you? Ignore this message: nothing has changed.`,
+  };
+}
+
 export function resetPasswordMail(to: string, url: string): IMail {
   return {
     to,

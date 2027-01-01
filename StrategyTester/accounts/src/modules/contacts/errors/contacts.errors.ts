@@ -15,6 +15,14 @@ export class EmptyCsvError extends Error {
   }
 }
 
+/** From there on, nothing tells where a contact ends: importing would lose some in silence. */
+export class MalformedCsvError extends Error {
+  constructor(line: number) {
+    super(`a quote is opened and not properly closed, from line ${line} on`);
+    this.name = 'MalformedCsvError';
+  }
+}
+
 export class TooManyContactsError extends Error {
   constructor() {
     super(`a list holds at most ${MAX_CONTACTS} contacts`);
