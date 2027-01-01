@@ -8,7 +8,7 @@ import type { DcaResponse } from '../types';
 import DcaPage from './DcaPage';
 
 vi.mock('../api/client');
-vi.mock('@/common/components', async (original) => ({ ...(await original<typeof import('@/common/components')>()), TimeSeriesChart: () => null }));
+vi.mock('@/common/components/charts/TimeSeriesChart/TimeSeriesChart', () => ({ TimeSeriesChart: () => null }));
 const runDca = vi.mocked(api.runDca);
 
 const RESULT: DcaResponse = {
