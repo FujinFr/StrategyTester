@@ -20,9 +20,9 @@ export function TokenTable({ tokens, now, onSelect }: TokenTableProps) {
       id: 'token', header: 'Token',
       cell: (t) => <TokenLinkCell token={t} onSelect={onSelect} />,
     },
-    { id: 'mint', header: 'Mint', mono: true, cell: (t) => <span title={t.mint}>{shortAddress(t.mint)}</span> },
+    { id: 'createdAt', header: 'Created', mono: true, cell: (t) => <span style={{ whiteSpace: 'nowrap' }} title={formatInstant(t.createdAt)}>{formatAge(t.createdAt, now)}</span> },
     { id: 'status', header: 'Status', cell: (t) => <TokenStatusBadge status={t.status} /> },
-    { id: 'createdAt', header: 'Created', align: 'right', mono: true, cell: (t) => <span style={{ whiteSpace: 'nowrap' }} title={formatInstant(t.createdAt)}>{formatAge(t.createdAt, now)}</span> },
+    { id: 'mint', header: 'Mint', mono: true, cell: (t) => <span title={t.mint}>{shortAddress(t.mint)}</span> },
   ];
   return <DataTable rows={tokens} columns={columns} rowKey={(t) => t.mint} ariaLabel="Tokens" empty="No token here yet. They appear by themselves as they are created on Pump.fun." />;
 }
