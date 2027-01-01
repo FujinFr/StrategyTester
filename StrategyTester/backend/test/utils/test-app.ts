@@ -37,7 +37,7 @@ export async function createTestApp(
 ): Promise<INestApplication> {
   let builder: TestingModuleBuilder = Test.createTestingModule({ imports: [AppModule] }).overrideProvider(ENV).useValue(env);
   if (candles) {
-    builder = builder.overrideProvider(MarketDataRepository).useValue({ findCandles: async () => candles })
+    builder = builder.overrideProvider(MarketDataRepository).useValue({ findCandles: async () => candles, findCandlesUpToNow: async () => candles })
       .overrideProvider(FundingRepository).useValue({ findRates: async () => NO_FUNDING });
   }
   if (signedIn) {

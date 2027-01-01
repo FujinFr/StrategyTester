@@ -44,7 +44,7 @@ export default function PortfolioPanel({ portfolio, rules, market }: Props) {
             <StatTile label="Strategies tested" value={`${rows.length - failed.length} of ${rows.length}`} />
           </StatStrip>
           <Card title={`Capital on ${market.coin} (${market.interval} candles), split equally at the start`}>
-            <EquityChart equity={combined.equity} trades={NO_TRADES} buyAndHold={buyAndHold ?? undefined} line="These strategies" />
+            <EquityChart equity={combined.equity} trades={NO_TRADES} holdingEquity={buyAndHold?.equity} line="These strategies" />
           </Card>
           <Alert severity="warning">
             Strategies that were barely correlated can still fall together tomorrow, above all when the whole market drops. Those rarely

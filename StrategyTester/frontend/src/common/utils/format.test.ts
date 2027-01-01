@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countOf, formatAge, formatCompactUsd, formatFixedPoint, formatInstant, formatInstantSeconds, formatNumber, formatPercent, formatUtc } from './format';
+import { countOf, formatAge, formatCompactUsd, formatFixedPoint, formatInstant, formatInstantSeconds, formatNumber, formatPercent, formatPrice, formatUtc } from './format';
 
 const plain = (s: string) => s.replace(/[\u202f\u00a0]/g, ' ');
 
@@ -20,6 +20,10 @@ describe('format', () => {
 
   it('formatCompactUsd: one decimal at most', () => {
     expect([2_825_578, 5e6, 940, NaN].map(formatCompactUsd)).toEqual(['$2.8M', '$5M', '$940', '—']);
+  });
+
+  it('formatPrice: two decimals, four digits under 1', () => {
+    expect([64_250.126, 1, 0.5, 0.00001234, 0, NaN].map(formatPrice)).toEqual(['64,250.13', '1.00', '0.5', '0.00001234', '0', '—']);
   });
 
   it('non-finite → em dash, never "NaN %"', () => {

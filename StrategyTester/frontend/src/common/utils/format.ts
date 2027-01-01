@@ -19,6 +19,12 @@ export function formatPercent(value: number, digits = 2): string {
   return Number.isFinite(value) ? `${formatNumber(value, digits)}%` : NOT_A_NUMBER;
 }
 
+/** Two decimals, more under 1: some assets trade far below a cent. 0.00001234 → "0.00001234"; NaN/±Infinity → "—". */
+export function formatPrice(price: number): string {
+  if (!Number.isFinite(price) || Math.abs(price) >= 1) return formatNumber(price);
+  return price.toLocaleString('en-US', { maximumSignificantDigits: 4 });
+}
+
 const COMPACT_USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1, minimumFractionDigits: 0 });
 
 /** 2825578 → "$2.8M"; NaN/±Infinity → "—". */

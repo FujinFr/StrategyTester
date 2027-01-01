@@ -28,7 +28,7 @@ import { memecoinRoutes } from './features/memecoin/routes.tsx'
    ├─ RequireSession: the pages for signed-in users
    │    ├─ account
    │    ├─ backtest, backtest/rule, backtest/compare, backtest/portfolio, backtest/robustness, backtest/dca,
-   │    │  backtest/crowding, backtest/history, results
+   │    │  backtest/live, backtest/crowding, backtest/history, results
    │    └─ memecoin/* (features/memecoin/routes.tsx)
    └─ anything else => NotFoundPage
 */
@@ -61,6 +61,7 @@ const router = createBrowserRouter([
                   { path: 'backtest/portfolio', lazy: lazyPage(() => import('./features/backtest/pages/PortfolioPage.tsx')) },
                   { path: 'backtest/robustness', lazy: lazyPage(() => import('./features/backtest/pages/RobustnessPage.tsx')) },
                   { path: 'backtest/dca', lazy: lazyPage(() => import('./features/backtest/pages/DcaPage.tsx')) },
+                  { path: 'backtest/live', lazy: lazyPage(() => import('./features/backtest/pages/FollowedPage.tsx')) },
                   { path: 'backtest/crowding', lazy: lazyPage(() => import('./features/backtest/pages/CrowdingPage.tsx')) },
                   { path: 'backtest/history', lazy: lazyPage(() => import('./features/backtest/pages/HistoryPage.tsx')) },
                   { path: 'results', lazy: lazyPage(() => import('./features/backtest/pages/ResultsPage.tsx')) },

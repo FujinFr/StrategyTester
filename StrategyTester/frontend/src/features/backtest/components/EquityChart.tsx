@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import type { UTCTimestamp } from 'lightweight-charts';
 import { TimeSeriesChart, type TimeSeriesPoint } from '@/common/components/charts/TimeSeriesChart/TimeSeriesChart';
-import type { BuyAndHold, EquityPoint, TradeDto } from '../types';
+import type { EquityPoint, TradeDto } from '../types';
 import { toTradeMarkers } from '../utils/trade-markers';
 import CurveLegend from './CurveLegend';
 
@@ -10,15 +10,16 @@ import CurveLegend from './CurveLegend';
 interface EquityChartProps {
   equity: EquityPoint[];
   trades: TradeDto[];
-  buyAndHold?: BuyAndHold;
+  /** Curve of buying and holding, drawn behind. */
+  holdingEquity?: EquityPoint[];
   /** Name of the curve in the legend. */
   line?: string;
 }
 
-export default function EquityChart({ equity, trades, buyAndHold, line = 'This strategy' }: EquityChartProps) {
+export default function EquityChart({ equity, trades, holdingEquity, line = 'This strategy' }: EquityChartProps) {
   const points = useMemo(() => toTimeSeries(equity), [equity]);
   const markers = useMemo(() => toTradeMarkers(trades), [trades]);
-  const holding = useMemo(() => buyAndHold && toTimeSeries(buyAndHold.equity), [buyAndHold]);
+  const holding = useMemo(() => holdingEquity && toTimeSeries(holdingEquity), [holdingEquity]);
   return (
     <>
       {holding && <CurveLegend line={line} reference="Buy and hold" />}

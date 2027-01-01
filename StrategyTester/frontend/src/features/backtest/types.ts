@@ -231,3 +231,31 @@ export interface DcaResponse {
   curve: { time: number, invested: number, value: number }[],
   funding: Funding
 };
+
+// ── A rule followed as it goes ────────────────────────────────────────────────
+
+/** What a rule is followed on: no dates, no capital. */
+export type FollowedMarket = Pick<MarketRequest, 'coin' | 'interval' | 'feeBps' | 'slippageBps'>;
+
+/** POST /api/backtest/rule/follow (mirror of FollowRuleDto). */
+export interface FollowRequest extends FollowedMarket {
+  ruleJson: string,
+  /** Unix seconds. */
+  since: number
+};
+
+/** Mirror of OpenPositionDto: `returnPct` as if it were closed now. */
+export type OpenPosition = Pick<TradeDto, 'side' | 'entryTime' | 'entryPrice' | 'returnPct'>;
+
+/** Mirror of FollowResponseDto: what the rule did since then. */
+export interface FollowResponse {
+  price: number,
+  /** null: out of the market. */
+  position: OpenPosition | null,
+  returnPct: number,
+  holdingPct: number,
+  /** Closed since then. */
+  trades: TradeDto[],
+  equity: EquityPoint[],
+  holdingEquity: EquityPoint[]
+};

@@ -1,14 +1,14 @@
 // TradeTable — one row per closed trade, on the shared DataTable.
 import { Badge, DataTable, type DataTableColumn } from '@/common/components';
-import { formatNumber, formatPercent, formatUtc } from '@/common/utils/format';
+import { formatPercent, formatPrice, formatUtc } from '@/common/utils/format';
 import type { TradeDto } from '../types';
 
 const COLUMNS: DataTableColumn<TradeDto>[] = [
   { id: 'side', header: 'Side', cell: (t) => <Badge tone={t.side === 'LONG' ? 'accent' : 'neutral'}>{t.side}</Badge> },
-  { id: 'entryTime', header: 'Entry', mono: true, cell: (t) => formatUtc(t.entryTime * 1000) },
-  { id: 'exitTime', header: 'Exit', mono: true, cell: (t) => formatUtc(t.exitTime * 1000) },
-  { id: 'entryPrice', header: "Entry price", align: 'right', mono: true, cell: (t) => formatNumber(t.entryPrice) },
-  { id: 'exitPrice', header: 'Exit price', align: 'right', mono: true, cell: (t) => formatNumber(t.exitPrice) },
+  { id: 'entryTime', header: 'Entry (UTC)', mono: true, cell: (t) => formatUtc(t.entryTime * 1000) },
+  { id: 'exitTime', header: 'Exit (UTC)', mono: true, cell: (t) => formatUtc(t.exitTime * 1000) },
+  { id: 'entryPrice', header: "Entry price", align: 'right', mono: true, cell: (t) => formatPrice(t.entryPrice) },
+  { id: 'exitPrice', header: 'Exit price', align: 'right', mono: true, cell: (t) => formatPrice(t.exitPrice) },
   { id: 'returnPct', header: 'Result', align: 'right', mono: true,
     cell: (t) => <Badge tone={t.returnPct >= 0 ? 'up' : 'down'}>{formatPercent(t.returnPct)}</Badge> },
 ];

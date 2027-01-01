@@ -30,7 +30,8 @@ export const SPACES: readonly NavSpace[] = [
       { label: 'Other assets', to: '/backtest/compare' },
       { label: 'Combinations', to: '/backtest/portfolio' },
       { label: 'Past tests', to: '/backtest/history', also: ['/results'] },
-      { group: 'Watch', label: 'Crowded positions', to: '/backtest/crowding' },
+      { group: 'Watch', label: 'Followed', to: '/backtest/live' },
+      { label: 'Crowded', to: '/backtest/crowding' },
     ],
   },
   {

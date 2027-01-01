@@ -27,7 +27,7 @@ describe('TradeTable', () => {
     render(<TradeTable trades={[trade()]} />);
     const table = screen.getByRole('table', { name: 'Trades' });
     const headers = within(table).getAllByRole('columnheader');
-    expect(headers.map((h) => h.textContent)).toEqual(['Side', 'Entry', 'Exit', "Entry price", 'Exit price', 'Result']);
+    expect(headers.map((h) => h.textContent)).toEqual(['Side', 'Entry (UTC)', 'Exit (UTC)', "Entry price", 'Exit price', 'Result']);
     const right = ["Entry price", 'Exit price', 'Result'];
     headers.forEach((header) => {
       expect(header.classList.contains('MuiTableCell-alignRight')).toBe(right.includes(header.textContent ?? ''));

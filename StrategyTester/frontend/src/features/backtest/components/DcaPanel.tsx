@@ -4,7 +4,7 @@ import type { UTCTimestamp } from 'lightweight-charts';
 import { Alert, Stack } from '@mui/material';
 import { Card, DataTable, StatStrip, StatTile, type DataTableColumn } from '@/common/components';
 import { TimeSeriesChart, type TimeSeriesPoint } from '@/common/components/charts/TimeSeriesChart/TimeSeriesChart';
-import { formatNumber, formatPercent } from '@/common/utils/format';
+import { formatNumber, formatPercent, formatPrice } from '@/common/utils/format';
 import type { DcaOutcome, DcaResponse, FundingEffect } from '../types';
 import { versusLumpSum } from '../utils/dca';
 import CurveLegend from './CurveLegend';
@@ -18,7 +18,7 @@ const COLUMNS: DataTableColumn<Row>[] = [
   { id: 'funded', header: 'After funding', align: 'right', mono: true, cell: ({ funding }) => formatPercent(funding?.totalReturnPct ?? NaN) },
   { id: 'annual', header: 'Per year', align: 'right', mono: true, cell: ({ outcome }) => formatPercent(outcome.annualReturnPct ?? NaN) },
   { id: 'worst', header: 'Worst loss', align: 'right', mono: true, cell: ({ outcome }) => formatPercent(outcome.worstLossPct) },
-  { id: 'price', header: 'Average price', align: 'right', mono: true, cell: ({ outcome }) => formatPrice(outcome.averagePrice) },
+  { id: 'price', header: 'Average price', align: 'right', mono: true, cell: ({ outcome }) => formatPrice(outcome.averagePrice ?? NaN) },
 ];
 
 export default function DcaPanel({ result }: { result: DcaResponse }) {
@@ -34,7 +34,7 @@ export default function DcaPanel({ result }: { result: DcaResponse }) {
       <StatStrip>
         <StatTile label="Money put in" value={formatNumber(invested)} hint={`${purchases} ${purchases === 1 ? 'purchase' : 'purchases'}`} />
         <StatTile label="Final value" value={formatNumber(plan.finalValue)} delta={plan.totalReturnPct} hint={`Return: ${formatPercent(plan.totalReturnPct)}`} />
-        <StatTile label="Average price paid" value={formatPrice(plan.averagePrice)} />
+        <StatTile label="Average price paid" value={formatPrice(plan.averagePrice ?? NaN)} />
       </StatStrip>
       <Card title="Value over time">
         <CurveLegend line="Value" reference="Money put in" />
@@ -53,10 +53,4 @@ export default function DcaPanel({ result }: { result: DcaResponse }) {
       </Card>
     </>
   );
-}
-
-/** Two decimals, more under 1: some perps trade far below a cent. */
-function formatPrice(price: number | null): string {
-  if (price === null) return formatNumber(NaN);
-  return price >= 1 ? formatNumber(price) : price.toLocaleString('en-US', { maximumSignificantDigits: 4 });
 }

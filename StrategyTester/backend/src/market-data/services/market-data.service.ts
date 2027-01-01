@@ -28,6 +28,12 @@ export class MarketDataService {
     return toFlatCandles(candles);
   }
 
+  /** Up to now, the candle still open included; may start after `begin`, or be empty. */
+  async findFlatCandlesUpToNow(market: Omit<ICandleWindow, 'end'>): Promise<Float64Array> {
+    const candles: ICandle[] = await this.marketData.findCandlesUpToNow(market);
+    return toFlatCandles(candles);
+  }
+
   /** Funding payments of a perp between two instants (Unix seconds, both included), oldest first. */
   findFundingRates(coin: string, begin: number, end: number): Promise<IFundingRate[]> {
     return this.funding.findRates(coin, begin, end);

@@ -36,18 +36,19 @@ export class MarketDataRepository {
    * Unknown coin, empty or truncated window → MarketDataRequestError (400); source down → 503.
    */
   async findCandles(window: ICandleWindow): Promise<ICandle[]> {
-    let candles: ICandle[];
-    try {
-      await this.assertKnownCoin(window.coin);
-      const raw: IHyperliquidCandle[] = await this.fetchAllPages(window);
-      candles = this.toWindowCandles(raw, window);
-    } catch (error) {
-      if (error instanceof IntegrationRequestError) throw new MarketDataUnavailableError(error.message);
-      throw error;
-    }
+    const raw: IHyperliquidCandle[] = await this.readCandles(window);
+    const now: number = Date.now();
+    // the close of a candle still open is not final
+    const candles: ICandle[] = toWindowCandles(raw.filter((c) => c.T < now), window);
     const problem: string | null = windowCoverageProblem(candles, window);
     if (problem !== null) throw new MarketDataRequestError(problem);
     return candles;
+  }
+
+  /** The same up to now, the candle still open included: its close is the current price. May start after `begin`, or be empty: the caller checks. */
+  async findCandlesUpToNow(market: Omit<ICandleWindow, 'end'>): Promise<ICandle[]> {
+    const window: ICandleWindow = { ...market, end: Math.floor(Date.now() / 1000) };
+    return toWindowCandles(await this.readCandles(window), window);
   }
 
   /** The coins that trade now, most traded first; source down → 503. */
@@ -62,6 +63,16 @@ export class MarketDataRepository {
     try {
       const perps: IHyperliquidPerp[] = await metaAndAssetCtxs(this.env.HYPERLIQUID_INFO_URL);
       return toCoins(perps);
+    } catch (error) {
+      if (error instanceof IntegrationRequestError) throw new MarketDataUnavailableError(error.message);
+      throw error;
+    }
+  }
+
+  private async readCandles(window: ICandleWindow): Promise<IHyperliquidCandle[]> {
+    try {
+      await this.assertKnownCoin(window.coin);
+      return await this.fetchAllPages(window);
     } catch (error) {
       if (error instanceof IntegrationRequestError) throw new MarketDataUnavailableError(error.message);
       throw error;
@@ -103,16 +114,14 @@ export class MarketDataRepository {
     }
     return all;
   }
+}
 
-  // transforms HyperLiquid's candles to our candle's type IN ORDER AS IT WENT (in time)
-  private toWindowCandles(raw: IHyperliquidCandle[], window: ICandleWindow): ICandle[] {
-    const now: number = Date.now();
-    const byTime = new Map<number, ICandle>();
-    for (const c of raw) {
-      if (c.T >= now) continue; // still open: its close is not final
-      const candle: ICandle = toCandle(c);
-      if (candle.time >= window.begin && candle.time <= window.end) byTime.set(candle.time, candle);
-    }
-    return [...byTime.values()].sort((a, b) => a.time - b.time);
+// transforms HyperLiquid's candles to our candle's type IN ORDER AS IT WENT (in time)
+function toWindowCandles(raw: IHyperliquidCandle[], window: ICandleWindow): ICandle[] {
+  const byTime = new Map<number, ICandle>();
+  for (const c of raw) {
+    const candle: ICandle = toCandle(c);
+    if (candle.time >= window.begin && candle.time <= window.end) byTime.set(candle.time, candle);
   }
+  return [...byTime.values()].sort((a, b) => a.time - b.time);
 }
