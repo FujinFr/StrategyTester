@@ -43,7 +43,7 @@ Tous les écrans, sauf l'accueil, demandent un compte. Sous Linux, mettre `.so` 
 
 - **Décrire une stratégie en mots** demande [Ollama](https://ollama.com) avec le modèle nommé par `OLLAMA_MODEL`. Sans Ollama, la règle s'écrit en JSON ; le backend refuse quand même de démarrer si la variable est vide, n'importe quel nom convient alors.
 - **Memecoins** : [`memecoin/README.md`](StrategyTester/memecoin/README.md).
-- **Docker** : `docker compose up --build` ne lance encore que le backend et le front ; sans le service des comptes, les API répondent 503.
+- **Docker** : pas encore utilisable. `docker compose` ne donne pas au backend ses variables obligatoires, et le front n'a pas de route vers les API ; reste à faire dans `StrategyTester/TODO.md`.
 
 ## Tester
 

@@ -10,7 +10,7 @@ Le code prévu est écrit. Présentation : [`README.md`](../README.md) · écran
 
 ## Docker et mise en ligne
 - ⬜ Ajouter à `docker-compose.yml` : MongoDB, `accounts`, l'API et le worker memecoin. Sans `accounts`, les API répondent 503.
-- ⬜ Image du backend : lui donner `RULE_SCHEMA_PATH` et le dossier `schema/`, sans quoi elle ne démarre pas.
+- ⬜ Image du backend : lui donner `RULE_SCHEMA_PATH` et le dossier `schema/`, sans quoi elle ne démarre pas ; donner aussi `HYPERLIQUID_INFO_URL`, `OLLAMA_URL` et `OLLAMA_MODEL` au conteneur.
 - ⬜ nginx devant les quatre services (le front n'appelle que des URL relatives).
 - ❓ Image du worker Rust : `cargo build --release` suffit. `cargo build-bpf` (devenu `build-sbf`) compile un programme déployé sur Solana, pas un binaire de conteneur.
 
