@@ -1,16 +1,19 @@
-// GET /api/memecoin/market/hype against a real MongoDB (testcontainers).
+// GET /api/memecoin/market/hype and /market/metas against a real MongoDB (testcontainers).
 // Without Docker the whole suite is reported as skipped (see utils/docker.ts).
 import type { INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
-import { mongo, type Model } from 'mongoose';
+import { mongo, Types, type Model } from 'mongoose';
 import request from 'supertest';
 import { MarketHype } from '../../src/modules/market/entities/market-hype.entity';
 import { TokenAssessment } from '../../src/modules/tokens/entities/token-assessment.entity';
+import { Token } from '../../src/modules/tokens/entities/token.entity';
+import { DOUBLED_PRICE_LAMPORTS } from '../../src/modules/market/interfaces/metas.interface';
 import { isDockerAvailable } from '../utils/docker';
 import { createTestApp, type TestApp } from '../utils/test-app';
 
 const HYPE_URL = '/api/memecoin/market/hype';
+const METAS_URL = '/api/memecoin/market/metas';
 const { Long } = mongo.BSON;
 
 const docker: boolean = isDockerAvailable();
@@ -18,7 +21,7 @@ if (!docker) {
   console.warn('SKIPPED: Docker is not available, the market tests cannot run');
 }
 
-(docker ? describe : describe.skip)('GET /market/hype, with a database', () => {
+(docker ? describe : describe.skip)('GET /market, with a database', () => {
   let container: StartedMongoDBContainer;
   let app: INestApplication;
   let Hypes: Model<MarketHype>;
@@ -78,6 +81,50 @@ if (!docker) {
   it('lives in the collection the worker writes to', () => {
     // mirror of `MARKET_HYPES_COLLECTION` (crates/worker/src/repositories/indexes.rs)
     expect(Hypes.collection.name).toBe('markethypes');
+  });
+
+  describe('GET /market/metas', () => {
+    const HOUR = 3_600_000;
+    let now: number;
+
+    const storeToken = async (mint: string, name: string, ageHours: number, realSol?: bigint | null, isFinal = true) => {
+      await app.get<Model<Token>>(getModelToken(Token.name)).collection.insertOne({
+        mint, name, symbol: 'S', creator: `creator-${mint}`, createdAt: new Date(now - ageHours * HOUR), status: 'watched',
+      });
+      if (realSol === undefined) return;
+      await app.get<Model<TokenAssessment>>(getModelToken(TokenAssessment.name)).collection.insertOne({
+        mint, isFinal, evaluatedAt: new Date(now - ageHours * HOUR + 180_000),
+        measures: { realSolLamports: realSol === null ? null : Types.Decimal128.fromString(realSol.toString()) },
+      });
+    };
+
+    it('counts the themes of the window, what pumped in them, and keeps the answer a few minutes', async () => {
+      now = Date.now();
+      await storeToken('a', 'Frog One', 2, DOUBLED_PRICE_LAMPORTS);
+      await storeToken('b', 'Frog Two', 3, DOUBLED_PRICE_LAMPORTS - 1n);
+      await storeToken('c', 'frog', 4, null);
+      await storeToken('d', 'Frog not final', 5, 80_000_000_000n, false);
+      await storeToken('e', 'Frog of yesterday', 25, 80_000_000_000n);
+      const res = await request(app.getHttpServer()).get(METAS_URL).query({ hours: 6 });
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        computedAt: expect.stringMatching(/Z$/), hours: 6, tokens: 4,
+        metas: [{
+          word: 'frog', tokens: 4, creators: 4, judged: 2, pumped: 1,
+          examples: [{ mint: 'a', name: 'Frog One', symbol: 'S' }, { mint: 'b', name: 'Frog Two', symbol: 'S' }, { mint: 'c', name: 'frog', symbol: 'S' }],
+        }],
+      });
+
+      await storeToken('f', 'Frog late', 1);
+      const again = await request(app.getHttpServer()).get(METAS_URL).query({ hours: 6 });
+      expect((again.body as { computedAt: string }).computedAt).toBe((res.body as { computedAt: string }).computedAt);
+      const day = await request(app.getHttpServer()).get(METAS_URL);
+      expect(day.body).toMatchObject({ hours: 24, tokens: 5 });
+    });
+
+    it.each(['0', '48', 'x', '1.5'])('answers 400 to hours=%s', async (hours) => {
+      expect((await request(app.getHttpServer()).get(METAS_URL).query({ hours })).status).toBe(400);
+    });
   });
 
   it('gives the worker an index on the final verdicts, newest first', async () => {

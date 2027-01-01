@@ -16,6 +16,9 @@ export interface ITokenRecord {
   xAccount?: string | null;
 }
 
+/** The names a token goes by, and who launched it. */
+export type INamedToken = Pick<ITokenRecord, 'mint' | 'name' | 'symbol' | 'creator'>;
+
 /** What the other creators launched under one X account. */
 export interface IAccountUse {
   creators: number;
