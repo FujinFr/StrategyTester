@@ -7,14 +7,16 @@ export type CrowdedSide = 'shorts' | 'longs';
 const USUAL_HOURLY_RATE = 0.0000125;
 /** Below it, one trader can move the funding alone: the coin says nothing. In USD. */
 export const MIN_OPEN_INTEREST_USD = 1_000_000;
+/** Below it, the side pays too little to want to leave. In % of the position. */
+const MIN_YEARLY_COST_PCT = 5;
 const HOURS_PER_YEAR = 24 * 365;
 
 export interface CrowdedCoin {
   coin: string;
-  /** What the crowded side pays over a year at the current rate, in % of its position. */
+  /** What the crowded side pays over a year at the current rate, the usual one included, in % of its position. */
   yearlyCostPct: number;
   openInterestUsd: number;
-  /** Days of usual trading needed to close every position of one side; null without any trade. */
+  /** Days of trading, at the volume of the last 24 hours, needed to close every position of one side; null without any trade. */
   daysToClose: number | null;
   dayChangePct: number | null;
 }
@@ -28,11 +30,12 @@ export function crowdedCoins(coins: readonly CoinDto[], side: CrowdedSide): Crow
 
 function toCrowded({ coin, hourlyFundingRate, openInterestUsd, dayVolumeUsd, dayChangePct }: CoinDto, side: CrowdedSide): CrowdedCoin | null {
   if (hourlyFundingRate === null || openInterestUsd === null || openInterestUsd < MIN_OPEN_INTEREST_USD) return null;
+  const yearlyCostPct: number = Math.abs(hourlyFundingRate) * HOURS_PER_YEAR * 100;
   const pays: boolean = side === 'shorts' ? hourlyFundingRate < 0 : hourlyFundingRate > USUAL_HOURLY_RATE;
-  if (!pays) return null;
+  if (!pays || yearlyCostPct < MIN_YEARLY_COST_PCT) return null;
   return {
     coin,
-    yearlyCostPct: Math.abs(hourlyFundingRate) * HOURS_PER_YEAR * 100,
+    yearlyCostPct,
     openInterestUsd,
     daysToClose: dayVolumeUsd > 0 ? openInterestUsd / dayVolumeUsd : null,
     dayChangePct,

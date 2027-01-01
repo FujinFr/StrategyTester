@@ -20,7 +20,7 @@ describe('CrowdingPage', () => {
   it('shows the crowded shorts, then the crowded longs', async () => {
     fetchCoins.mockResolvedValue([coin('BTC'), coin('FIL', { hourlyFundingRate: -0.0001 }), coin('GOAT', { hourlyFundingRate: 0.0002 })]);
     renderPage();
-    expect(await screen.findByRole('row', { name: /FIL 88% \$5.0M 0\.5/ })).toBeInTheDocument();
+    expect(await screen.findByRole('row', { name: /FIL 88% \$5M 0\.5/ })).toBeInTheDocument();
     expect(screen.queryByText('GOAT')).not.toBeInTheDocument();
     expect(screen.getByText(/a short squeeze/)).toBeInTheDocument();
 

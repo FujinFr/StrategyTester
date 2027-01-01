@@ -10,6 +10,10 @@ describe('crowdedCoins', () => {
     expect(names(coins, 'shorts')).toEqual(['B', 'A']);
   });
 
+  it('leaves out the shorts who pay next to nothing', () => {
+    expect(names([coin('NOISE', { hourlyFundingRate: -0.0000001 })], 'shorts')).toEqual([]);
+  });
+
   it('counts the longs as crowded only above the usual rate', () => {
     const coins = [coin('USUAL'), coin('FREE', { hourlyFundingRate: 0 }), coin('UP', { hourlyFundingRate: 0.0000126 })];
     expect(names(coins, 'longs')).toEqual(['UP']);

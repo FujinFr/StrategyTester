@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, Stack, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Card, HttpErrorMessage, Loader, PageHeader } from '@/common/components';
+import { formatCompactUsd } from '@/common/utils/format';
 import CrowdedTable from '../components/CrowdedTable';
 import { useCoins } from '../hooks/useCoins';
 import type { CoinDto } from '../types';
-import { crowdedCoins, type CrowdedSide } from '../utils/crowding';
+import { crowdedCoins, MIN_OPEN_INTEREST_USD, type CrowdedCoin, type CrowdedSide } from '../utils/crowding';
 
 const MEANING: Record<CrowdedSide, string> = {
   shorts: 'The sellers pay to keep their positions. If the price rises, they have to buy back, which pushes it further: a short squeeze.',
@@ -16,6 +17,7 @@ const MEANING: Record<CrowdedSide, string> = {
 function CrowdingPage() {
   const [side, setSide] = useState<CrowdedSide>('shorts');
   const coins: UseQueryResult<CoinDto[]> = useCoins();
+  const crowded: CrowdedCoin[] = useMemo(() => crowdedCoins(coins.data ?? [], side), [coins.data, side]);
   return (
     <div className="st-stack">
       <PageHeader
@@ -33,9 +35,9 @@ function CrowdingPage() {
           <p>{MEANING[side]}</p>
           <Loader active={coins.isPending} label="Reading the market" />
           {coins.error && <HttpErrorMessage error={coins.error} />}
-          {coins.data && <CrowdedTable coins={crowdedCoins(coins.data, side)} />}
+          {coins.data && <CrowdedTable coins={crowded} />}
           <p className="st-label">
-            Assets with at least $1M of open positions, up to 5 minutes old. Days to close them: open positions divided by the volume of the last 24 hours.
+            Assets with at least {formatCompactUsd(MIN_OPEN_INTEREST_USD)} of open positions on each side, a few minutes old at most. Days to close them: the positions of one side divided by the volume of the last 24 hours.
           </p>
         </Stack>
       </Card>

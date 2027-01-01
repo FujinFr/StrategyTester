@@ -1,9 +1,7 @@
 // CrowdedTable — the coins where one side pays to keep its positions, one sortable row each.
 import { Badge, DataTable, type DataTableColumn } from '@/common/components';
-import { formatNumber, formatPercent, NOT_A_NUMBER } from '@/common/utils/format';
+import { formatCompactUsd, formatNumber, formatPercent, NOT_A_NUMBER } from '@/common/utils/format';
 import type { CrowdedCoin } from '../utils/crowding';
-
-const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 });
 
 const COLUMNS: DataTableColumn<CrowdedCoin>[] = [
   { id: 'coin', header: 'Asset', cell: ({ coin }) => <strong>{coin}</strong> },
@@ -13,7 +11,7 @@ const COLUMNS: DataTableColumn<CrowdedCoin>[] = [
   },
   {
     id: 'open', header: 'Open positions', align: 'right', mono: true,
-    cell: ({ openInterestUsd }) => USD.format(openInterestUsd), sortValue: ({ openInterestUsd }) => openInterestUsd,
+    cell: ({ openInterestUsd }) => formatCompactUsd(openInterestUsd), sortValue: ({ openInterestUsd }) => openInterestUsd,
   },
   {
     id: 'days', header: 'Days to close them', align: 'right', mono: true,
