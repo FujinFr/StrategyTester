@@ -31,7 +31,7 @@ export interface IHyperliquidPerp {
   name: string;
   isDelisted: boolean;
   /** Notional volume of the last 24 hours, in USD. */
-  dayNtlVlm: string;
+  dayNtlVlm?: string | null;
   /** Hourly rate: the longs pay this share of their position to the shorts (the other way round below zero). */
   funding?: string | null;
   /** In coins, one side only: there are as many longs as shorts. */

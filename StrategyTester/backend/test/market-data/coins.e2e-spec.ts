@@ -36,12 +36,12 @@ describe('GET /api/market-data/coins', () => {
     answer([{ universe: [{ name: 'GALA' }, { name: 'NEW' }, { name: 'ODD' }] }, [
       { dayNtlVlm: '3', funding: '-0.00007', openInterest: '2000', markPx: '0.02', prevDayPx: '0.016' },
       { dayNtlVlm: '2', funding: '0.0', openInterest: '10', markPx: '5', prevDayPx: '0' },
-      { dayNtlVlm: '1', funding: '', openInterest: '10', markPx: null },
+      { funding: '', openInterest: '10', markPx: null },
     ]]);
     expect((await get()).body).toEqual([
       { coin: 'GALA', dayVolumeUsd: 3, hourlyFundingRate: -0.00007, openInterestUsd: 40, dayChangePct: expect.closeTo(25, 9) },
       { coin: 'NEW', dayVolumeUsd: 2, hourlyFundingRate: 0, openInterestUsd: 50, dayChangePct: null },
-      { coin: 'ODD', dayVolumeUsd: 1, hourlyFundingRate: null, openInterestUsd: null, dayChangePct: null },
+      { coin: 'ODD', dayVolumeUsd: 0, hourlyFundingRate: null, openInterestUsd: null, dayChangePct: null },
     ]);
   });
 
