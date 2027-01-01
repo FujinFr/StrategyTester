@@ -1,5 +1,7 @@
 # Prochaines sessions (mis à jour le 04/11/2026)
 
+> Archive : plan de la Voie B, entièrement livré. Ce qui reste est dans [`StrategyTester/TODO.md`](StrategyTester/TODO.md).
+
 Fil choisi : **Voie B**, par le **raccourci** de `CLAUDE.md` § Reste à faire : la chaîne complète
 avec 4 indicateurs écrits à la main, **avant** TA-Lib et le catalogue. Objectif : taper une phrase
 à l'agent dans le front → JSON → C++ → courbe affichée.
