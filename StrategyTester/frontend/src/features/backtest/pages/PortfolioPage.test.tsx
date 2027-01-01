@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
 import * as api from '../api/client';
-import type { MetricsDto, PortfolioResponse, Rule } from '../types';
+import type { CheckStart, MarketFieldsValue, MetricsDto, PortfolioResponse, Rule } from '../types';
 import { EXAMPLE_RULES } from '../utils/example-rules';
 import PortfolioPage from './PortfolioPage';
 
@@ -16,7 +16,7 @@ const runPortfolio = vi.mocked(api.runPortfolio);
 const metrics = (totalReturnPct: number, maxDDPct: number): MetricsDto =>
   ({ totalReturnPct, maxDDPct, cagrPct: 1, sharpe: 1, winRatePct: 50, profitFactor: 1, numTrades: 3 });
 
-function renderPage(state?: { rule: Rule }) {
+function renderPage(state?: CheckStart) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={[{ pathname: '/backtest/portfolio', state }]}><PortfolioPage /></MemoryRouter>
@@ -80,6 +80,20 @@ describe('PortfolioPage', () => {
     expect(screen.getByText(/Capital on BTC/)).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: /Moving average crossover/ }));
     expect(cells('Result by strategy')[0]![0]).toBe('1. Moving average crossover');
+  });
+
+  it('opened from a report: runs on the market of that report, not on the default one', async () => {
+    runPortfolio.mockResolvedValue({ rules: [], correlations: [], withFirst: [], combined: null, buyAndHold: null });
+    const market: MarketFieldsValue = {
+      coin: 'ETH', interval: '4h', beginDate: '2026-01-01', endDate: '2026-01-11', initialCapital: '5000', feeBps: '4', slippageBps: '2',
+    };
+    const user = renderPage({ rule: EXAMPLE_RULES[0]!, market });
+    await user.click(screen.getByRole('checkbox', { name: /Accumulation/ }));
+    await run(user);
+    expect(runPortfolio.mock.calls[0]![0]).toMatchObject({
+      coin: 'ETH', interval: '4h', initialCapital: 5000, feeBps: 4, slippageBps: 2,
+      beginTime: Date.UTC(2026, 0, 1) / 1000, endTime: Date.UTC(2026, 0, 12) / 1000 - 1,
+    });
   });
 
   it('opened with a rule: it is ticked first, and can join the ready-made ones up to ten', async () => {

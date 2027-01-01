@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
 import * as api from '../api/client';
-import type { BacktestResponse, Rule, RuleResult } from '../types';
+import type { BacktestResponse, CheckStart, MarketFieldsValue, Rule, RuleResult } from '../types';
 import RobustnessPage from './RobustnessPage';
 
 vi.mock('../api/client');
@@ -19,7 +19,7 @@ const report = (totalReturnPct: number, holdingPct: number): BacktestResponse =>
 });
 const RULE: Rule = { version: 1, name: 'Mine', long: { type: 'gt', left: { type: 'field', name: 'close' }, right: { type: 'sma', period: 20 } } };
 
-function renderPage(state?: { rule: Rule }) {
+function renderPage(state?: CheckStart) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={[{ pathname: '/backtest/robustness', state }]}><RobustnessPage /></MemoryRouter>
@@ -75,6 +75,20 @@ describe('RobustnessPage', () => {
       ['Second half', '06/01/2026 – 11/01/2026', '8.00%', '-12.00%'],
     ]);
     expect(runRuleBacktest.mock.calls.map(([sent]) => JSON.parse(sent.ruleJson))).toEqual([RULE, RULE]);
+  });
+
+  it('opened from a report: runs on the market of that report, not on the default one', async () => {
+    runPortfolio.mockResolvedValue({ rules: Array.from({ length: 7 }, () => tested(1)), correlations: [], withFirst: [], combined: null, buyAndHold: null });
+    const market: MarketFieldsValue = {
+      coin: 'ETH', interval: '4h', beginDate: '2026-01-01', endDate: '2026-01-11', initialCapital: '5000', feeBps: '4', slippageBps: '2',
+    };
+    const user = renderPage({ rule: RULE, market });
+    await user.click(button());
+    await variantTable();
+    expect(runPortfolio.mock.calls[0]![0]).toMatchObject({
+      coin: 'ETH', interval: '4h', initialCapital: 5000, feeBps: 4, slippageBps: 2,
+      beginTime: Date.UTC(2026, 0, 1) / 1000, endTime: Date.UTC(2026, 0, 12) / 1000 - 1,
+    });
   });
 
   it('keeps the other figures when a half cannot be tested, and says why', async () => {
