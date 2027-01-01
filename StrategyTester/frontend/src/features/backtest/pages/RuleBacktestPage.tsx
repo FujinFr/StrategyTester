@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { NavigateFunction } from 'react-router-dom';
 import { Stack, TextField } from '@mui/material';
 import { Button, Card, ErrorMessage, Loader, PageHeader } from '@/common/components';
+import { useIsMounted } from '@/common/hooks/useIsMounted';
 import { parseStrategy, runRuleBacktest } from '../api/client';
 import MarketFields from '../components/MarketFields';
 import RuleJsonField from '../components/RuleJsonField';
@@ -25,6 +26,7 @@ function RuleBacktestPage() {
   const [error, setError] = useState<ErrorDescription | null>(null);
   const [marketErrors, setMarketErrors] = useState<MarketFieldErrors>({});
   const navigate: NavigateFunction = useNavigate();
+  const isMounted: () => boolean = useIsMounted();
 
   const check: RuleTextResult | null = json.trim() === '' ? null : parseRuleText(json);
   const rule: Rule | null = check?.ok ? check.rule : null;
@@ -69,7 +71,7 @@ function RuleBacktestPage() {
     setError(null);
     try {
       const result: BacktestResponse = await runRuleBacktest({ ...marketCheck.request, ruleJson: json });
-      navigate('/results', { state: result });
+      if (isMounted()) navigate('/results', { state: result });
     } catch (e) {
       setError(describeBacktestError(e));
     } finally {

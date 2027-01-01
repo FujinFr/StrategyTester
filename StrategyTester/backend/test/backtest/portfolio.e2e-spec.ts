@@ -3,7 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { WIPED_OUT } from '../../src/backtest/interfaces/portfolio.interface';
 import { correlation } from '../../src/backtest/utils/portfolio.utils';
-import type { IBacktestResult } from '../../src/engine/interfaces/engine.interface';
+import type { IBacktestReport } from '../../src/backtest/interfaces/backtest.interface';
 import { MarketDataRequestError, MarketDataUnavailableError } from '../../src/market-data/errors/market-data.errors';
 import type { ICandle, ICandleWindow } from '../../src/market-data/interfaces/candle.interface';
 import { MarketDataRepository } from '../../src/market-data/repositories/market-data.repository';
@@ -62,10 +62,10 @@ describe('POST /api/backtest/rule/portfolio', () => {
 
   const post = (rulesJson: unknown, more: object = {}) => request(app.getHttpServer())
     .post('/api/backtest/rule/portfolio').send({ ...MARKET, rulesJson, ...more });
-  const alone = async (ruleJson: string, coin = 'BTC'): Promise<IBacktestResult> => {
+  const alone = async (ruleJson: string, coin = 'BTC'): Promise<IBacktestReport> => {
     const res = await request(app.getHttpServer()).post('/api/backtest/rule').send({ ...MARKET, coin, ruleJson });
     expect(res.status).toBe(200);
-    return res.body as IBacktestResult;
+    return res.body as IBacktestReport;
   };
 
   it('gives each rule the metrics of /api/backtest/rule, in the order asked, on candles fetched once', async () => {
@@ -73,6 +73,7 @@ describe('POST /api/backtest/rule/portfolio', () => {
     const res = await post(rules, { interval: '4h' });
     expect(res.status).toBe(200);
     expect(windows).toEqual([{ coin: 'BTC', interval: '4h', begin: MARKET.beginTime, end: MARKET.endTime }]);
+    expect(res.body.buyAndHold).toEqual((await alone(HOLD)).buyAndHold);
     for (const [k, ruleJson] of rules.entries()) {
       expect(res.body.rules[k]).toEqual({ metrics: (await alone(ruleJson)).metrics, error: null });
     }
@@ -145,10 +146,27 @@ describe('POST /api/backtest/rule/portfolio', () => {
     expect(res.body.combined.equity).toEqual((await alone(HOLD)).equity);
   });
 
+  it('gives each rule the figures it has with the first one, half of the capital each', async () => {
+    const { body } = await post([HOLD, SHORT, TREND]);
+    expect(body.withFirst[0]).toBeNull();
+    for (const [k, other] of [SHORT, TREND].entries()) {
+      const pair = (await post([HOLD, other])).body;
+      expect(body.withFirst[k + 1]).toEqual(pair.combined.metrics);
+      // two accounts side by side, never rebalanced: the returns average
+      expect(body.withFirst[k + 1].totalReturnPct).toBeCloseTo((pair.rules[0].metrics.totalReturnPct + pair.rules[1].metrics.totalReturnPct) / 2, 6);
+    }
+  });
+
+  it('a rule never in a position, or not tested, completes nothing: it would only halve the risk as cash does', async () => {
+    expect((await post([HOLD, IDLE, UNKNOWN_NODE])).body.withFirst).toEqual([null, null, null]);
+    expect((await post([IDLE, HOLD])).body.withFirst).toEqual([null, null]);
+    expect((await post([UNKNOWN_NODE, HOLD, TREND])).body.withFirst).toEqual([null, null, null]);
+  });
+
   it('has no portfolio when no rule could be tested', async () => {
     const res = await post([UNKNOWN_NODE, TOO_LONG]);
     expect(res.status).toBe(200);
-    expect(res.body.combined).toBeNull();
+    expect(res.body).toMatchObject({ combined: null, buyAndHold: null });
   });
 
   it('an unknown coin or a source that is down fails the whole request', async () => {

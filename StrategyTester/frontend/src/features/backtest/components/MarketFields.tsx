@@ -8,8 +8,8 @@ type Props = {
   onChange: (value: MarketFieldsValue) => void;
   errors?: MarketFieldErrors;
   disabled?: boolean;
-  /** False when the coins are chosen elsewhere. */
-  withCoin?: boolean;
+  /** Fields asked elsewhere, or that make no sense for the page. */
+  without?: readonly TextFieldName[];
 };
 
 const INTERVAL_LABELS: Record<CandleInterval, string> = { '15m': '15 minutes', '1h': '1 hour', '4h': '4 hours', '1d': '1 day' };
@@ -24,7 +24,7 @@ const FIELDS: { name: TextFieldName; label: string; type: string; hint?: string 
   { name: 'slippageBps', label: 'Slippage (bps)', type: 'number', hint: 'Gap with the price really paid. Higher for assets that trade little.' },
 ];
 
-export default function MarketFields({ value, onChange, errors = {}, disabled = false, withCoin = true }: Props) {
+export default function MarketFields({ value, onChange, errors = {}, disabled = false, without = [] }: Props) {
   return (
     <div className="st-fields">
       <TextField
@@ -39,7 +39,7 @@ export default function MarketFields({ value, onChange, errors = {}, disabled = 
       >
         {CANDLE_INTERVALS.map((i) => <MenuItem key={i} value={i}>{INTERVAL_LABELS[i]}</MenuItem>)}
       </TextField>
-      {FIELDS.filter(({ name }) => withCoin || name !== 'coin').map(({ name, label, type, hint }) => (
+      {FIELDS.filter(({ name }) => !without.includes(name)).map(({ name, label, type, hint }) => (
         <TextField
           key={name}
           id={name}

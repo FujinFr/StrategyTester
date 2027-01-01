@@ -7,17 +7,22 @@ import { metricColumns } from './metric-columns';
 
 const COLUMNS: DataTableColumn<CoinResult>[] = [
   { id: 'coin', header: 'Asset', cell: ({ coin }) => <strong>{coin}</strong> },
+  {
+    id: 'holding', header: 'Buy and hold', align: 'right', mono: true,
+    cell: ({ holdingPct }) => formatPercent(holdingPct ?? NaN), sortValue: ({ holdingPct }) => holdingPct,
+  },
   ...metricColumns<CoinResult>(),
 ];
 
 export default function ComparisonPanel({ comparison }: { comparison: ComparisonResponse }) {
-  const { coins, medianReturnPct, winningCoinsPct }: ComparisonResponse = comparison;
+  const { coins, medianReturnPct, winningCoinsPct, beatingHoldingPct }: ComparisonResponse = comparison;
   const failed: CoinResult[] = coins.filter(({ error }) => error !== null);
   return (
     <Stack spacing={2}>
       <StatStrip>
         <StatTile label="Median return" value={formatPercent(medianReturnPct ?? NaN)} delta={medianReturnPct ?? undefined} />
         <StatTile label="Winning assets" value={formatPercent(winningCoinsPct ?? NaN, 0)} />
+        <StatTile label="Better than holding" value={formatPercent(beatingHoldingPct ?? NaN, 0)} hint="Share of the assets" />
         <StatTile label="Assets tested" value={`${coins.length - failed.length} of ${coins.length}`} />
       </StatStrip>
       <Alert severity="warning">

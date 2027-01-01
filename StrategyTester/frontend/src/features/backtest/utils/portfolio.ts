@@ -1,5 +1,5 @@
 // Several rules on one coin: the choice of the rules and what is read from the answer. Pure, no React.
-import type { PortfolioResponse, Rule } from '../types';
+import type { PortfolioMetrics, PortfolioResponse, Rule } from '../types';
 import { EXAMPLE_RULES } from './example-rules';
 
 export const MIN_RULES = 2;
@@ -29,6 +29,11 @@ export function averageCorrelation(correlations: PortfolioResponse['correlations
 /** Mean of the max drawdowns of the tested rules taken alone; NaN when there is none. */
 export function averageDrawdown(rules: PortfolioResponse['rules']): number {
   return mean(rules.flatMap(({ metrics }) => (metrics ? [metrics.maxDDPct] : [])));
+}
+
+/** Less risk is not enough, half in cash does that too: the return for the risk taken must not drop either. */
+export function smoothsRisk(together: PortfolioMetrics, alone: PortfolioMetrics): boolean {
+  return together.maxDDPct < alone.maxDDPct && together.sharpe >= alone.sharpe;
 }
 
 function mean(values: number[]): number {

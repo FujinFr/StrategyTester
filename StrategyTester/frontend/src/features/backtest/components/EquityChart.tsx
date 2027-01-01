@@ -4,26 +4,24 @@ import type { UTCTimestamp } from 'lightweight-charts';
 import { TimeSeriesChart, type TimeSeriesPoint } from '@/common/components';
 import type { BuyAndHold, EquityPoint, TradeDto } from '../types';
 import { toTradeMarkers } from '../utils/trade-markers';
-import './EquityChart.css';
+import CurveLegend from './CurveLegend';
+
 
 interface EquityChartProps {
   equity: EquityPoint[];
   trades: TradeDto[];
   buyAndHold?: BuyAndHold;
+  /** Name of the curve in the legend. */
+  line?: string;
 }
 
-export default function EquityChart({ equity, trades, buyAndHold }: EquityChartProps) {
+export default function EquityChart({ equity, trades, buyAndHold, line = 'This strategy' }: EquityChartProps) {
   const points = useMemo(() => toTimeSeries(equity), [equity]);
   const markers = useMemo(() => toTradeMarkers(trades), [trades]);
   const holding = useMemo(() => buyAndHold && toTimeSeries(buyAndHold.equity), [buyAndHold]);
   return (
     <>
-      {holding && (
-        <p className="st-legend">
-          <span className="st-legend__item">This strategy</span>
-          <span className="st-legend__item st-legend__item--reference">Buy and hold</span>
-        </p>
-      )}
+      {holding && <CurveLegend line={line} reference="Buy and hold" />}
       <TimeSeriesChart points={points} reference={holding} markers={markers} />
     </>
   );

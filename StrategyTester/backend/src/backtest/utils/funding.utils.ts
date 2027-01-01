@@ -52,7 +52,7 @@ function isStillOpen({ exitTime, exitPrice }: ITrade, candles: Float64Array): bo
 }
 
 /** Open of the last candle that started at or before `time`. */
-function openAt(candles: Float64Array, time: number): number {
+export function openAt(candles: Float64Array, time: number): number {
   const next: number = firstAfter(time, candles.length / CANDLE_STRIDE, (k) => candles[k * CANDLE_STRIDE]!);
   return candles[Math.max(0, next - 1) * CANDLE_STRIDE + 1]!;
 }

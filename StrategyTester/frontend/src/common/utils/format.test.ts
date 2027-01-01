@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatFixedPoint, formatInstant, formatInstantSeconds, formatNumber, formatPercent, formatUtc } from './format';
+import { formatCompactUsd, formatFixedPoint, formatInstant, formatInstantSeconds, formatNumber, formatPercent, formatUtc } from './format';
 
 const plain = (s: string) => s.replace(/[\u202f\u00a0]/g, ' ');
 
@@ -16,6 +16,10 @@ describe('format', () => {
   it('formatNumber: what rounds to zero has no sign', () => {
     expect(formatNumber(-0.001)).toBe('0.00');
     expect(formatNumber(-0.01)).toBe('-0.01');
+  });
+
+  it('formatCompactUsd: one decimal at most', () => {
+    expect([2_825_578, 5e6, 940, NaN].map(formatCompactUsd)).toEqual(['$2.8M', '$5M', '$940', '—']);
   });
 
   it('non-finite → em dash, never "NaN %"', () => {

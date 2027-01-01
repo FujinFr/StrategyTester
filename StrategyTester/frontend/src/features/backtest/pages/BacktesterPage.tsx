@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { type BacktestRequest, type BacktestResponse } from '../types';
 import { runBacktest } from '../api/client';
 import type { ErrorDescription } from '@/common/api/describe-http-error';
+import { useIsMounted } from '@/common/hooks/useIsMounted';
 import { describeBacktestError } from '../utils/describe-backtest-error';
 import StrategyForm from '../components/StrategyForm';
 import { useNavigate, type NavigateFunction } from 'react-router-dom';
@@ -14,6 +15,7 @@ function BacktesterPage() {
   const [error, setError] = useState<ErrorDescription | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const navigate: NavigateFunction = useNavigate();
+  const isMounted: () => boolean = useIsMounted();
 
   const handleRunBacktest = async (request: BacktestRequest) => {
     setLoading(true);
@@ -22,7 +24,7 @@ function BacktesterPage() {
     try {
       const resOfBacktest: BacktestResponse = await runBacktest(request);
       // envoie les resultats a la page dediee
-      navigate('/results', { state: resOfBacktest });
+      if (isMounted()) navigate('/results', { state: resOfBacktest });
     } catch (e) {
       setError(describeBacktestError(e));
     } finally {

@@ -8,13 +8,13 @@ const answer = (body: unknown, res: Partial<Response> = {}): jest.SpyInstance =>
 afterEach(() => jest.restoreAllMocks());
 
 describe('metaAndAssetCtxs (POST /info {type:"metaAndAssetCtxs"})', () => {
-  it('gives each perp its own volume: the two lists are in the same order', async () => {
+  it('gives each perp its own figures: the two lists are in the same order', async () => {
     const spy = answer([
       { universe: [{ name: 'BTC', szDecimals: 5 }, { name: 'MATIC', szDecimals: 1, isDelisted: true }] },
-      [{ dayNtlVlm: '3087307218.32', markPx: '48309.5' }, { dayNtlVlm: '0.0', midPx: null }],
+      [{ dayNtlVlm: '3087307218.32', funding: '0.0000125', openInterest: '55656.8', markPx: '48309.5', prevDayPx: '49180.0', oraclePx: '48300' }, { dayNtlVlm: '0.0', midPx: null }],
     ]);
     await expect(metaAndAssetCtxs(URL)).resolves.toEqual([
-      { name: 'BTC', isDelisted: false, dayNtlVlm: '3087307218.32' },
+      { name: 'BTC', isDelisted: false, dayNtlVlm: '3087307218.32', funding: '0.0000125', openInterest: '55656.8', markPx: '48309.5', prevDayPx: '49180.0' },
       { name: 'MATIC', isDelisted: true, dayNtlVlm: '0.0' },
     ]);
     expect(JSON.parse(spy.mock.calls[0][1].body)).toEqual({ type: 'metaAndAssetCtxs' });

@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { useMutation, useQuery, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
+import { useMutation, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
 import { Stack } from '@mui/material';
 import type { ErrorDescription } from '@/common/api/describe-http-error';
 import { Button, Card, ErrorMessage, Loader, PageHeader } from '@/common/components';
-import { compareRule, fetchCoins } from '../api/client';
+import { compareRule } from '../api/client';
 import CoinPicker from '../components/CoinPicker';
 import ComparisonPanel from '../components/ComparisonPanel';
 import MarketFields from '../components/MarketFields';
 import RulePreview from '../components/RulePreview';
+import { useCoins } from '../hooks/useCoins';
 import type { CoinDto, CompareRuleRequest, ComparisonResponse, MarketFieldsValue, Rule } from '../types';
 import { BREAKOUT_RULE, coinsError } from '../utils/comparison';
 import { describeBacktestError } from '../utils/describe-backtest-error';
@@ -22,7 +23,7 @@ function ComparePage() {
   const [market, setMarket] = useState<MarketFieldsValue>(defaultMarketFields);
   const [errors, setErrors] = useState<MarketFieldErrors & { coins?: string }>({});
   // only a help to choose: without it the coins are typed by hand
-  const available: UseQueryResult<CoinDto[]> = useQuery({ queryKey: ['backtest', 'coins'], queryFn: fetchCoins, staleTime: 300_000, refetchOnWindowFocus: false });
+  const available: UseQueryResult<CoinDto[]> = useCoins();
   const comparison: UseMutationResult<ComparisonResponse, Error, CompareRuleRequest> = useMutation({ mutationFn: compareRule });
 
   const handleCompare = () => {
@@ -43,7 +44,7 @@ function ComparePage() {
       <Card title="Market">
         <Stack spacing={2}>
           <CoinPicker available={available.data ?? []} value={coins} onChange={setCoins} error={errors.coins} disabled={comparison.isPending} />
-          <MarketFields value={market} onChange={setMarket} errors={errors} disabled={comparison.isPending} withCoin={false} />
+          <MarketFields value={market} onChange={setMarket} errors={errors} disabled={comparison.isPending} without={['coin']} />
           <div>
             <Button onClick={handleCompare} busy={comparison.isPending}>
               {comparison.isPending ? 'Comparing…' : 'Compare'}

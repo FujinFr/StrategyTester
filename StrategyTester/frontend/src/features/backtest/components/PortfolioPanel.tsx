@@ -6,6 +6,7 @@ import type { MarketRequest, PortfolioResponse, Rule, RuleResult, TradeDto } fro
 import { averageCorrelation, averageDrawdown, UNNAMED_RULE } from '../utils/portfolio';
 import EquityChart from './EquityChart';
 import { metricColumns } from './metric-columns';
+import PairingTable from './PairingTable';
 
 type Props = {
   portfolio: PortfolioResponse;
@@ -25,24 +26,25 @@ const rowKey = ({ label }: RuleRow): string => label;
 const NO_TRADES: TradeDto[] = [];
 
 export default function PortfolioPanel({ portfolio, rules, market }: Props) {
-  const { combined, correlations }: PortfolioResponse = portfolio;
+  const { combined, correlations, buyAndHold }: PortfolioResponse = portfolio;
   const rows: RuleRow[] = portfolio.rules.map((result, index) => ({
     ...result, label: `${index + 1}. ${rules[index]?.name ?? UNNAMED_RULE}`, correlations: correlations[index] ?? [],
   }));
+  const labels: string[] = rows.map(({ label }) => label);
   const failed: RuleRow[] = rows.filter(({ error }) => error !== null);
   return (
     <Stack spacing={2}>
       {combined && (
         <>
           <StatStrip>
-            <StatTile label="Return together" value={formatPercent(combined.metrics.totalReturnPct)} delta={combined.metrics.totalReturnPct} />
+            <StatTile label="Return together" value={formatPercent(combined.metrics.totalReturnPct)} delta={combined.metrics.totalReturnPct} hint={buyAndHold ? `Holding: ${formatPercent(buyAndHold.metrics.totalReturnPct)}` : undefined} />
             <StatTile label="Max drawdown together" value={formatPercent(combined.metrics.maxDDPct)} hint={`Alone, on average: ${formatPercent(averageDrawdown(portfolio.rules))}`} />
             <StatTile label="Sharpe together" value={formatNumber(combined.metrics.sharpe)} />
             <StatTile label="Average correlation" value={formatNumber(averageCorrelation(correlations))} hint="1: they move together, 0: unrelated, -1: opposite" />
             <StatTile label="Strategies tested" value={`${rows.length - failed.length} of ${rows.length}`} />
           </StatStrip>
           <Card title={`Capital on ${market.coin} (${market.interval} candles), split equally at the start`}>
-            <EquityChart equity={combined.equity} trades={NO_TRADES} />
+            <EquityChart equity={combined.equity} trades={NO_TRADES} buyAndHold={buyAndHold ?? undefined} line="These strategies" />
           </Card>
           <Alert severity="warning">
             Strategies that were barely correlated can still fall together tomorrow, above all when the whole market drops. Those rarely
@@ -53,6 +55,7 @@ export default function PortfolioPanel({ portfolio, rules, market }: Props) {
       <Card title="Each strategy alone">
         <DataTable rows={rows} columns={RESULT_COLUMNS} rowKey={rowKey} ariaLabel="Result by strategy" />
       </Card>
+      <PairingTable portfolio={portfolio} labels={labels} />
       {failed.length > 0 && (
         <Card title="Strategies left out">
           <ul>{failed.map(({ label, error }) => <li key={label}><strong>{label}</strong>: {error}</li>)}</ul>

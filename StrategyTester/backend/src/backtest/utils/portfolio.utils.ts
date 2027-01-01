@@ -1,18 +1,25 @@
 // Pure helpers of the portfolio: several rules on the same candles, alone and together.
 import { EngineComputationError, InvalidRuleError, InvalidUserValueError } from '../../engine/errors/engine.errors';
-import type { IEquityPoint } from '../../engine/interfaces/engine.interface';
+import type { IBacktestResult, IEquityPoint } from '../../engine/interfaces/engine.interface';
 import type { ICombinedResult, IPortfolio, TPortfolioMetrics, TRuleRun } from '../interfaces/portfolio.interface';
 
 const SECONDS_PER_YEAR = 365 * 24 * 3600;
 const RISK_FREE_RATE = 0.03;
 
-export function buildPortfolio(runs: TRuleRun[]): IPortfolio {
+export function buildPortfolio(runs: TRuleRun[]): Omit<IPortfolio, 'buyAndHold'> {
   const returns: (number[] | null)[] = runs.map(({ result }) => (result ? periodicReturns(result.equity) : null));
+  const correlations: (number | null)[][] = returns.map((a) => returns.map((b) => (a && b ? correlation(a, b) : null)));
   return {
     rules: runs.map((run) => (run.result ? { metrics: run.result.metrics, error: null } : { metrics: null, error: run.error })),
-    correlations: returns.map((a) => returns.map((b) => (a && b ? correlation(a, b) : null))),
+    correlations,
+    withFirst: runs.map(({ result }, k) => pairWithFirst(runs[0]!.result, k === 0 ? null : result, correlations[0]![k]!)),
     combined: combine(runs.flatMap(({ result }) => (result ? [result.equity] : []))),
   };
+}
+
+/** Figures of two rules, half of the capital each. A rule that never trades is cash: it halves any drawdown without completing anything, hence nothing without a correlation. */
+function pairWithFirst(first: IBacktestResult | null, other: IBacktestResult | null, correlated: number | null): TPortfolioMetrics | null {
+  return first && other && correlated !== null ? combine([first.equity, other.equity])!.metrics : null;
 }
 
 /** Every curve starts from the full capital: their mean is the account whose capital was split between them. */

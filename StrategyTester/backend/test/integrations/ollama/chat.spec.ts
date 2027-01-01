@@ -16,14 +16,14 @@ function mockFetch(res: Partial<Response> & { json?: () => Promise<unknown> }): 
 afterEach(() => jest.restoreAllMocks());
 
 describe('chat (POST /api/chat)', () => {
-  it('POSTs the request to <base>/api/chat, non-streaming, temperature 0', async () => {
+  it('POSTs the request to <base>/api/chat, non-streaming, temperature 0, with a context that holds the schema and the answer', async () => {
     const spy = mockFetch({ json: async () => ({ message: { role: 'assistant', content: '{}' }, done: true }) });
     await chat(BASE, req);
     const [url, init] = spy.mock.calls[0];
     expect(String(url)).toBe(`${BASE}/api/chat`);
     expect(init.method).toBe('POST');
     expect(init.headers).toMatchObject({ 'Content-Type': 'application/json' });
-    expect(JSON.parse(init.body)).toMatchObject({ ...req, stream: false, options: { temperature: 0 } });
+    expect(JSON.parse(init.body)).toMatchObject({ ...req, stream: false, options: { temperature: 0, num_ctx: 16_384 } });
   });
 
   it('returns the assistant message content', async () => {

@@ -27,8 +27,21 @@ describe('GET /api/market-data/coins', () => {
     answer(perps({ SOL: '900.5', BTC: '10000', OLD: '50000', ODD: 'n/a' }, ['OLD']));
     const res = await get();
     expect(res.status).toBe(200);
-    expect(res.body).toEqual([
+    expect(res.body).toMatchObject([
       { coin: 'BTC', dayVolumeUsd: 10000 }, { coin: 'SOL', dayVolumeUsd: 900.5 }, { coin: 'ODD', dayVolumeUsd: 0 },
+    ]);
+  });
+
+  it('says what the positions of each coin weigh and cost, and null for what is not known', async () => {
+    answer([{ universe: [{ name: 'GALA' }, { name: 'NEW' }, { name: 'ODD' }] }, [
+      { dayNtlVlm: '3', funding: '-0.00007', openInterest: '2000', markPx: '0.02', prevDayPx: '0.016' },
+      { dayNtlVlm: '2', funding: '0.0', openInterest: '10', markPx: '5', prevDayPx: '0' },
+      { funding: '', openInterest: '10', markPx: null },
+    ]]);
+    expect((await get()).body).toEqual([
+      { coin: 'GALA', dayVolumeUsd: 3, hourlyFundingRate: -0.00007, openInterestUsd: 40, dayChangePct: expect.closeTo(25, 9) },
+      { coin: 'NEW', dayVolumeUsd: 2, hourlyFundingRate: 0, openInterestUsd: 50, dayChangePct: null },
+      { coin: 'ODD', dayVolumeUsd: 0, hourlyFundingRate: null, openInterestUsd: null, dayChangePct: null },
     ]);
   });
 
@@ -40,7 +53,7 @@ describe('GET /api/market-data/coins', () => {
     const later: number = Date.now() + 5 * 60_000;
     jest.spyOn(Date, 'now').mockReturnValue(later);
     answer(perps({ ETH: '1' }));
-    expect((await get()).body).toEqual([{ coin: 'ETH', dayVolumeUsd: 1 }]);
+    expect((await get()).body).toMatchObject([{ coin: 'ETH', dayVolumeUsd: 1 }]);
   });
 
   it('answers 503 when Hyperliquid is down, and does not keep the failure', async () => {

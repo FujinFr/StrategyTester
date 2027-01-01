@@ -15,9 +15,12 @@ export interface IRuleBacktestRequest extends IEngineRuleParams {
 /** What both have in common: the market and the account. */
 export type IMarketRequest = Omit<IRuleBacktestRequest, 'ruleJson'>;
 
+/** Buying at the start and holding, fees included. */
+export type TBuyAndHold = Pick<IBacktestResult, 'metrics' | 'equity'>;
+
 /** A result next to what buying at the start and holding would have given on the same candles, fees included. */
 export interface IBacktestReport extends IBacktestResult {
-  buyAndHold: Pick<IBacktestResult, 'metrics' | 'equity'>;
+  buyAndHold: TBuyAndHold;
   /** Apart from the metrics, which do not count it. */
   funding: TFundingReport;
 }
