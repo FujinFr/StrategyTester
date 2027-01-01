@@ -75,13 +75,13 @@ Sur un contrat perpétuel, acheteurs et vendeurs à découvert se versent chaque
 
 ### Comparer plusieurs actifs
 
-Une même règle peut être testée sur 2 à 10 actifs à la fois. L'écran « Comparer » affiche un tableau triable, le rendement médian et la part d'actifs gagnants. Un actif impossible à tester est signalé avec la raison, sans bloquer les autres.
+Une même règle peut être testée sur 2 à 10 actifs à la fois. L'écran « Comparer » affiche un tableau triable, le rendement médian, la part d'actifs gagnants et la part d'actifs où la règle a fait mieux qu'« acheter et garder ». Un actif impossible à tester est signalé avec la raison, sans bloquer les autres.
 
 L'écran rappelle un piège : choisir des actifs parce qu'ils sont très échangés aujourd'hui embellit le résultat.
 
 ### Combiner plusieurs stratégies
 
-De 2 à 10 stratégies peuvent être testées sur le même actif, une par une puis ensemble : dix approches sont prêtes à l'emploi, et on peut ajouter la sienne. L'écran « Combiner » partage le capital à parts égales, trace la courbe commune et montre à quel point les stratégies bougent en même temps (corrélation).
+De 2 à 10 stratégies peuvent être testées sur le même actif, une par une puis ensemble : dix approches sont prêtes à l'emploi, et on peut ajouter la sienne. L'écran « Combiner » partage le capital à parts égales, trace la courbe commune à côté d'« acheter et garder » et montre à quel point les stratégies bougent en même temps (corrélation).
 
 L'écran rappelle que des stratégies peu liées sur le passé peuvent quand même chuter ensemble.
 

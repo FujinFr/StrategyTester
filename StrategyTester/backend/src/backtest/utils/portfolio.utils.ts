@@ -6,7 +6,7 @@ import type { ICombinedResult, IPortfolio, TPortfolioMetrics, TRuleRun } from '.
 const SECONDS_PER_YEAR = 365 * 24 * 3600;
 const RISK_FREE_RATE = 0.03;
 
-export function buildPortfolio(runs: TRuleRun[]): IPortfolio {
+export function buildPortfolio(runs: TRuleRun[]): Omit<IPortfolio, 'buyAndHold'> {
   const returns: (number[] | null)[] = runs.map(({ result }) => (result ? periodicReturns(result.equity) : null));
   return {
     rules: runs.map((run) => (run.result ? { metrics: run.result.metrics, error: null } : { metrics: null, error: run.error })),

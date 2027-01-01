@@ -15,7 +15,7 @@ const fetchCoins = vi.mocked(api.fetchCoins);
 
 const metrics = (totalReturnPct: number): MetricsDto =>
   ({ totalReturnPct, cagrPct: 1, sharpe: 1, maxDDPct: 5, winRatePct: 50, profitFactor: 1, numTrades: 3 });
-const tested = (coin: string, totalReturnPct: number): CoinResult => ({ coin, metrics: metrics(totalReturnPct), error: null });
+const tested = (coin: string, totalReturnPct: number): CoinResult => ({ coin, metrics: metrics(totalReturnPct), holdingPct: 20 - totalReturnPct, error: null });
 
 function renderPage(state?: { rule: Rule }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -45,8 +45,8 @@ beforeEach(() => {
 describe('ComparePage', () => {
   it('compares the breakout example on the most traded coins, sums up, warns about the bias and sorts', async () => {
     compareRule.mockResolvedValue({
-      coins: [tested('BTC', 9), { coin: 'NEW', metrics: null, error: 'listed too late' }, tested('ETH', 10), tested('SOL', -3)],
-      medianReturnPct: 9, winningCoinsPct: 200 / 3,
+      coins: [tested('BTC', 9), { coin: 'NEW', metrics: null, holdingPct: null, error: 'listed too late' }, tested('ETH', 10), tested('SOL', -3)],
+      medianReturnPct: 9, winningCoinsPct: 200 / 3, beatingHoldingPct: 25,
     });
     const user = renderPage();
     const mostTraded = screen.getByRole('button', { name: /most traded/i });
@@ -67,11 +67,15 @@ describe('ComparePage', () => {
     expect(firstCells()).toEqual(['ETH', 'BTC', 'SOL', 'NEW']);
     await user.click(screen.getByRole('button', { name: 'Return' }));
     expect(firstCells()).toEqual(['SOL', 'BTC', 'ETH', 'NEW']);
+    expect(screen.getByText('Better than holding').parentElement).toHaveTextContent('25%');
+    expect(within(screen.getByRole('row', { name: /BTC/ })).getAllByRole('cell')[1]).toHaveTextContent('11.00%');
+    await user.click(screen.getByRole('button', { name: 'Buy and hold' }));
+    expect(firstCells()).toEqual(['SOL', 'BTC', 'ETH', 'NEW']);
   });
 
   it('compares the rule it was opened with, on coins typed by hand when the list is unavailable', async () => {
     fetchCoins.mockRejectedValue(new HttpError(503, ''));
-    compareRule.mockResolvedValue({ coins: [], medianReturnPct: null, winningCoinsPct: null });
+    compareRule.mockResolvedValue({ coins: [], medianReturnPct: null, winningCoinsPct: null, beatingHoldingPct: null });
     const rule: Rule = { version: 1, name: 'My rule', long: { type: 'gt', left: { type: 'sma', period: 10 }, right: { type: 'sma', period: 30 } } };
     const user = renderPage({ rule });
     expect(screen.getByText('SMA(10) > SMA(30)')).toBeInTheDocument();
@@ -82,7 +86,7 @@ describe('ComparePage', () => {
     expect(JSON.parse(compareRule.mock.calls[0]![0].ruleJson)).toEqual(rule);
     // nothing could be tested: no made-up figure
     expect(await screen.findByText('0 of 0')).toBeInTheDocument();
-    expect(screen.getAllByText('—')).toHaveLength(2);
+    expect(screen.getAllByText('—')).toHaveLength(3);
   });
 
   it('sends nothing with a single coin or an empty capital, and says why on the fields', async () => {

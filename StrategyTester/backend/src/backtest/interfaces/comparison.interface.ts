@@ -14,13 +14,15 @@ export interface IComparisonRequest extends Omit<IRuleBacktestRequest, 'window'>
 /** Past this, no other coin is started: nobody waits longer for an answer. */
 export const MAX_COMPARISON_MS = 60_000;
 
-/** The figures of a coin, or why it has none. */
+/** The figures of a coin next to the return of buying and holding it, or why it has none. */
 export type ICoinResult =
-  | { coin: string; metrics: IBacktestResult['metrics']; error: null }
-  | { coin: string; metrics: null; error: string };
+  | { coin: string; metrics: IBacktestResult['metrics']; holdingPct: number; error: null }
+  | { coin: string; metrics: null; holdingPct: null; error: string };
 
 export interface IComparison {
   coins: ICoinResult[];
   medianReturnPct: number | null;
   winningCoinsPct: number | null;
+  /** Share of the coins on which the rule earned more than buying and holding. */
+  beatingHoldingPct: number | null;
 }
