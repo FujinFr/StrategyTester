@@ -42,10 +42,11 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 const COLUMNS: DataTableColumn<YearReturns>[] = [
   { id: 'year', header: 'Year', mono: true, cell: (y) => y.year },
+  // before the months: the table scrolls on a narrow screen, and the total must stay in sight
+  { id: 'total', header: 'Total', align: 'right', mono: true, cell: (y) => <Return pct={y.totalPct} /> },
   ...MONTHS.map((header, month): DataTableColumn<YearReturns> => (
     { id: header, header, align: 'right', mono: true, cell: (y) => <Return pct={y.months[month] ?? null} /> }
   )),
-  { id: 'total', header: 'Total', align: 'right', mono: true, cell: (y) => <Return pct={y.totalPct} /> },
 ];
 
 function Return({ pct }: { pct: number | null }) {
