@@ -1,8 +1,9 @@
-// GET /market/hype and /market/metas: one line each, delegated to the services. Read-only.
+// GET /market/hype, /market/metas and /market/returns: one line each, delegated to the services. Read-only.
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { HypeDto } from '../dto/market-response.dto';
 import { MetasDto, MetasQueryDto } from '../dto/metas.dto';
+import { ReturnsDto } from '../dto/returns-response.dto';
 import { MarketService } from '../services/market.service';
 import { MetasService } from '../services/metas.service';
 
@@ -28,5 +29,13 @@ export class MarketController {
   @Get('metas')
   metas(@Query() query: MetasQueryDto): Promise<MetasDto> {
     return this.metasService.metas(query.hours);
+  }
+
+  @ApiOperation({ summary: 'What the price of the tokens did after each verdict, over the last days' })
+  @ApiOkResponse({ type: ReturnsDto })
+  @ApiNotFoundResponse({ description: 'Nothing computed yet' })
+  @Get('returns')
+  returns(): Promise<ReturnsDto> {
+    return this.marketService.returns();
   }
 }

@@ -12,8 +12,8 @@ use memecoin_worker::handlers::{
     FeedConfig, FilteredBuys, FollowRequest, IngestConfig, LinkedTweetRequests, PaperStats,
     SIGNAL_QUEUE, SINK_TIMEOUT, START_QUEUE, SignalSender, SignalSink, TrackerHandle,
     analysis_channel, ingest_and_follow, run_analysis, run_ingestion, run_market_hype, run_paper,
-    run_performance, run_reputations, run_tweet_verifications, run_wallet_events, run_webhook_sync,
-    run_x_accounts, signal_channel, start_channel,
+    run_performance, run_reputations, run_returns, run_tweet_verifications, run_wallet_events,
+    run_webhook_sync, run_x_accounts, signal_channel, start_channel,
 };
 use memecoin_worker::integrations::choose_tls_provider;
 use memecoin_worker::integrations::helius_webhooks::{HELIUS_WEBHOOKS_URL, HeliusWebhooks};
@@ -23,10 +23,10 @@ use memecoin_worker::integrations::oembed::{OEMBED_URL, OembedClient};
 use memecoin_worker::integrations::solana_rpc::RpcClient;
 use memecoin_worker::repositories::{
     MongoAssessmentStore, MongoHypeStore, MongoPaperStore, MongoPerformanceStore,
-    MongoReputationStore, MongoSnapshotWriter, MongoTokenSink, MongoTweetStore, MongoWalletJobs,
-    MongoWatchedWallets, MongoXAccountStore, PaperSignal, Readiness, WaitSchedule,
+    MongoReputationStore, MongoReturnStore, MongoSnapshotWriter, MongoTokenSink, MongoTweetStore,
+    MongoWalletJobs, MongoWatchedWallets, MongoXAccountStore, PaperSignal, Readiness, WaitSchedule,
     unique_assessment_index_exists, unique_mint_index_exists, unique_paper_indexes_exist,
-    unique_snapshot_index_exists, unique_tweet_request_index_exists,
+    unique_return_index_exists, unique_snapshot_index_exists, unique_tweet_request_index_exists,
     unique_wallet_trade_index_exists, wait_until_ready,
 };
 use memecoin_worker::services::{BreakerConfig, Rules, Schedule};
@@ -35,6 +35,7 @@ use mongodb::Database;
 use mongodb::bson::doc;
 use mongodb::options::ClientOptions;
 use std::future::Future;
+use std::num::NonZeroU64;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -99,6 +100,16 @@ async fn main() -> Result<()> {
     {
         return Ok(());
     }
+    let returns_credits: Option<NonZeroU64> = settings
+        .analysis
+        .as_ref()
+        .and_then(|analysis| analysis.returns_monthly_credits);
+    let return_index = || unique_return_index_exists(&database);
+    if returns_credits.is_some()
+        && !wait_for_index("tokenreturns.mint", return_index, &cancel).await?
+    {
+        return Ok(());
+    }
     let paper_indexes = || unique_paper_indexes_exist(&database);
     if settings.paper.is_some()
         && !wait_for_index(
@@ -130,6 +141,7 @@ async fn main() -> Result<()> {
         ws_host = %ws_host_for_logs(&settings.pumpportal_ws_url),
         curve_snapshots = settings.snapshots.is_some(),
         token_analysis = settings.analysis.is_some(),
+        returns_per_verdict = returns_credits.is_some(),
         paper_trading = settings.paper.is_some(),
         webhook_sync = settings.webhook.is_some(),
         tweet_verification = settings.tweets.is_some(),
@@ -170,6 +182,12 @@ async fn main() -> Result<()> {
     let tweets: Option<JoinHandle<()>> = settings
         .tweets
         .map(|tweets| start_tweets(&database, tweets, &cancel))
+        .transpose()?;
+    let returns: Option<JoinHandle<()>> = settings
+        .analysis
+        .as_ref()
+        .zip(returns_credits)
+        .map(|(analysis, credits)| start_returns(&database, analysis, credits, &cancel))
         .transpose()?;
     let (tracker, requests): (TrackerHandle, mpsc::Receiver<FollowRequest>) =
         start_channel(START_QUEUE);
@@ -223,6 +241,9 @@ async fn main() -> Result<()> {
         let _ = task.await; // same
     }
     if let Some(task) = webhook {
+        let _ = task.await; // same
+    }
+    if let Some(task) = returns {
         let _ = task.await; // same
     }
     let _ = wallets.await; // same
@@ -289,6 +310,7 @@ fn start_analysis(
         max_tokens: snapshots.max_live,
         rules: Rules::default(),
         monthly_credits: settings.monthly_credits,
+        follows_prices: settings.returns_monthly_credits.is_some(),
     };
     let stop: CancellationToken = cancel.clone();
     let verdicts: JoinHandle<()> =
@@ -300,6 +322,27 @@ fn start_analysis(
         }
     });
     Ok((sender, task))
+}
+
+/// Reads the prices after the final verdicts, in its own task.
+fn start_returns(
+    database: &Database,
+    analysis: &AnalysisSettings,
+    monthly_credits: NonZeroU64,
+    cancel: &CancellationToken,
+) -> Result<JoinHandle<()>> {
+    let store: MongoReturnStore = MongoReturnStore::new(database);
+    let chain: RpcClient = RpcClient::new(analysis.helius_http_url.clone())
+        .context("cannot create the HTTP client")?;
+    let stop: CancellationToken = cancel.clone();
+    let rounds: JoinHandle<()> =
+        tokio::spawn(async move { run_returns(store, chain, monthly_credits, &stop).await });
+    // Watched by another task, so that a crash is logged when it happens and not at the stop.
+    Ok(tokio::spawn(async move {
+        if let Err(e) = rounds.await {
+            error!(error = %e, "the returns per verdict died: the rest goes on");
+        }
+    }))
 }
 
 /// Reads the events of the watched wallets in its own task. Always on: without a Helius webhook the

@@ -77,6 +77,7 @@ struct RawSettings {
     analysis_enabled: bool,
     analysis_every_secs: u64,
     analysis_monthly_credits: u64,
+    returns_monthly_credits: u64,
     paper_enabled: bool,
     paper_initial_capital_lamports: u64,
     tweet_lookup_provider: String,
@@ -131,8 +132,10 @@ pub struct AnalysisSettings {
     pub helius_http_url: Secret,
     /// Between two verdicts on the same token.
     pub every: Duration,
-    /// Taken from `HELIUS_MONTHLY_CREDITS`; the curves keep the rest.
+    /// Taken from `HELIUS_MONTHLY_CREDITS`, like the ones below; the curves keep the rest.
     pub monthly_credits: u64,
+    /// For reading the price of the judged tokens again, up to one day later. `None` = not read.
+    pub returns_monthly_credits: Option<NonZeroU64>,
 }
 
 /// Settings of the tweet verification. No key: X's oEmbed endpoint is public.
@@ -216,6 +219,8 @@ impl Settings {
             .set_default("analysis_enabled", true)?
             .set_default("analysis_every_secs", 60_i64)?
             .set_default("analysis_monthly_credits", 400_000_i64)?
+            // one call every 30 s: about 90 000 a month
+            .set_default("returns_monthly_credits", 100_000_i64)?
             .set_default("paper_enabled", false)?
             .set_default("paper_initial_capital_lamports", 10_000_000_000_i64)?
             .set_default("helius_webhook_sync", false)?
@@ -354,7 +359,15 @@ fn analysis_settings(
             "must be at least 1 and below HELIUS_MONTHLY_CREDITS (or set ANALYSIS_ENABLED=false)",
         ));
     }
+    let for_the_curves: u64 = snapshots.monthly_credits - raw.analysis_monthly_credits; // checked above
+    if raw.returns_monthly_credits >= for_the_curves {
+        return Err(invalid(
+            "RETURNS_MONTHLY_CREDITS",
+            "with ANALYSIS_MONTHLY_CREDITS, must stay below HELIUS_MONTHLY_CREDITS (0 = off)",
+        ));
+    }
     Ok(Some(AnalysisSettings {
+        returns_monthly_credits: NonZeroU64::new(raw.returns_monthly_credits),
         helius_http_url: http_url(&snapshots.helius_ws_url),
         every: Duration::from_secs(raw.analysis_every_secs),
         monthly_credits: raw.analysis_monthly_credits,
@@ -370,7 +383,10 @@ fn leave_credits_to(
     analysis: Option<&AnalysisSettings>,
     snapshots: SnapshotSettings,
 ) -> SnapshotSettings {
-    let spent_elsewhere: u64 = analysis.map_or(0, |analysis| analysis.monthly_credits);
+    let spent_elsewhere: u64 = analysis.map_or(0, |analysis| {
+        let on_returns: u64 = analysis.returns_monthly_credits.map_or(0, NonZeroU64::get);
+        analysis.monthly_credits + on_returns
+    });
     SnapshotSettings {
         monthly_credits: snapshots.monthly_credits - spent_elsewhere, // checked to be lower
         ..snapshots
@@ -777,7 +793,7 @@ mod tests {
         assert_eq!(snap.degraded_window, Duration::from_secs(60));
         assert_eq!(snap.max_live, 900);
         assert_eq!(snap.raw_life, Duration::from_secs(604_800));
-        assert_eq!(snap.monthly_credits, 600_000, "the analysis has the rest");
+        assert_eq!(snap.monthly_credits, 500_000, "the analysis has the rest");
         assert_eq!(snap.budget_percent, 80);
     }
 
@@ -800,7 +816,14 @@ mod tests {
         );
         assert_eq!(found.every, Duration::from_secs(60));
         assert_eq!(found.monthly_credits, 400_000);
-        assert_eq!(settings.snapshots.unwrap().monthly_credits, 600_000);
+        assert_eq!(found.returns_monthly_credits, NonZeroU64::new(100_000));
+        assert_eq!(settings.snapshots.unwrap().monthly_credits, 500_000);
+        let without_returns = analysis(&[("RETURNS_MONTHLY_CREDITS", "0")]).unwrap();
+        assert_eq!(
+            without_returns.analysis.unwrap().returns_monthly_credits,
+            None
+        );
+        assert_eq!(without_returns.snapshots.unwrap().monthly_credits, 600_000);
         let off = analysis(&[("ANALYSIS_ENABLED", "false")]).unwrap();
         assert!(off.analysis.is_none());
         assert_eq!(off.snapshots.unwrap().monthly_credits, 1_000_000);
@@ -813,6 +836,7 @@ mod tests {
             ("ANALYSIS_EVERY_SECS", "86401"),
             ("ANALYSIS_MONTHLY_CREDITS", "0"),
             ("ANALYSIS_MONTHLY_CREDITS", "1000000"),
+            ("RETURNS_MONTHLY_CREDITS", "600000"),
         ] {
             let error = analysis(&[(variable, value)]).unwrap_err().to_string();
             assert!(error.starts_with(variable), "{error}");

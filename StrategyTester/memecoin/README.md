@@ -55,6 +55,7 @@ curl -X POST localhost:3001/api/memecoin/watched-wallets \
 |---|---|
 | Snapshots de courbe | tous pendant `SNAPSHOT_RAW_DAYS` (7 jours), puis un par minute, sans limite |
 | Événements Helius traités | 7 jours |
+| Prix relus après le dernier verdict (1 min, 5 min, 1 h, 24 h) | 30 jours ; le rapport porte sur les 7 derniers |
 | Tokens, verdicts, achats, rapports de tweets | sans limite |
 
 Les effacements sont faits par MongoDB (index TTL) : aucune tâche à lancer.

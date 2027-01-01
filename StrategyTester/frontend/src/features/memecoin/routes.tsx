@@ -7,6 +7,7 @@ export const memecoinRoutes: RouteObject[] = [
   { path: 'tokens/:mint', lazy: lazyPage(() => import('./pages/TokenDetailPage')) },
   { path: 'opportunities', lazy: lazyPage(() => import('./pages/OpportunitiesPage')) },
   { path: 'metas', lazy: lazyPage(() => import('./pages/MetasPage')) },
+  { path: 'returns', lazy: lazyPage(() => import('./pages/ReturnsPage')) },
   { path: 'my-buys', lazy: lazyPage(() => import('./pages/MyBuysPage')) },
   { path: 'portfolio', lazy: lazyPage(() => import('./pages/PortfolioPage')) },
   { path: 'positions/:id', lazy: lazyPage(() => import('./pages/PositionDetailPage')) },

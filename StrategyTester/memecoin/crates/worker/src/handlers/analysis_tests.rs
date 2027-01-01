@@ -62,11 +62,19 @@ impl ChainReader for FakeChain {
 }
 
 #[derive(Clone, Default)]
-struct FakeStore(Arc<Mutex<Vec<Assessment>>>);
+struct FakeStore {
+    verdicts: Arc<Mutex<Vec<Assessment>>>,
+    followed: Arc<Mutex<Vec<PriceStart>>>,
+}
 
 impl AssessmentStorage for FakeStore {
     async fn save(&self, assessment: &Assessment) -> Result<(), Error> {
-        self.0.lock().unwrap().push(assessment.clone());
+        self.verdicts.lock().unwrap().push(assessment.clone());
+        Ok(())
+    }
+
+    async fn follow_price(&self, start: &PriceStart) -> Result<(), Error> {
+        self.followed.lock().unwrap().push(start.clone());
         Ok(())
     }
 }
@@ -135,6 +143,18 @@ async fn verdicts(
     buys: Option<FilteredBuys>,
     count: usize,
 ) -> Vec<Assessment> {
+    let store = judged(chain, sol, monthly_credits, is_mayhem, buys, count).await;
+    std::mem::take(&mut *store.verdicts.lock().unwrap())
+}
+
+async fn judged(
+    chain: FakeChain,
+    sol: u64,
+    monthly_credits: u64,
+    is_mayhem: Option<bool>,
+    buys: Option<FilteredBuys>,
+    count: usize,
+) -> FakeStore {
     let created_at = unix_now() - 100;
     let token = NewToken {
         mint: MINT.into(),
@@ -155,20 +175,21 @@ async fn verdicts(
         max_tokens: 10,
         rules: Rules::default(),
         monthly_credits,
+        follows_prices: true,
     };
     let store = FakeStore::default();
     let cancel = CancellationToken::new();
-    let verdicts = store.clone();
+    let given = store.clone();
     let stop = cancel.clone();
     let task = tokio::spawn(async move {
         run_analysis(config, chain, store, buys, events, &stop).await;
     });
-    while verdicts.0.lock().unwrap().len() < count {
+    while given.verdicts.lock().unwrap().len() < count {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     cancel.cancel();
     task.await.unwrap();
-    std::mem::take(&mut *verdicts.0.lock().unwrap())
+    given
 }
 
 /// A chain on which [`trades`] make the token healthy.
@@ -285,6 +306,22 @@ async fn a_healthy_token_is_read_page_after_page_then_scored() {
     );
     assert_eq!(verdict.observation.distinct_buyers_5m.unwrap().value, 25);
     assert!(!verdict.is_final);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_price_is_followed_from_the_final_verdict_rejected_or_not() {
+    for (sol, status) in [(1, Status::Rejected), (10, Status::EligiblePaper)] {
+        let store = judged(healthy_chain(), sol, 1_000_000, Some(false), None, 3).await;
+        let last = store.verdicts.lock().unwrap().pop().unwrap();
+        assert!(last.is_final);
+        let followed = store.followed.lock().unwrap();
+        let [start] = &followed[..] else {
+            panic!("once: {followed:?}")
+        };
+        assert_eq!((start.curve.as_str(), start.at), ("CURVE", last.at));
+        assert_eq!(start.status, last.filters.status);
+        assert_eq!(start.status, status);
+    }
 }
 
 #[tokio::test(start_paused = true)]

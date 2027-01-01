@@ -1,5 +1,5 @@
 // What the repository hands back: plain objects (`lean()`), not Mongoose documents.
-import type { HypeMeasure } from '../../../interfaces/memecoin.types';
+import type { HypeMeasure, ReturnHorizonSecs, TokenStatus } from '../../../interfaces/memecoin.types';
 
 export interface IHypePartRecord {
   measure: HypeMeasure;
@@ -14,4 +14,22 @@ export interface IHypeRecord {
   computedAt: Date;
   score?: number | null;
   parts: IHypePartRecord[];
+}
+
+export interface IReturnRowRecord {
+  status: TokenStatus;
+  horizonSecs: ReturnHorizonSecs;
+  measured: number;
+  graduated: number;
+  missing: number;
+  rose: number;
+  doubled: number;
+  medianReturnBps?: number | null;
+}
+
+export interface IReturnReportRecord {
+  _id: string;
+  computedAt: Date;
+  since: Date;
+  rows: IReturnRowRecord[];
 }

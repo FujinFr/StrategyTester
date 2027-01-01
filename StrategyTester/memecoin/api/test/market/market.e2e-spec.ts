@@ -1,4 +1,4 @@
-// GET /api/memecoin/market/hype and /market/metas against a real MongoDB (testcontainers).
+// GET /api/memecoin/market/hype, /market/metas and /market/returns against a real MongoDB (testcontainers).
 // Without Docker the whole suite is reported as skipped (see utils/docker.ts).
 import type { INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
@@ -6,6 +6,8 @@ import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/
 import { mongo, Types, type Model } from 'mongoose';
 import request from 'supertest';
 import { MarketHype } from '../../src/modules/market/entities/market-hype.entity';
+import { ReturnReport } from '../../src/modules/market/entities/return-report.entity';
+import { TokenReturn } from '../../src/modules/market/entities/token-return.entity';
 import { TokenAssessment } from '../../src/modules/tokens/entities/token-assessment.entity';
 import { Token } from '../../src/modules/tokens/entities/token.entity';
 import { DOUBLED_PRICE_LAMPORTS } from '../../src/modules/market/interfaces/metas.interface';
@@ -14,6 +16,7 @@ import { createTestApp, type TestApp } from '../utils/test-app';
 
 const HYPE_URL = '/api/memecoin/market/hype';
 const METAS_URL = '/api/memecoin/market/metas';
+const RETURNS_URL = '/api/memecoin/market/returns';
 const { Long } = mongo.BSON;
 
 const docker: boolean = isDockerAvailable();
@@ -124,6 +127,42 @@ if (!docker) {
 
     it.each(['0', '48', 'x', '1.5'])('answers 400 to hours=%s', async (hours) => {
       expect((await request(app.getHttpServer()).get(METAS_URL).query({ hours })).status).toBe(400);
+    });
+  });
+
+  describe('GET /market/returns', () => {
+    it('answers 404, then the report of the worker with null for a median that does not exist', async () => {
+      expect((await request(app.getHttpServer()).get(RETURNS_URL)).status).toBe(404);
+      const counts = (measured: number, rose: number) => ({
+        measured: Long.fromNumber(measured), graduated: Long.fromNumber(1), missing: Long.fromNumber(2), rose: Long.fromNumber(rose), doubled: Long.fromNumber(0),
+      });
+      await app.get<Model<ReturnReport>>(getModelToken(ReturnReport.name)).collection.insertOne({
+        _id: 'current' as never, computedAt: new Date('2027-01-01T10:00:00Z'), since: new Date('2026-12-25T10:00:00Z'),
+        rows: [
+          { status: 'rejected', horizonSecs: Long.fromNumber(60), ...counts(3, 1), medianReturnBps: Long.fromNumber(-1_850) },
+          { status: 'watched', horizonSecs: Long.fromNumber(86_400), ...counts(0, 0), medianReturnBps: null },
+        ],
+      });
+      const res = await request(app.getHttpServer()).get(RETURNS_URL);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        computedAt: '2027-01-01T10:00:00.000Z', since: '2026-12-25T10:00:00.000Z',
+        rows: [
+          { status: 'rejected', horizonSecs: 60, measured: 3, graduated: 1, missing: 2, rose: 1, doubled: 0, medianReturnBps: -1_850 },
+          { status: 'watched', horizonSecs: 86_400, measured: 0, graduated: 1, missing: 2, rose: 0, doubled: 0, medianReturnBps: null },
+        ],
+      });
+    });
+
+    it('gives the worker its collections and the indexes it relies on', async () => {
+      const returns = app.get<Model<TokenReturn>>(getModelToken(TokenReturn.name)).collection;
+      // mirrors of `TOKEN_RETURNS_COLLECTION` and `RETURN_REPORTS_COLLECTION` (crates/worker/src/repositories/indexes.rs)
+      expect(returns.name).toBe('tokenreturns');
+      expect(app.get<Model<ReturnReport>>(getModelToken(ReturnReport.name)).collection.name).toBe('returnreports');
+      const indexes = await returns.indexes();
+      expect(indexes).toContainEqual(expect.objectContaining({ key: { mint: 1 }, unique: true }));
+      expect(indexes).toContainEqual(expect.objectContaining({ key: { startedAt: 1 }, expireAfterSeconds: 2_592_000 }));
+      expect(indexes).toContainEqual(expect.objectContaining({ key: { nextDueAt: 1 }, partialFilterExpression: { nextDueAt: { $exists: true } } }));
     });
   });
 

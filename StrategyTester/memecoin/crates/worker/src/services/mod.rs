@@ -9,6 +9,7 @@
 //!  history        History          the trades of a token, read page by page, and what they measure
 //!  watchlist      Watchlist        when each new token is judged, until its last verdict
 //!  assessment     Rules            measures -> filters + score = Assessment
+//!  price_follow   Followed         the price of a judged token 1 min, 5 min, 1 h and 24 h later
 //!  market_hype    hype_input       stored counts -> the hourly series the hype compares
 //!  webhook_plan   plan             the change that makes Helius follow the watched wallets
 //! ```
@@ -19,6 +20,7 @@ mod curve_tracker;
 mod heartbeat;
 mod history;
 mod market_hype;
+mod price_follow;
 mod watchlist;
 mod webhook_plan;
 
@@ -30,5 +32,6 @@ pub use curve_tracker::{Action, REPEAT_AFTER, Snapshot, Tracker, TrackerStats};
 pub(crate) use heartbeat::{Beat, Heartbeat};
 pub use history::History;
 pub use market_hype::{Aged, HISTORY_HOURS, SLOT_MINUTES, hype_input};
+pub use price_follow::{Followed, HORIZONS, Horizon, Outcome, PriceStart, Step};
 pub use watchlist::{Due, NewToken, Schedule, Watchlist};
 pub(crate) use webhook_plan::{WebhookChange, plan};

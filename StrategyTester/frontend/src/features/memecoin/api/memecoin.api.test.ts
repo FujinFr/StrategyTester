@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@/common/api/http';
-import { fetchMarketHype, fetchPerformance, fetchPortfolio, fetchPosition, fetchPositions, fetchToken, fetchTokenCreator, fetchTokenHistory, fetchTokens, fetchTweetVerifications, fetchWalletTrades, fetchWatchedWallets, verifyTweet } from './memecoin.api';
+import { fetchMarketHype, fetchPerformance, fetchPortfolio, fetchPosition, fetchPositions, fetchReturns, fetchToken, fetchTokenCreator, fetchTokenHistory, fetchTokens, fetchTweetVerifications, fetchWalletTrades, fetchWatchedWallets, verifyTweet } from './memecoin.api';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const page = { items: [], nextCursor: null };
@@ -80,6 +80,12 @@ describe('memecoin api client (relative URLs through the shared http client)', (
     const spy = spyFetch(json(200, { wins: 0 }));
     await expect(fetchPerformance('filtered')).resolves.toEqual({ wins: 0 });
     expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/performance?strategy=filtered');
+  });
+
+  it('fetchReturns: GET /market/returns', async () => {
+    const spy = spyFetch(json(200, { rows: [] }));
+    await expect(fetchReturns()).resolves.toEqual({ rows: [] });
+    expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/market/returns');
   });
 
   it('fetchMarketHype: GET /market/hype', async () => {

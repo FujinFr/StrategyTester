@@ -343,6 +343,26 @@ impl CurveState {
         Ok(numerator as f64 / self.virtual_token_reserves as f64)
     }
 
+    /// How much the spot price moved from `self` to `later`, in basis points: 10 000 = doubled,
+    /// −5 000 = halved. Before any fee, and rounded towards −∞: never better than the truth.
+    pub fn price_change_bps(&self, later: &CurveState) -> Result<i64> {
+        if self.virtual_token_reserves == 0 || later.virtual_sol_reserves == 0 {
+            return Err(CoreError::EmptyReserves);
+        }
+        // (sol_later / tokens_later) / (sol / tokens) = (sol_later × tokens) / (tokens_later × sol)
+        let base = u128::from(self.virtual_sol_reserves)
+            .checked_mul(u128::from(later.virtual_token_reserves))
+            .ok_or(CoreError::Overflow)?;
+        let ratio_bps = u128::from(later.virtual_sol_reserves)
+            .checked_mul(u128::from(self.virtual_token_reserves))
+            .and_then(|product| product.checked_mul(BPS_DENOMINATOR))
+            .ok_or(CoreError::Overflow)?
+            .checked_div(base)
+            .ok_or(CoreError::EmptyReserves)?;
+        let ratio_bps = i64::try_from(ratio_bps).map_err(|_| CoreError::Overflow)?;
+        Ok(ratio_bps - FULL_BPS as i64)
+    }
+
     /// Slippage (price impact) of a buy of `sol_in` lamports, in basis points: how much more each
     /// token costs on average than the spot price (`effective_price / spot_price − 1`).
     /// Rounded **up**: the result feeds a rejection filter, so it must never under-report
@@ -489,6 +509,49 @@ fn to_u64(value: u128) -> Result<u64> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    fn priced(virtual_sol_reserves: u64, virtual_token_reserves: u64) -> CurveState {
+        CurveState {
+            virtual_sol_reserves,
+            virtual_token_reserves,
+            real_sol_reserves: 0,
+            real_token_reserves: 0,
+            complete: false,
+        }
+    }
+
+    #[test]
+    fn a_price_change_is_signed_and_rounded_down() {
+        let start = priced(30_000_000_000, INITIAL_VIRTUAL_TOKEN_RESERVES);
+        let moved = |sol, tokens| start.price_change_bps(&priced(sol, tokens));
+        assert_eq!(moved(30_000_000_000, INITIAL_VIRTUAL_TOKEN_RESERVES), Ok(0));
+        // the curve itself: twice the SOL, half the tokens, four times the price
+        let half = INITIAL_VIRTUAL_TOKEN_RESERVES / 2;
+        assert_eq!(moved(60_000_000_000, half), Ok(30_000));
+        assert_eq!(
+            moved(15_000_000_000, INITIAL_VIRTUAL_TOKEN_RESERVES),
+            Ok(-5_000)
+        );
+        // one lamport less is a loss, however small
+        assert_eq!(
+            moved(29_999_999_999, INITIAL_VIRTUAL_TOKEN_RESERVES),
+            Ok(-1)
+        );
+    }
+
+    #[test]
+    fn a_price_change_is_never_invented() {
+        let start = priced(30, 100);
+        for (from, to) in [
+            (start, priced(30, 0)),
+            (priced(0, 100), start),
+            (priced(1, u64::MAX), priced(u64::MAX, 1)),
+        ] {
+            assert!(from.price_change_bps(&to).is_err(), "{from:?} {to:?}");
+        }
+        // no price at the start is an empty reserve too, not a fall of 100 %
+        assert!(priced(30, 0).price_change_bps(&start).is_err());
+    }
 
     /// Protocol 100 bps + creator 50 bps: the rates used by the SDK's own fixtures.
     fn fees() -> FeeBps {
