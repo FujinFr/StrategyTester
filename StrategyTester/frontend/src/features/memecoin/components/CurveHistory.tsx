@@ -2,7 +2,8 @@
 // Presentational: `useCurveHistory(mint)` feeds it; `resetKey` (the mint) resets the load-more button between tokens.
 import { Stack, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { useState } from 'react';
-import { Badge, HttpErrorMessage, Loader, TimeSeriesChart, type TimeSeriesPoint } from '@/common/components';
+import { Badge, HttpErrorMessage, Loader } from '@/common/components';
+import { TimeSeriesChart, type TimeSeriesPoint } from '@/common/components/charts/TimeSeriesChart/TimeSeriesChart';
 import { formatPercent } from '@/common/utils/format';
 import type { CurveHistoryState } from '../hooks/useTokens';
 import { changePercent } from '../utils/tokens';

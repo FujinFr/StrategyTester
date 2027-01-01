@@ -115,3 +115,6 @@ a:hover { color: var(--st-accent-strong); }
 
 /* read aloud, not shown */
 .st-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* above the sticky top bar (z-index 10), without moving the page */
+.st-opening { position: fixed; top: 0; left: 0; right: 0; z-index: 11; }

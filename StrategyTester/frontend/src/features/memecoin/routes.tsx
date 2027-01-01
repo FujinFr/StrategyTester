@@ -1,21 +1,14 @@
 // Every memecoin page, mounted under /memecoin by main.tsx.
 import type { RouteObject } from 'react-router-dom';
-import TokensPage from './pages/TokensPage';
-import TokenDetailPage from './pages/TokenDetailPage';
-import OpportunitiesPage from './pages/OpportunitiesPage';
-import MetasPage from './pages/MetasPage';
-import MyBuysPage from './pages/MyBuysPage';
-import PortfolioPage from './pages/PortfolioPage';
-import PositionDetailPage from './pages/PositionDetailPage';
-import PerformancePage from './pages/PerformancePage';
+import { lazyPage } from '@/common/utils/lazy-page';
 
 export const memecoinRoutes: RouteObject[] = [
-  { index: true, element: <TokensPage /> },
-  { path: 'tokens/:mint', element: <TokenDetailPage /> },
-  { path: 'opportunities', element: <OpportunitiesPage /> },
-  { path: 'metas', element: <MetasPage /> },
-  { path: 'my-buys', element: <MyBuysPage /> },
-  { path: 'portfolio', element: <PortfolioPage /> },
-  { path: 'positions/:id', element: <PositionDetailPage /> },
-  { path: 'performance', element: <PerformancePage /> },
+  { index: true, lazy: lazyPage(() => import('./pages/TokensPage')) },
+  { path: 'tokens/:mint', lazy: lazyPage(() => import('./pages/TokenDetailPage')) },
+  { path: 'opportunities', lazy: lazyPage(() => import('./pages/OpportunitiesPage')) },
+  { path: 'metas', lazy: lazyPage(() => import('./pages/MetasPage')) },
+  { path: 'my-buys', lazy: lazyPage(() => import('./pages/MyBuysPage')) },
+  { path: 'portfolio', lazy: lazyPage(() => import('./pages/PortfolioPage')) },
+  { path: 'positions/:id', lazy: lazyPage(() => import('./pages/PositionDetailPage')) },
+  { path: 'performance', lazy: lazyPage(() => import('./pages/PerformancePage')) },
 ];

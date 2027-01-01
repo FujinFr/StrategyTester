@@ -1,7 +1,7 @@
 // EquityChart — the backtest equity curve, with each trade's entry/exit marked and buy and hold behind it, drawn by the shared TimeSeriesChart.
 import { useMemo } from 'react';
 import type { UTCTimestamp } from 'lightweight-charts';
-import { TimeSeriesChart, type TimeSeriesPoint } from '@/common/components';
+import { TimeSeriesChart, type TimeSeriesPoint } from '@/common/components/charts/TimeSeriesChart/TimeSeriesChart';
 import type { BuyAndHold, EquityPoint, TradeDto } from '../types';
 import { toTradeMarkers } from '../utils/trade-markers';
 import CurveLegend from './CurveLegend';

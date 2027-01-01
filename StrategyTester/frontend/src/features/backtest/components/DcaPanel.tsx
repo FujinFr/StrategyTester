@@ -2,7 +2,8 @@
 import { useMemo } from 'react';
 import type { UTCTimestamp } from 'lightweight-charts';
 import { Alert, Stack } from '@mui/material';
-import { Card, DataTable, StatStrip, StatTile, TimeSeriesChart, type DataTableColumn, type TimeSeriesPoint } from '@/common/components';
+import { Card, DataTable, StatStrip, StatTile, type DataTableColumn } from '@/common/components';
+import { TimeSeriesChart, type TimeSeriesPoint } from '@/common/components/charts/TimeSeriesChart/TimeSeriesChart';
 import { formatNumber, formatPercent } from '@/common/utils/format';
 import type { DcaOutcome, DcaResponse, FundingEffect } from '../types';
 import { versusLumpSum } from '../utils/dca';
