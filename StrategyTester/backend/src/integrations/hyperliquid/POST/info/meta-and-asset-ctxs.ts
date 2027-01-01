@@ -8,7 +8,7 @@ import { post } from '../post';
 const MetaAndAssetCtxsSchema = z.tuple([
   z.object({ universe: z.array(z.object({ name: z.string(), isDelisted: z.boolean().optional() })) }),
   z.array(z.object({
-    dayNtlVlm: z.string(),
+    dayNtlVlm: z.string().nullish(),
     funding: z.string().nullish(),
     openInterest: z.string().nullish(),
     markPx: z.string().nullish(),
