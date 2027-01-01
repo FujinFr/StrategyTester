@@ -87,6 +87,8 @@ L'écran rappelle que des stratégies peu liées sur le passé peuvent quand mê
 
 Toutes les périodes d'une règle sont raccourcies et allongées de 10, 20 et 30 %, puis testées sur le même actif. L'écran « Test robustness » montre le résultat d'origine, la médiane, le pire cas et la part de variantes encore gagnantes. Un résultat qui s'effondre quand une moyenne passe de 30 à 27 jours a sans doute été ajusté au passé. Une période laissée à sa valeur par défaut n'est pas testée.
 
+Le même écran teste aussi la règle, sans la changer, sur chaque moitié des dates, à côté de « acheter et garder ». Une règle qui ne gagne que sur une moitié doit peut-être son résultat au marché de ce moment-là.
+
 ### Ce qui rend le calcul sérieux
 
 - **Pas de triche avec le futur** : une décision n'utilise que les bougies déjà connues, et elle est exécutée à l'ouverture de la bougie suivante.
