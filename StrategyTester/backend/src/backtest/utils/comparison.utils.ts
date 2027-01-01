@@ -3,11 +3,22 @@ import { EngineComputationError, InvalidUserValueError } from '../../engine/erro
 import { MarketDataRequestError } from '../../market-data/errors/market-data.errors';
 import type { ICoinResult, IComparison } from '../interfaces/comparison.interface';
 
+type TTestedCoin = Extract<ICoinResult, { error: null }>;
+
 export function summarizeComparison(coins: ICoinResult[]): IComparison {
-  const returns: number[] = coins.flatMap(({ metrics }) => (metrics ? [metrics.totalReturnPct] : []));
-  if (returns.length === 0) return { coins, medianReturnPct: null, winningCoinsPct: null };
-  const winners: number = returns.filter((value) => value > 0).length;
-  return { coins, medianReturnPct: median(returns), winningCoinsPct: (100 * winners) / returns.length };
+  const tested: TTestedCoin[] = coins.filter((result): result is TTestedCoin => result.error === null);
+  if (tested.length === 0) return { coins, medianReturnPct: null, winningCoinsPct: null, beatingHoldingPct: null };
+  return {
+    coins,
+    medianReturnPct: median(tested.map(({ metrics }) => metrics.totalReturnPct)),
+    winningCoinsPct: sharePct(tested, ({ metrics }) => metrics.totalReturnPct > 0),
+    beatingHoldingPct: sharePct(tested, ({ metrics, holdingPct }) => metrics.totalReturnPct > holdingPct),
+  };
+}
+
+/** `tested` is not empty. */
+function sharePct(tested: TTestedCoin[], isCounted: (result: TTestedCoin) => boolean): number {
+  return (100 * tested.filter(isCounted).length) / tested.length;
 }
 
 /** `values` is not empty. */

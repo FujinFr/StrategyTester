@@ -1,5 +1,5 @@
 import type { IBacktestResult, IEquityPoint, IMetrics } from '../../engine/interfaces/engine.interface';
-import type { IRuleBacktestRequest } from './backtest.interface';
+import type { IRuleBacktestRequest, TBuyAndHold } from './backtest.interface';
 
 export const MIN_PORTFOLIO_RULES = 2;
 export const MAX_PORTFOLIO_RULES = 10;
@@ -32,4 +32,6 @@ export interface IPortfolio {
   correlations: (number | null)[][];
   /** null when no rule could be tested. */
   combined: ICombinedResult | null;
+  /** The whole capital in the coin, on the same candles; null with `combined`. */
+  buyAndHold: TBuyAndHold | null;
 }

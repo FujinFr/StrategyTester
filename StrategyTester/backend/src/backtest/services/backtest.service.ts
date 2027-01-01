@@ -1,16 +1,19 @@
 // The computation: candles of the window (market-data) → engine → result, for one coin or several, one rule or several.
 import { Injectable } from '@nestjs/common';
+import { InvalidUserValueError } from '../../engine/errors/engine.errors';
 import { EngineService } from '../../engine/services/engine.service';
-import type { IBacktestResult, IEngineRuleParams } from '../../engine/interfaces/engine.interface';
+import { CANDLE_STRIDE, type IBacktestResult, type IEngineRuleParams } from '../../engine/interfaces/engine.interface';
 import { MarketDataUnavailableError } from '../../market-data/errors/market-data.errors';
-import { CANDLE_INTERVAL_MS } from '../../market-data/interfaces/candle.interface';
+import { CANDLE_INTERVAL_MS, type ICandleWindow, type TCandleInterval } from '../../market-data/interfaces/candle.interface';
 import type { IFundingRate } from '../../market-data/interfaces/funding.interface';
 import { MarketDataService } from '../../market-data/services/market-data.service';
 import { BUY_AND_HOLD_RULE, type IBacktestReport, type IBacktestRequest, type IMarketRequest, type IRuleBacktestRequest } from '../interfaces/backtest.interface';
 import { MAX_COMPARISON_MS, type ICoinResult, type IComparison, type IComparisonRequest } from '../interfaces/comparison.interface';
-import type { IFundingEffect, TFundingReport } from '../interfaces/funding.interface';
+import type { IDcaReport, IDcaRequest, IDcaRun, IPurchase } from '../interfaces/dca.interface';
+import type { IFundedMarket, IFundingEffect, TFundedMarket, TFundingReport } from '../interfaces/funding.interface';
 import { WIPED_OUT, type IPortfolio, type IPortfolioRequest, type TRuleRun } from '../interfaces/portfolio.interface';
 import { isAboutThisCoin, summarizeComparison } from '../utils/comparison.utils';
+import { dcaFunding, firstUnpricedCandle, planPurchases, runPurchases } from '../utils/dca.utils';
 import { applyFunding, missingFundingProblem } from '../utils/funding.utils';
 import { buildPortfolio, isAboutThisRule, isSolvent } from '../utils/portfolio.utils';
 
@@ -34,32 +37,57 @@ export class BacktestService {
 
   /** The result of the strategy, next to buying and holding, and what the funding changes to both. */
   private async toReport(candles: Float64Array, request: IMarketRequest, result: IBacktestResult): Promise<IBacktestReport> {
-    const { initialCapital, feeBps, slippageBps }: IMarketRequest = request;
-    const holding: IBacktestResult = await this.engineService.runRule(
-      candles, { initialCapital, feeBps, slippageBps, ruleJson: BUY_AND_HOLD_RULE },
+    const holding: IBacktestResult = await this.hold(candles, request);
+    const effectOn = ({ trades, metrics }: IBacktestResult, market: IFundedMarket): IFundingEffect => (
+      applyFunding({ trades, totalReturnPct: metrics.totalReturnPct }, market, request.initialCapital)
     );
-    const funding: TFundingReport = await this.findFunding(candles, request, result, holding);
+    const { market, error }: TFundedMarket = await this.findFundedMarket(candles, request.window);
+    const funding: TFundingReport = market
+      ? { strategy: effectOn(result, market), buyAndHold: effectOn(holding, market), error: null }
+      : { strategy: null, buyAndHold: null, error };
     return { ...result, buyAndHold: { metrics: holding.metrics, equity: holding.equity }, funding };
   }
 
+  /** Buying at the start and holding, on the account of the request. */
+  private hold(candles: Float64Array, { initialCapital, feeBps, slippageBps }: Omit<IEngineRuleParams, 'ruleJson'>): Promise<IBacktestResult> {
+    return this.engineService.runRule(candles, { initialCapital, feeBps, slippageBps, ruleJson: BUY_AND_HOLD_RULE });
+  }
+
   /** Never fails because of Hyperliquid: the report is worth reading without the funding. */
-  private async findFunding(
-    candles: Float64Array, { window, initialCapital }: IMarketRequest, result: IBacktestResult, holding: IBacktestResult,
-  ): Promise<TFundingReport> {
-    const begin: number = result.equity[0]!.time;
-    const end: number = result.equity[result.equity.length - 1]!.time + CANDLE_INTERVAL_MS[window.interval] / 1000;
+  private async findFundedMarket(candles: Float64Array, { coin, interval }: ICandleWindow): Promise<TFundedMarket> {
+    const begin: number = candles[0]!;
+    const end: number = closeOfLastCandle(candles, interval);
     try {
-      const rates: IFundingRate[] = await this.marketDataService.findFundingRates(window.coin, begin, end);
+      const rates: IFundingRate[] = await this.marketDataService.findFundingRates(coin, begin, end);
       const problem: string | null = missingFundingProblem(rates, begin, end);
-      if (problem !== null) return { strategy: null, buyAndHold: null, error: problem };
-      const effectOn = ({ trades, metrics }: IBacktestResult): IFundingEffect => (
-        applyFunding({ trades, totalReturnPct: metrics.totalReturnPct }, { candles, end, rates }, initialCapital)
-      );
-      return { strategy: effectOn(result), buyAndHold: effectOn(holding), error: null };
+      return problem === null ? { market: { candles, end, rates }, error: null } : { market: null, error: problem };
     } catch (error) {
       if (!(error instanceof MarketDataUnavailableError)) throw error;
-      return { strategy: null, buyAndHold: null, error: error.message };
+      return { market: null, error: error.message };
     }
+  }
+
+  /** The same amount put in every few days, next to the whole sum put in on the first day. */
+  async runDca({ window, amount, everyDays, feeBps, slippageBps }: IDcaRequest): Promise<IDcaReport> {
+    const candles: Float64Array = await this.marketDataService.findFlatCandles(window);
+    const unpriced: number = firstUnpricedCandle(candles);
+    if (unpriced !== -1) throw new InvalidUserValueError(`candle ${unpriced}: prices must be > 0`);
+    const end: number = closeOfLastCandle(candles, window.interval);
+    const cost: number = (feeBps + slippageBps) / 10_000;
+    const purchases: IPurchase[] = planPurchases(candles, amount, everyDays);
+    const invested: number = amount * purchases.length;
+    const atOnce: IPurchase[] = [{ index: 0, amount: invested }];
+    const { outcome: plan, curve }: IDcaRun = runPurchases(candles, purchases, cost, end);
+    const { outcome: lumpSum }: IDcaRun = runPurchases(candles, atOnce, cost, end);
+    const { market, error }: TFundedMarket = await this.findFundedMarket(candles, window);
+    const funding: TFundingReport = market
+      ? {
+        strategy: dcaFunding(market, purchases, cost, plan.finalValue),
+        buyAndHold: dcaFunding(market, atOnce, cost, lumpSum.finalValue),
+        error: null,
+      }
+      : { strategy: null, buyAndHold: null, error };
+    return { invested, purchases: purchases.length, plan, lumpSum, curve, funding };
   }
 
   /** The same rule on every coin, one by one: neither Hyperliquid nor the engine is asked in parallel. */
@@ -80,10 +108,12 @@ export class BacktestService {
     try {
       const candles: Float64Array = await this.marketDataService.findFlatCandles(request.window);
       const { metrics, equity }: IBacktestResult = await this.engineService.runRule(candles, request);
-      return isSolvent(equity) ? { coin, metrics, error: null } : { coin, metrics: null, error: WIPED_OUT };
+      if (!isSolvent(equity)) return { coin, metrics: null, holdingPct: null, error: WIPED_OUT };
+      const holding: IBacktestResult = await this.hold(candles, request);
+      return { coin, metrics, holdingPct: holding.metrics.totalReturnPct, error: null };
     } catch (error) {
       if (!isAboutThisCoin(error)) throw error;
-      return { coin, metrics: null, error: error.message };
+      return { coin, metrics: null, holdingPct: null, error: error.message };
     }
   }
 
@@ -94,7 +124,10 @@ export class BacktestService {
     for (const ruleJson of rulesJson) {
       runs.push(await this.tryRule(candles, { ...account, ruleJson }));
     }
-    return buildPortfolio(runs);
+    const portfolio: Omit<IPortfolio, 'buyAndHold'> = buildPortfolio(runs);
+    if (portfolio.combined === null) return { ...portfolio, buyAndHold: null };
+    const { metrics, equity }: IBacktestResult = await this.hold(candles, account);
+    return { ...portfolio, buyAndHold: { metrics, equity } };
   }
 
   private async tryRule(candles: Float64Array, params: IEngineRuleParams): Promise<TRuleRun> {
@@ -106,4 +139,9 @@ export class BacktestService {
       return { result: null, error: error.message };
     }
   }
+}
+
+/** Unix seconds. */
+function closeOfLastCandle(candles: Float64Array, interval: TCandleInterval): number {
+  return candles[candles.length - CANDLE_STRIDE]! + CANDLE_INTERVAL_MS[interval] / 1000;
 }

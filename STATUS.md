@@ -75,13 +75,13 @@ Sur un contrat perpétuel, acheteurs et vendeurs à découvert se versent chaque
 
 ### Comparer plusieurs actifs
 
-Une même règle peut être testée sur 2 à 10 actifs à la fois. L'écran « Comparer » affiche un tableau triable, le rendement médian et la part d'actifs gagnants. Un actif impossible à tester est signalé avec la raison, sans bloquer les autres.
+Une même règle peut être testée sur 2 à 10 actifs à la fois. L'écran « Comparer » affiche un tableau triable, le rendement médian, la part d'actifs gagnants et la part d'actifs où la règle a fait mieux qu'« acheter et garder ». Un actif impossible à tester est signalé avec la raison, sans bloquer les autres.
 
 L'écran rappelle un piège : choisir des actifs parce qu'ils sont très échangés aujourd'hui embellit le résultat.
 
 ### Combiner plusieurs stratégies
 
-De 2 à 10 stratégies peuvent être testées sur le même actif, une par une puis ensemble : dix approches sont prêtes à l'emploi, et on peut ajouter la sienne. L'écran « Combiner » partage le capital à parts égales, trace la courbe commune et montre à quel point les stratégies bougent en même temps (corrélation).
+De 2 à 10 stratégies peuvent être testées sur le même actif, une par une puis ensemble : dix approches sont prêtes à l'emploi, et on peut ajouter la sienne. L'écran « Combiner » partage le capital à parts égales, trace la courbe commune à côté d'« acheter et garder » et montre à quel point les stratégies bougent en même temps (corrélation).
 
 L'écran rappelle que des stratégies peu liées sur le passé peuvent quand même chuter ensemble.
 
@@ -90,6 +90,10 @@ L'écran rappelle que des stratégies peu liées sur le passé peuvent quand mê
 Toutes les périodes d'une règle sont raccourcies et allongées de 10, 20 et 30 %, puis testées sur le même actif. L'écran « Test robustness » montre le résultat d'origine, la médiane, le pire cas et la part de variantes encore gagnantes. Un résultat qui s'effondre quand une moyenne passe de 30 à 27 jours a sans doute été ajusté au passé. Une période laissée à sa valeur par défaut n'est pas testée.
 
 Le même écran teste aussi la règle, sans la changer, sur chaque moitié des dates, à côté de « acheter et garder ». Une règle qui ne gagne que sur une moitié doit peut-être son résultat au marché de ce moment-là.
+
+### Investir régulièrement
+
+L'écran « Invest regularly » rejoue des achats du même montant, tous les jours, toutes les semaines, toutes les 2 semaines ou tous les 30 jours, quel que soit le prix. Il montre l'argent versé, la valeur finale, le prix moyen payé, la pire perte par rapport à l'argent déjà versé et le rendement par an, où chaque achat compte depuis sa propre date. Le tout à côté de la même somme placée en une fois le premier jour.
 
 ### Ce qui rend le calcul sérieux
 

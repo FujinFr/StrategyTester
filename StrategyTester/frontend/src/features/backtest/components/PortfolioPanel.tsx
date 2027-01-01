@@ -25,7 +25,7 @@ const rowKey = ({ label }: RuleRow): string => label;
 const NO_TRADES: TradeDto[] = [];
 
 export default function PortfolioPanel({ portfolio, rules, market }: Props) {
-  const { combined, correlations }: PortfolioResponse = portfolio;
+  const { combined, correlations, buyAndHold }: PortfolioResponse = portfolio;
   const rows: RuleRow[] = portfolio.rules.map((result, index) => ({
     ...result, label: `${index + 1}. ${rules[index]?.name ?? UNNAMED_RULE}`, correlations: correlations[index] ?? [],
   }));
@@ -35,14 +35,14 @@ export default function PortfolioPanel({ portfolio, rules, market }: Props) {
       {combined && (
         <>
           <StatStrip>
-            <StatTile label="Return together" value={formatPercent(combined.metrics.totalReturnPct)} delta={combined.metrics.totalReturnPct} />
+            <StatTile label="Return together" value={formatPercent(combined.metrics.totalReturnPct)} delta={combined.metrics.totalReturnPct} hint={buyAndHold ? `Holding: ${formatPercent(buyAndHold.metrics.totalReturnPct)}` : undefined} />
             <StatTile label="Max drawdown together" value={formatPercent(combined.metrics.maxDDPct)} hint={`Alone, on average: ${formatPercent(averageDrawdown(portfolio.rules))}`} />
             <StatTile label="Sharpe together" value={formatNumber(combined.metrics.sharpe)} />
             <StatTile label="Average correlation" value={formatNumber(averageCorrelation(correlations))} hint="1: they move together, 0: unrelated, -1: opposite" />
             <StatTile label="Strategies tested" value={`${rows.length - failed.length} of ${rows.length}`} />
           </StatStrip>
           <Card title={`Capital on ${market.coin} (${market.interval} candles), split equally at the start`}>
-            <EquityChart equity={combined.equity} trades={NO_TRADES} />
+            <EquityChart equity={combined.equity} trades={NO_TRADES} buyAndHold={buyAndHold ?? undefined} line="These strategies" />
           </Card>
           <Alert severity="warning">
             Strategies that were barely correlated can still fall together tomorrow, above all when the whole market drops. Those rarely

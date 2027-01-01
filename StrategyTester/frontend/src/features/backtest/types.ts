@@ -133,14 +133,16 @@ export interface CompareRuleRequest extends Omit<RuleBacktestRequest, 'coin'> {
 
 /** The figures of a coin, or why it has none. */
 export type CoinResult =
-  | { coin: string, metrics: MetricsDto, error: null }
-  | { coin: string, metrics: null, error: string };
+  | { coin: string, metrics: MetricsDto, holdingPct: number, error: null }
+  | { coin: string, metrics: null, holdingPct: null, error: string };
 
 /** Mirror of ComparisonResponseDto: the summary covers the tested coins only, null when there is none. */
 export interface ComparisonResponse {
   coins: CoinResult[],
   medianReturnPct: number | null,
-  winningCoinsPct: number | null
+  winningCoinsPct: number | null,
+  /** Share of the tested coins on which the rule earned more than buying and holding. */
+  beatingHoldingPct: number | null
 };
 
 /** GET /api/market-data/coins, most traded first (mirror of CoinDto). */
@@ -168,5 +170,37 @@ export interface PortfolioResponse {
   /** Rule i against rule j, in [-1, 1]; null when it does not exist. */
   correlations: (number | null)[][],
   /** The capital split equally between the tested rules, never rebalanced; null when none was tested. */
-  combined: { metrics: Pick<MetricsDto, 'totalReturnPct' | 'maxDDPct' | 'sharpe'>, equity: EquityPoint[] } | null
+  combined: { metrics: Pick<MetricsDto, 'totalReturnPct' | 'maxDDPct' | 'sharpe'>, equity: EquityPoint[] } | null,
+  /** The whole capital in the coin; null with `combined`. */
+  buyAndHold: BuyAndHold | null
+};
+
+// ── Regular purchases ─────────────────────────────────────────────────────────
+
+/** POST /api/backtest/dca (mirror of DcaDto). */
+export interface DcaRequest extends Omit<MarketRequest, 'initialCapital'> {
+  /** Put in at each purchase, costs included. */
+  amount: number,
+  everyDays: number
+};
+
+/** Mirror of DcaOutcomeDto. */
+export interface DcaOutcome {
+  finalValue: number,
+  totalReturnPct: number,
+  /** Each purchase counted from its own date; null under 30 days. */
+  annualReturnPct: number | null,
+  /** Furthest below the money put in so far. */
+  worstLossPct: number,
+  averagePrice: number | null
+};
+
+/** Mirror of DcaResponseDto. In `funding`, `strategy` is the plan and `buyAndHold` the lump sum. */
+export interface DcaResponse {
+  invested: number,
+  purchases: number,
+  plan: DcaOutcome,
+  lumpSum: DcaOutcome,
+  curve: { time: number, invested: number, value: number }[],
+  funding: Funding
 };
