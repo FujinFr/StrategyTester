@@ -5,7 +5,7 @@ import type { SetURLSearchParams } from 'react-router-dom';
 
 /**
  * [status, setStatus]. `parse` turns the raw param into a known status (anything else, e.g. a hand-edited URL, means
- * "no filter"). `setStatus(undefined)` clears the param; the history entry is replaced, not stacked.
+ * "no filter"). `setStatus(undefined)` clears the param; the others of the page stay; the history entry is replaced, not stacked.
  */
 export function useStatusParam<S extends string>(
   parse: (value: string | null) => S | undefined,
@@ -14,7 +14,12 @@ export function useStatusParam<S extends string>(
   const [searchParams, setSearchParams]: [URLSearchParams, SetURLSearchParams] = useSearchParams();
   const status: S | undefined = parse(searchParams.get(param));
   const setStatus = useCallback(
-    (next: S | undefined) => setSearchParams(next === undefined ? {} : { [param]: next }, { replace: true }),
+    (next: S | undefined) => setSearchParams((current) => {
+      const changed = new URLSearchParams(current);
+      if (next === undefined) changed.delete(param);
+      else changed.set(param, next);
+      return changed;
+    }, { replace: true }),
     [setSearchParams, param],
   );
   return [status, setStatus];

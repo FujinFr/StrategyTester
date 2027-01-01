@@ -2,8 +2,8 @@
 // (a u64 does not fit a JS number); the PnL is a signed decimal string.
 import { ApiProperty } from '@nestjs/swagger';
 import {
-  EXIT_REASONS, POSITION_STATUSES, TRADE_SIDES, UNEVALUABLE_REASONS, type ExitReason, type PositionStatus, type TradeSide,
-  type UnevaluableReason,
+  EXIT_REASONS, PAPER_STRATEGIES, POSITION_STATUSES, TRADE_SIDES, UNEVALUABLE_REASONS, type ExitReason, type PaperStrategy,
+  type PositionStatus, type TradeSide, type UnevaluableReason,
 } from '../../../interfaces/memecoin.types';
 
 export class PositionDto {
@@ -12,6 +12,9 @@ export class PositionDto {
 
   @ApiProperty({ description: 'Base58 address of the token mint the position is on' })
   mint: string;
+
+  @ApiProperty({ enum: PAPER_STRATEGIES, description: 'The simulated portfolio the position belongs to' })
+  strategy: PaperStrategy;
 
   @ApiProperty({ enum: POSITION_STATUSES, description: 'open, closed, or unevaluable when no price could be computed (never a price of 0)' })
   status: PositionStatus;

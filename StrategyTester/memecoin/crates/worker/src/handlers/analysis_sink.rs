@@ -103,6 +103,7 @@ fn new_token(event: &NewTokenEvent, received_at: DateTime<Utc>) -> Option<NewTok
         curve: event.bonding_curve.clone()?,
         creator: event.creator.parse::<Address>().ok()?.to_bytes(),
         created_at: received_at.timestamp().try_into().ok()?,
+        is_mayhem: event.is_mayhem,
     })
 }
 

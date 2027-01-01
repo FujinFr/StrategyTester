@@ -20,6 +20,12 @@ describe('useStatusParam', () => {
     expect(setup('/p').result.current.param[0]).toBeUndefined();
   });
 
+  it('setStatus leaves the other params of the page alone', () => {
+    const { result } = setup('/p?strategy=filtered&status=closed');
+    act(() => result.current.param[1](undefined));
+    expect(result.current.location.search).toBe('?strategy=filtered');
+  });
+
   it('setStatus writes the param; undefined clears it', () => {
     const { result } = setup('/p');
     act(() => result.current.param[1]('open'));

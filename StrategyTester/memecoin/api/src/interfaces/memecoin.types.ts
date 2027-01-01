@@ -25,6 +25,9 @@ export type WalletTradeKind = (typeof WALLET_TRADE_KINDS)[number];
 // Paper trading (spec §11). `unevaluable` is a status, never a price of 0: no price is ever invented.
 export const POSITION_STATUSES = ['open', 'closed', 'unevaluable'] as const;
 export type PositionStatus = (typeof POSITION_STATUSES)[number];
+/** The simulated portfolios, each with its own results: `baseline` buys every new token, `filtered` the ones the filters approve. */
+export const PAPER_STRATEGIES = ['baseline', 'filtered'] as const;
+export type PaperStrategy = (typeof PAPER_STRATEGIES)[number];
 export const EXIT_REASONS = ['takeProfit', 'stopLoss', 'maxDuration', 'manual', 'unevaluable'] as const;
 export type ExitReason = (typeof EXIT_REASONS)[number];
 /** Why a bought position has no exit price. `curveComplete` = graduated: often a winner, so it is counted apart. */

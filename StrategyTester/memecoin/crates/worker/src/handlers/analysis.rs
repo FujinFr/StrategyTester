@@ -8,6 +8,9 @@
 //!                              └── History ◄── measures ──► filters ──► score ──► `tokenassessments`
 //! ```
 //!
+//! An approved token is also bought by the simulator, before the write: a slow database must not date the buy
+//! from a price already gone.
+//!
 //! The paid calls have their own share of the monthly credits. Past it, the verdicts go on with the
 //! curve alone: the measures are missing, so the token is quarantined, never approved.
 
@@ -16,14 +19,15 @@ use std::time::Duration;
 
 use backon::Retryable;
 use chrono::Utc;
-use memecoin_core::{CurveState, Measured};
+use memecoin_core::{CurveState, Measured, TokenObservation};
 use tokio::sync::{Semaphore, mpsc};
 use tokio::task::{JoinError, JoinSet};
-use tokio::time::{MissedTickBehavior, timeout};
+use tokio::time::{Interval, MissedTickBehavior, timeout};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 
 use super::analysis_sink::AnalysisEvent;
+use super::filtered_buys::FilteredBuys;
 use crate::integrations::solana_rpc::{ChainReader, MINT_CREDITS, PAGE_CREDITS, Page, RpcFailure};
 use crate::repositories::AssessmentStorage;
 use crate::services::{
@@ -59,24 +63,26 @@ pub async fn run_analysis<C, S>(
     config: AnalysisConfig,
     chain: C,
     store: S,
+    buys: Option<FilteredBuys>,
     mut events: mpsc::Receiver<AnalysisEvent>,
     cancel: &CancellationToken,
 ) where
     C: ChainReader + Send + Sync + 'static,
     S: AssessmentStorage + Send + Sync + 'static,
 {
-    let mut watchlist = Watchlist::new(config.schedule, config.max_tokens);
+    let mut watchlist: Watchlist = Watchlist::new(config.schedule, config.max_tokens);
     let analyst = Arc::new(Analyst {
         chain,
         store,
+        buys,
         rules: config.rules,
         meter: Mutex::new(CreditMeter::new(config.monthly_credits, 100)),
         readers: Semaphore::new(READERS),
     });
     let mut verdicts: JoinSet<(String, History)> = JoinSet::new();
-    let mut ticks = tokio::time::interval(TICK);
+    let mut ticks: Interval = tokio::time::interval(TICK);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    let mut summary = tokio::time::interval(SUMMARY_EVERY);
+    let mut summary: Interval = tokio::time::interval(SUMMARY_EVERY);
     loop {
         tokio::select! {
             () = cancel.cancelled() => return,
@@ -126,6 +132,8 @@ fn take_back(watchlist: &mut Watchlist, verdict: Result<(String, History), JoinE
 struct Analyst<C, S> {
     chain: C,
     store: S,
+    /// `None`: paper trading is off.
+    buys: Option<FilteredBuys>,
     rules: Rules,
     meter: Mutex<CreditMeter>,
     readers: Semaphore,
@@ -150,10 +158,15 @@ impl<C: ChainReader, S: AssessmentStorage> Analyst<C, S> {
         }
         // after the last measure: one dated after `now` would be refused
         let now: u64 = unix_now();
-        let observation = history.observe(&token, curve, now);
+        let observation: TokenObservation = history.observe(&token, curve, now);
         let assessment: Assessment =
             self.rules
                 .judge(token.mint.clone(), observation, now, is_final);
+        if let Some(buys) = &self.buys
+            && !history.is_bought
+        {
+            history.is_bought = buys.buy(&token, &assessment).await;
+        }
         self.save(&assessment).await;
         (token.mint, history)
     }

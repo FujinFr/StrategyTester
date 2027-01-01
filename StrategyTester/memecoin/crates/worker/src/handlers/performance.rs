@@ -10,11 +10,11 @@ use tracing::{info, warn};
 
 use crate::repositories::MongoPerformanceStore;
 
-/// Time between two reports. Each one reads every stored position again.
+/// Time between two refreshes. Each one reads every stored position again.
 pub const PERFORMANCE_EVERY: Duration = Duration::from_secs(5 * 60);
 
-/// Refreshes the report at the start, then every [`PERFORMANCE_EVERY`], until `cancel`. A failure is
-/// logged and the previous report stays: its `computedAt` tells its age.
+/// Refreshes the reports at the start, then every [`PERFORMANCE_EVERY`], until `cancel`. A failure is
+/// logged and the previous ones stay: their `computedAt` tells their age.
 pub async fn run_performance(
     store: MongoPerformanceStore,
     initial_capital_lamports: NonZeroU64,
@@ -32,12 +32,17 @@ pub async fn run_performance(
             refreshed = store.refresh(initial_capital_lamports, Utc::now()) => refreshed,
         };
         match refreshed {
-            Ok(report) => info!(
-                closed = report.closed_positions,
-                net_pnl_lamports = %report.net_pnl_lamports,
-                unreadable = report.unreadable_positions,
-                "paper results updated"
-            ),
+            Ok(reports) => {
+                for report in reports {
+                    info!(
+                        strategy = %report.id,
+                        closed = report.closed_positions,
+                        net_pnl_lamports = %report.net_pnl_lamports,
+                        unreadable = report.unreadable_positions,
+                        "paper results updated"
+                    );
+                }
+            }
             Err(e) => warn!(error = %e, "paper results not updated"),
         }
     }

@@ -1,13 +1,18 @@
 use std::collections::VecDeque;
 
 use memecoin_core::curve::{INITIAL_VIRTUAL_TOKEN_RESERVES, TOKEN_TOTAL_SUPPLY};
-use memecoin_core::{Authorities, CurveState, Measured, Side, Status, Trade};
+use memecoin_core::{Authorities, CurveState, Measured, Side, Status, Trade, ValidPaperConfig};
 use mongodb::error::Error;
+use tokio::task::JoinHandle;
 
 use super::super::analysis_sink::analysis_channel;
+use super::super::curve_feed::{FollowRequest, start_channel};
+use super::super::filtered_buys::FILTERED_REASON;
+use super::super::signal_sink::signal_channel;
 use super::*;
 use crate::integrations::pumpfun::TradeEvent;
 use crate::integrations::solana_rpc::{MintAccount, Position};
+use crate::models::PaperStrategy;
 
 const MINT: &str = "MINT";
 
@@ -115,14 +120,28 @@ fn curve(sol: u64, observed_at: u64) -> AnalysisEvent {
     }
 }
 
-/// Launches a token 100 s old, sends its curve, and returns its first verdict.
 async fn first_verdict(chain: FakeChain, sol: u64, monthly_credits: u64) -> Assessment {
+    verdicts(chain, sol, monthly_credits, Some(false), None, 1)
+        .await
+        .remove(0)
+}
+
+/// Launches a token 100 s old, sends its curve, and returns its first `count` verdicts.
+async fn verdicts(
+    chain: FakeChain,
+    sol: u64,
+    monthly_credits: u64,
+    is_mayhem: Option<bool>,
+    buys: Option<FilteredBuys>,
+    count: usize,
+) -> Vec<Assessment> {
     let created_at = unix_now() - 100;
     let token = NewToken {
         mint: MINT.into(),
         curve: "CURVE".into(),
         creator: [1; 32],
         created_at,
+        is_mayhem,
     };
     let (sender, events) = analysis_channel(8);
     sender.send(AnalysisEvent::Launched(token));
@@ -142,14 +161,107 @@ async fn first_verdict(chain: FakeChain, sol: u64, monthly_credits: u64) -> Asse
     let verdicts = store.clone();
     let stop = cancel.clone();
     let task = tokio::spawn(async move {
-        run_analysis(config, chain, store, events, &stop).await;
+        run_analysis(config, chain, store, buys, events, &stop).await;
     });
-    while verdicts.0.lock().unwrap().is_empty() {
+    while verdicts.0.lock().unwrap().len() < count {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     cancel.cancel();
     task.await.unwrap();
-    verdicts.0.lock().unwrap().remove(0)
+    std::mem::take(&mut *verdicts.0.lock().unwrap())
+}
+
+/// A chain on which [`trades`] make the token healthy.
+fn healthy_chain() -> FakeChain {
+    let chain = FakeChain::default();
+    let all = trades(unix_now() - 100);
+    chain.pages.lock().unwrap().push_back(page(&all, None));
+    chain
+}
+
+/// A feed that gives these answers in turn, then says what it was asked.
+fn feed(
+    mut requests: mpsc::Receiver<FollowRequest>,
+    answers: &'static [bool],
+) -> JoinHandle<Vec<(String, Duration)>> {
+    tokio::spawn(async move {
+        let mut asked = Vec::new();
+        while let Some(request) = requests.recv().await {
+            let FollowRequest::Extend {
+                mint,
+                during,
+                answer,
+            } = request
+            else {
+                panic!("the analysis starts no follow-up");
+            };
+            answer.send(answers[asked.len()]).unwrap();
+            asked.push((mint, during));
+        }
+        asked
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_approved_token_is_bought_once_and_followed_until_its_sale() {
+    let (signals, mut bought) = signal_channel(8);
+    let (tracker, requests) = start_channel(8);
+    let feed = feed(requests, &[true]);
+    let buys = FilteredBuys::new(signals, tracker, &ValidPaperConfig::default());
+    let given = verdicts(healthy_chain(), 10, 1_000_000, Some(false), Some(buys), 2).await;
+    let signal = bought.try_recv().unwrap();
+    assert_eq!((signal.mint.as_str(), signal.at), (MINT, given[0].at));
+    assert_eq!(signal.strategy, PaperStrategy::Filtered);
+    assert_eq!(signal.reasons, [FILTERED_REASON]);
+    assert_eq!(
+        feed.await.unwrap(),
+        [(MINT.to_owned(), Duration::from_secs(190))]
+    );
+    assert_eq!(given[1].filters.status, Status::EligiblePaper);
+    assert!(
+        bought.try_recv().is_err(),
+        "approved again, not bought again"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_token_whose_curve_is_not_followed_is_not_bought_but_asked_again() {
+    let (signals, mut bought) = signal_channel(8);
+    let (tracker, requests) = start_channel(8);
+    let feed = feed(requests, &[false, true]);
+    let buys = FilteredBuys::new(signals, tracker, &ValidPaperConfig::default());
+    let given = verdicts(healthy_chain(), 10, 1_000_000, Some(false), Some(buys), 2).await;
+    assert_eq!(bought.try_recv().unwrap().at, given[1].at);
+    assert_eq!(feed.await.unwrap().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_silent_feed_or_a_lost_signal_buys_nothing_and_blocks_no_verdict() {
+    let (signals, mut bought) = signal_channel(8);
+    let (tracker, _never_answered) = start_channel(8);
+    let buys = FilteredBuys::new(signals, tracker, &ValidPaperConfig::default());
+    verdicts(healthy_chain(), 10, 1_000_000, Some(false), Some(buys), 2).await;
+    assert!(bought.try_recv().is_err());
+
+    let (signals, bought) = signal_channel(8);
+    drop(bought);
+    let (tracker, requests) = start_channel(8);
+    let feed = feed(requests, &[true, true]);
+    let buys = FilteredBuys::new(signals, tracker, &ValidPaperConfig::default());
+    verdicts(healthy_chain(), 10, 1_000_000, Some(false), Some(buys), 2).await;
+    assert_eq!(feed.await.unwrap().len(), 2, "not taken as bought");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_token_not_approved_or_maybe_mayhem_is_not_bought() {
+    for (sol, is_mayhem) in [(1, Some(false)), (10, Some(true)), (10, None)] {
+        let (signals, mut bought) = signal_channel(8);
+        let (tracker, mut follows) = start_channel(8);
+        let buys = FilteredBuys::new(signals, tracker, &ValidPaperConfig::default());
+        verdicts(healthy_chain(), sol, 1_000_000, is_mayhem, Some(buys), 1).await;
+        assert!(bought.try_recv().is_err(), "{sol} SOL, {is_mayhem:?}");
+        assert!(follows.try_recv().is_err());
+    }
 }
 
 #[tokio::test(start_paused = true)]

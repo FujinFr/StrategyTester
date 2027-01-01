@@ -6,7 +6,7 @@ import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
 import { mongo, Types, type Connection, type Model } from 'mongoose';
 import request from 'supertest';
-import { POSITION_STATUSES, type PositionStatus } from '../../src/interfaces/memecoin.types';
+import { POSITION_STATUSES, type PaperStrategy, type PositionStatus } from '../../src/interfaces/memecoin.types';
 import { PaperPerformance } from '../../src/modules/paper/entities/paper-performance.entity';
 import { PaperPosition } from '../../src/modules/paper/entities/paper-position.entity';
 import { PaperTrade } from '../../src/modules/paper/entities/paper-trade.entity';
@@ -26,6 +26,15 @@ const BULK = 300; // older positions, all unevaluable: enough rows for the query
 
 /** A valid Solana address, distinct for every n (32 bytes filled with n, base58-encoded). */
 const mintOf = (n: number): string => getAddressDecoder().decode(new Uint8Array(32).fill(n));
+
+/** The positions of the filtered strategy: newer than every other one, +5 realized. */
+const FILTERED = [
+  { mint: mintOf(210), status: 'open' as const, entrySolLamports: '100' },
+  { mint: mintOf(211), status: 'closed' as const, entrySolLamports: '100', exitSolLamports: '105', exitReason: 'takeProfit' as const },
+].map((position, n) => ({
+  ...position, strategy: 'filtered' as const, openedAt: new Date(T0 + (20 + n) * HOUR_MS),
+  signalAt: new Date(T0 + (20 + n) * HOUR_MS - LATENCY_MS), tokensQty: '1', decisionReasons: ['filtered'],
+}));
 
 interface PageBody { items: Array<Record<string, unknown>>; nextCursor: string | null }
 interface Fixture { _id: Types.ObjectId; mint: string; status: PositionStatus; openedAt: Date }
@@ -81,6 +90,8 @@ if (!docker) {
       const status: PositionStatus = i >= 25 ? 'closed' : POSITION_STATUSES[i % 3]!;
       const base = {
         mint: mintOf(i + 1),
+        // one in two was written before the strategies had a name: both belong to the baseline
+        ...(i % 2 === 0 ? { strategy: 'baseline' as const } : {}),
         status,
         openedAt: new Date(T0 + Math.floor(i / 4) * HOUR_MS),
         signalAt: new Date(T0 + Math.floor(i / 4) * HOUR_MS - LATENCY_MS),
@@ -100,6 +111,8 @@ if (!docker) {
       entrySolLamports: '1', tokensQty: '1', decisionReasons: ['bulk'], exitReason: 'unevaluable' as const,
     }));
     const created = await Positions.insertMany([...docs, ...bulk]);
+    // of the other strategy: must never show up in a question about the baseline, the default one
+    await Positions.insertMany(FILTERED);
     expectedOrder = created
       .map((p) => ({ _id: p._id as Types.ObjectId, mint: p.mint, status: p.status, openedAt: p.openedAt }))
       .sort((a, b) => b.openedAt.getTime() - a.openedAt.getTime() || (a._id.toHexString() < b._id.toHexString() ? 1 : -1));
@@ -125,8 +138,8 @@ if (!docker) {
 
   it('declares and builds the keyset indexes of the list and the trade lookup (syncIndexes at boot)', async () => {
     const positionIndexes = await Positions.collection.indexes();
-    expect(positionIndexes).toContainEqual(expect.objectContaining({ key: { openedAt: -1, _id: -1 } }));
-    expect(positionIndexes).toContainEqual(expect.objectContaining({ key: { status: 1, openedAt: -1, _id: -1 } }));
+    expect(positionIndexes).toContainEqual(expect.objectContaining({ key: { strategy: 1, openedAt: -1, _id: -1 } }));
+    expect(positionIndexes).toContainEqual(expect.objectContaining({ key: { strategy: 1, status: 1, openedAt: -1, _id: -1 } }));
     expect(positionIndexes).toContainEqual(expect.objectContaining({ key: { mint: 1, signalAt: 1 }, unique: true }));
     const tradeIndexes = await Trades.collection.indexes();
     expect(tradeIndexes).toContainEqual(expect.objectContaining({ key: { positionId: 1, at: 1, _id: 1 } }));
@@ -172,12 +185,22 @@ if (!docker) {
       }
     });
 
+    it('serves the filtered strategy apart, and says which one a position belongs to', async () => {
+      const filtered = (await get(`${POSITIONS_URL}?strategy=filtered`)).body as PageBody;
+      expect(filtered.items.map((item) => [item.mint, item.strategy])).toEqual([[mintOf(211), 'filtered'], [mintOf(210), 'filtered']]);
+      const open = (await get(`${POSITIONS_URL}?strategy=filtered&status=open`)).body as PageBody;
+      expect(open.items.map((item) => item.mint)).toEqual([mintOf(210)]);
+      const baseline = (await get(`${POSITIONS_URL}?strategy=baseline&limit=27`)).body as PageBody;
+      expect(new Set(baseline.items.map((item) => item.strategy))).toEqual(new Set(['baseline']));
+    });
+
     it('serves the documented shape: ISO dates, exact string amounts, null when absent, no internal field', async () => {
       const closedHuge = ((await get(`${POSITIONS_URL}?status=closed&limit=200`)).body as PageBody).items
         .find((item) => item.id === positionWithTrades._id.toHexString())!;
       expect(closedHuge).toEqual({
         id: positionWithTrades._id.toHexString(),
         mint: positionWithTrades.mint,
+        strategy: 'baseline',
         status: 'closed',
         openedAt: positionWithTrades.openedAt.toISOString(),
         closedAt: new Date(T0 + 7 * HOUR_MS).toISOString(),
@@ -211,13 +234,13 @@ if (!docker) {
         expect([cursor.length, res.status]).toEqual([cursor.length, 400]);
         expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
       }
-      for (const query of ['status=moon', 'status=', 'limit=0', 'limit=201', 'limit=abc', 'limit=1.5', 'status=open&status=closed']) {
+      for (const query of ['strategy=moon', 'strategy=', 'status=moon', 'status=', 'limit=0', 'limit=201', 'limit=abc', 'limit=1.5', 'status=open&status=closed']) {
         expect([query, (await get(`${POSITIONS_URL}?${query}`)).status]).toEqual([query, 400]);
       }
       expect((await get(`${POSITIONS_URL}?cursor=${goodCursor}`)).status).toBe(200); // control: a real cursor passes
     });
 
-    it.each([undefined, 'closed'])('reads a page on one index scan, no in-memory sort (status %s)', async (status) => {
+    it.each([undefined, 'closed'])('reads a page on the index alone, no in-memory sort (status %s)', async (status) => {
       const connection = app.get<Connection>(getConnectionToken());
       const query = `limit=5${status ? `&status=${status}` : ''}`;
       const cursor = ((await get(`${POSITIONS_URL}?${query}`)).body as PageBody).nextCursor!;
@@ -292,14 +315,14 @@ if (!docker) {
     const dec = (text: string): Types.Decimal128 => Types.Decimal128.fromString(text);
     const computedAt = new Date(T0);
     // What the Rust worker writes: 64-bit integers and an explicit null for a ratio that does not exist.
-    const report = {
-      _id: 'all', computedAt, initialCapitalLamports: dec('10000000000'),
+    const reportOf = (strategy: PaperStrategy) => ({
+      _id: strategy, computedAt, initialCapitalLamports: dec('10000000000'),
       openPositions: Long.fromNumber(2), closedPositions: Long.fromNumber(3), graduatedPositions: Long.fromNumber(1),
       unpricedPositions: Long.fromNumber(4), unreadablePositions: Long.fromNumber(0), wins: Long.fromNumber(1), losses: Long.fromNumber(2),
       netPnlLamports: dec('-9007199254740993'), winRateBps: Long.fromNumber(3333), expectancyLamports: dec('-3002399751580331'),
       profitFactorBps: null, maxDrawdownLamports: dec('0'), maxDrawdownBps: Long.fromNumber(0), peakExposureLamports: dec(U64_MAX),
       unresolvedLamports: dec('500000000'), isSampleTooSmall: true, minClosedPositions: Long.fromNumber(100),
-    };
+    });
 
     it('answers 404 problem+json before the first report', async () => {
       const res = await get(PERFORMANCE_URL);
@@ -309,7 +332,7 @@ if (!docker) {
 
     it('serves the report of the worker: exact signed strings, numbers, null for a missing ratio, no internal field', async () => {
       const reports = app.get<Model<PaperPerformance>>(getModelToken(PaperPerformance.name)).collection;
-      await reports.insertOne(report as never);
+      await reports.insertOne(reportOf('baseline') as never);
       try {
         const res = await get(PERFORMANCE_URL);
         expect(res.status).toBe(200);
@@ -320,6 +343,10 @@ if (!docker) {
           maxDrawdownLamports: '0', maxDrawdownBps: 0, peakExposureLamports: U64_MAX, unresolvedLamports: '500000000',
           isSampleTooSmall: true, minClosedPositions: 100,
         });
+        expect((await get(`${PERFORMANCE_URL}?strategy=filtered`)).status).toBe(404); // never the report of another strategy
+        await reports.insertOne({ ...reportOf('filtered'), wins: Long.fromNumber(7) } as never);
+        expect((await get(`${PERFORMANCE_URL}?strategy=filtered`)).body).toMatchObject({ wins: 7 });
+        expect((await get(`${PERFORMANCE_URL}?strategy=moon`)).status).toBe(400);
       } finally {
         await reports.deleteMany({});
       }
@@ -343,6 +370,14 @@ if (!docker) {
       });
       // control: a floating-point sum of the same amounts is not this value, so the exact string proves the BigInt sum
       expect(String(BigInt(Number(U64_MAX) + 80 - 1))).not.toBe('18446744073709551693');
+    });
+
+    it('gives each strategy its own PnL and counts, from the same initial capital', async () => {
+      const res = await get(`${PORTFOLIO_URL}?strategy=filtered`);
+      expect(res.body).toMatchObject({
+        initialCapitalLamports: '10000000000', realizedPnlLamports: '5', openPositions: 1, closedPositions: 1, unevaluablePositions: 0,
+      });
+      expect((await get(`${PORTFOLIO_URL}?strategy=moon`)).status).toBe(400);
     });
 
     it('never counts an unevaluable position in the PnL, whatever amount it carries', async () => {

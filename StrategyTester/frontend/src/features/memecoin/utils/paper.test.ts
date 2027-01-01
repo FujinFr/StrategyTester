@@ -3,7 +3,7 @@ import { formatSignedSol, mergePositionPages, parsePositionStatus, portfolioPath
 import type { PositionDto } from '../types';
 
 const position = (id: string): PositionDto => ({
-  id, mint: 'M', status: 'closed', openedAt: '2026-12-01T00:00:00.000Z', closedAt: null, entrySolLamports: '100000000',
+  id, mint: 'M', strategy: 'baseline', status: 'closed', openedAt: '2026-12-01T00:00:00.000Z', closedAt: null, entrySolLamports: '100000000',
   tokensQty: '1', exitSolLamports: null, exitReason: null, unevaluableReason: null, decisionReasons: [],
 });
 
@@ -51,7 +51,9 @@ describe('paper utils', () => {
 
   it('portfolioPath: the filter the user came from, else the bare page', () => {
     expect(portfolioPath({ status: 'closed' })).toBe('/memecoin/portfolio?status=closed');
-    expect(portfolioPath({ status: 'bogus' })).toBe('/memecoin/portfolio');
+    expect(portfolioPath({ strategy: 'filtered', status: 'closed' })).toBe('/memecoin/portfolio?strategy=filtered&status=closed');
+    expect(portfolioPath({ strategy: 'filtered' })).toBe('/memecoin/portfolio?strategy=filtered');
+    expect(portfolioPath({ strategy: 3, status: 'bogus' })).toBe('/memecoin/portfolio');
     expect(portfolioPath(null)).toBe('/memecoin/portfolio');
     expect(portfolioPath('closed')).toBe('/memecoin/portfolio');
   });

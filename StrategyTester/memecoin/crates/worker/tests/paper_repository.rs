@@ -17,7 +17,7 @@ use memecoin_core::{
     CurveState, ExitReason, Fill, Leg, PaperOutcome, Unevaluable, ValidPaperConfig,
 };
 use memecoin_worker::handlers::PaperDesk;
-use memecoin_worker::models::PaperPerformanceDoc;
+use memecoin_worker::models::{PaperPerformanceDoc, PaperStrategy};
 use memecoin_worker::repositories::{
     MongoCurveReader, MongoPaperStore, MongoPerformanceStore, MongoSnapshotWriter, PaperSignal,
     PaperStorage, PaperStoreError, SaveOutcome, unique_paper_indexes_exist,
@@ -48,6 +48,7 @@ async fn scratch_database(test: &str) -> Database {
 fn signal() -> PaperSignal {
     PaperSignal {
         mint: MINT.into(),
+        strategy: PaperStrategy::Baseline,
         at: SIGNAL_AT,
         reasons: vec!["new token".into()],
     }
@@ -293,7 +294,7 @@ async fn two_signals_on_one_token_are_two_positions() {
 
 #[tokio::test]
 #[ignore = "needs MONGODB_TEST_URI"]
-async fn only_the_open_positions_are_given_back() {
+async fn only_the_open_positions_are_given_back_with_their_strategy() {
     let db = scratch_database("paperopen").await;
     let store = MongoPaperStore::new(&db);
     store.save(&signal(), &open()).await.unwrap();
@@ -307,7 +308,13 @@ async fn only_the_open_positions_are_given_back() {
         .insert_one(doc! { "mint": "bad", "status": "open" })
         .await
         .unwrap();
-    assert_eq!(store.open_signals().await.unwrap(), [signal()]);
+    let filtered = PaperSignal {
+        mint: "filtered".into(),
+        strategy: PaperStrategy::Filtered,
+        ..signal()
+    };
+    store.save(&filtered, &open()).await.unwrap();
+    assert_eq!(store.open_signals().await.unwrap(), [signal(), filtered]);
     db.drop().await.unwrap();
 }
 
@@ -385,7 +392,7 @@ async fn the_reader_returns_the_points_of_the_token_in_the_window_in_order() {
 
 #[tokio::test]
 #[ignore = "needs MONGODB_TEST_URI"]
-async fn the_report_covers_every_stored_position_and_is_replaced() {
+async fn each_strategy_has_its_report_over_its_positions_and_it_is_replaced() {
     let db = scratch_database("paperreport").await;
     let store = MongoPaperStore::new(&db);
     let results = MongoPerformanceStore::new(&db);
@@ -393,7 +400,11 @@ async fn the_report_covers_every_stored_position_and_is_replaced() {
     let now: DateTime<Utc> = Utc.timestamp_opt(1_800_001_000, 0).unwrap();
 
     let empty = results.refresh(capital, now).await.unwrap();
-    assert_eq!((empty.closed_positions, empty.win_rate_bps), (0, None));
+    assert_eq!(empty.len(), 2);
+    assert_eq!(
+        (empty[0].closed_positions, empty[0].win_rate_bps),
+        (0, None)
+    );
 
     for (mint, outcome) in [("A", open()), ("B", closed()), ("C", unevaluable())] {
         let signal = PaperSignal {
@@ -406,7 +417,29 @@ async fn the_report_covers_every_stored_position_and_is_replaced() {
         .insert_one(doc! { "mint": "bad", "status": "closed" })
         .await
         .unwrap();
-    let report = results.refresh(capital, now).await.unwrap();
+    let filtered = PaperSignal {
+        mint: "D".into(),
+        strategy: PaperStrategy::Filtered,
+        ..signal()
+    };
+    store.save(&filtered, &closed()).await.unwrap();
+    // Written before the strategies had a name: one of the baseline's.
+    db.collection::<Document>("paperpositions")
+        .update_one(doc! { "mint": "B" }, doc! { "$unset": { "strategy": "" } })
+        .await
+        .unwrap();
+    let mut reports = results.refresh(capital, now).await.unwrap();
+    let of_filtered: PaperPerformanceDoc = reports.remove(1);
+    assert_eq!(
+        (
+            of_filtered.id.as_str(),
+            of_filtered.open_positions,
+            of_filtered.closed_positions,
+            of_filtered.unreadable_positions,
+        ),
+        ("filtered", 0, 1, 0)
+    );
+    let report = reports.remove(0);
     assert_eq!(
         (
             report.open_positions,
@@ -421,9 +454,9 @@ async fn the_report_covers_every_stored_position_and_is_replaced() {
     assert_eq!(report.peak_exposure_lamports.to_string(), "200000000");
     assert_eq!(report.unresolved_lamports.to_string(), "100000000");
 
-    assert_eq!(count(&db, "paperperformances").await, 1);
+    assert_eq!(count(&db, "paperperformances").await, 2);
     let reports = db.collection::<PaperPerformanceDoc>("paperperformances");
-    let stored = reports.find_one(doc! { "_id": "all" }).await.unwrap();
+    let stored = reports.find_one(doc! { "_id": "baseline" }).await.unwrap();
     assert_eq!(stored, Some(report));
     db.drop().await.unwrap();
 }

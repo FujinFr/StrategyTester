@@ -134,6 +134,9 @@ export interface OpportunityPageDto {
 // Mirrors of the paper-trading DTOs of memecoin/api (src/modules/paper/dto/paper-response.dto.ts).
 // Lamport and token amounts are u64 decimal STRINGS; a PnL is a SIGNED decimal string.
 
+/** Mirror of memecoin/api PAPER_STRATEGIES: `baseline` buys every new token, `filtered` the ones the filters approve. */
+export const PAPER_STRATEGIES = ['baseline', 'filtered'] as const;
+export type PaperStrategy = (typeof PAPER_STRATEGIES)[number];
 /** Mirror of memecoin/api POSITION_STATUSES. */
 export const POSITION_STATUSES = ['open', 'closed', 'unevaluable'] as const;
 export type PositionStatus = (typeof POSITION_STATUSES)[number];
@@ -148,6 +151,7 @@ export type TradeSide = 'buy' | 'sell';
 export interface PositionDto {
   id: string;
   mint: string;
+  strategy: PaperStrategy;
   status: PositionStatus;
   /** ISO 8601 instant of the simulated entry. */
   openedAt: string;

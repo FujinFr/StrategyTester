@@ -1,7 +1,7 @@
 //! Between the ingestion and the paper loop: every new token with a curve is a signal to buy.
 //!
 //! Buying everything is not a strategy: it is the baseline the filters will be compared with, and
-//! it exercises the whole chain. A filtered signal will replace [`signal_for`] only.
+//! it exercises the whole chain. The filtered strategy sends its own signals (`filtered_buys`).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -11,6 +11,7 @@ use tokio::sync::mpsc;
 use tracing::warn;
 
 use crate::integrations::pumpportal::NewTokenEvent;
+use crate::models::PaperStrategy;
 use crate::repositories::{PaperSignal, RecordOutcome, SinkError, TokenSink};
 
 /// Signals waiting for the paper loop. It empties the queue at every tick (a few seconds).
@@ -35,11 +36,14 @@ pub fn signal_channel(capacity: usize) -> (SignalSender, mpsc::Receiver<PaperSig
 }
 
 impl SignalSender {
-    fn send(&self, signal: PaperSignal) {
-        if let Err(e) = self.queue.try_send(signal) {
-            let so_far: u64 = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
-            warn!(error = %e, so_far, "paper signal lost");
-        }
+    /// Never waits. `false`: the queue is full or closed, the signal is lost.
+    pub(super) fn send(&self, signal: PaperSignal) -> bool {
+        let Err(e) = self.queue.try_send(signal) else {
+            return true;
+        };
+        let so_far: u64 = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
+        warn!(error = %e, so_far, "paper signal lost");
+        false
     }
 
     pub fn dropped(&self) -> u64 {
@@ -84,6 +88,7 @@ fn signal_for(event: &NewTokenEvent, received_at: DateTime<Utc>) -> Option<Paper
     event.bonding_curve.as_ref()?;
     Some(PaperSignal {
         mint: event.mint.clone(),
+        strategy: PaperStrategy::Baseline,
         at: u64::try_from(received_at.timestamp_millis())
             .ok()?
             .div_ceil(1_000),

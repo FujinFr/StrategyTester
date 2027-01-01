@@ -4,7 +4,7 @@
 //!
 //! ```text
 //!  ingestion ──TrackerHandle::start (try_send, never waits)──► requests (mpsc 256)
-//!                                                                  │
+//!  filtered buys ──TrackerHandle::extend─────────────────────────►─┤
 //!    cancel ─►┐                       ┌────────────────────────────┘
 //!   request ─►│  select! (biased)     ▼                    Action::Write
 //!  deadline ─►├──► Tracker ──────────────────────────────────────────► SnapshotWriter
@@ -32,8 +32,8 @@ use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use futures_util::{SinkExt, StreamExt};
-use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TrySendError;
+use tokio::sync::{mpsc, oneshot};
 use tokio::time::{sleep_until, timeout};
 use tokio_tungstenite::tungstenite::{Bytes, Error as SocketError, Message};
 use tokio_util::sync::CancellationToken;
@@ -62,6 +62,8 @@ pub const WRITE_QUEUE: usize = 1024;
 pub const PING_EVERY: Duration = Duration::from_secs(15);
 /// A ping unanswered for this long means the connection is dead.
 pub const PONG_TIMEOUT: Duration = Duration::from_secs(10);
+/// Longer than a verdict takes (`READING_TIMEOUT` of the analysis, plus its tick).
+const LAST_VERDICT_MARGIN: Duration = Duration::from_secs(30);
 /// How often the summary line is logged.
 pub const SUMMARY_EVERY: Duration = Duration::from_secs(60);
 /// A session at least this long was healthy: the reconnection waits start small again.
@@ -134,7 +136,18 @@ impl FeedConfig {
             drain_timeout: DRAIN_TIMEOUT,
         }
     }
+
+    /// Follows every token a little past its window, so that the last verdict, given at the end of
+    /// the window, can still ask for more time. Not in the degraded mode: there the curve is gone before the
+    /// first verdict anyway.
+    pub fn past_the_last_verdict(mut self) -> Self {
+        self.window += LAST_VERDICT_MARGIN;
+        self
+    }
 }
+
+/// How long an extension waits for the answer of the feed, which may be busy sending.
+const EXTEND_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// One new token to follow: its mint (the key of everything) and its bonding-curve address (what
 /// the subscription is made on).
@@ -144,15 +157,36 @@ pub struct StartRequest {
     pub address: String,
 }
 
+/// What can be asked to the feed.
+#[derive(Debug)]
+pub enum FollowRequest {
+    Start(StartRequest),
+    /// Go on for at least `during`, counted from the request. `answer`: is the token still followed?
+    Extend {
+        mint: String,
+        during: Duration,
+        answer: oneshot::Sender<bool>,
+    },
+}
+
+impl FollowRequest {
+    fn mint(&self) -> &str {
+        match self {
+            FollowRequest::Start(StartRequest { mint, .. })
+            | FollowRequest::Extend { mint, .. } => mint,
+        }
+    }
+}
+
 /// What the ingestion holds to ask the feed to follow a token. Cloneable; it never waits.
 #[derive(Debug, Clone)]
 pub struct TrackerHandle {
-    sender: mpsc::Sender<StartRequest>,
+    sender: mpsc::Sender<FollowRequest>,
     dropped: Arc<AtomicU64>,
 }
 
 /// The two ends of the request queue: the handle for the ingestion, the receiver for the feed.
-pub fn start_channel(capacity: usize) -> (TrackerHandle, mpsc::Receiver<StartRequest>) {
+pub fn start_channel(capacity: usize) -> (TrackerHandle, mpsc::Receiver<FollowRequest>) {
     let (sender, receiver) = mpsc::channel(capacity.max(1));
     let handle = TrackerHandle {
         sender,
@@ -165,6 +199,22 @@ impl TrackerHandle {
     /// Asks the feed to follow a token. `try_send`: the ingestion never waits for the feed. A full
     /// queue (or a stopped feed) loses the request, counted and logged; the token is still stored.
     pub fn start(&self, request: StartRequest) -> bool {
+        self.ask(FollowRequest::Start(request))
+    }
+
+    /// Asks the feed to go on with a token for at least `during`, and says whether it will. `false`:
+    /// the token is no longer followed, or the feed did not take the request or answer in time.
+    pub async fn extend(&self, mint: &str, during: Duration) -> bool {
+        let (answer, answered) = oneshot::channel();
+        let is_asked: bool = self.ask(FollowRequest::Extend {
+            mint: mint.to_owned(),
+            during,
+            answer,
+        });
+        is_asked && matches!(timeout(EXTEND_TIMEOUT, answered).await, Ok(Ok(true)))
+    }
+
+    fn ask(&self, request: FollowRequest) -> bool {
         let (reason, request) = match self.sender.try_send(request) {
             Ok(()) => return true,
             Err(TrySendError::Full(request)) => ("queue full", request),
@@ -173,7 +223,7 @@ impl TrackerHandle {
         let dropped_so_far: u64 = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
         // The first one, then one line per hundred: a feed that is gone loses every new token.
         if dropped_so_far % LOG_EVERY_DROPS == 1 {
-            warn!(mint = %request.mint, reason, dropped_so_far, "curve follow-up request dropped");
+            warn!(mint = %request.mint(), reason, dropped_so_far, "curve follow-up request dropped");
         }
         false
     }
@@ -214,7 +264,7 @@ pub struct FeedReport {
 pub async fn run_curve_feed<S>(
     config: &FeedConfig,
     sink: Arc<S>,
-    requests: mpsc::Receiver<StartRequest>,
+    requests: mpsc::Receiver<FollowRequest>,
     cancel: &CancellationToken,
 ) -> FeedReport
 where
@@ -248,7 +298,7 @@ struct Feed<'a> {
     config: &'a FeedConfig,
     tracker: Tracker,
     meter: CreditMeter,
-    requests: mpsc::Receiver<StartRequest>,
+    requests: mpsc::Receiver<FollowRequest>,
     /// `false` once every handle is gone: no token will ever be requested again.
     requests_open: bool,
     writer: SnapshotWriter,
@@ -260,7 +310,7 @@ struct Feed<'a> {
 enum Event {
     Cancelled,
     /// `None`: every handle is gone.
-    Request(Option<StartRequest>),
+    Request(Option<FollowRequest>),
     Deadline,
     Frame(Option<Result<Message, SocketError>>),
     Heartbeat,
@@ -406,14 +456,29 @@ impl Feed<'_> {
         bounded(self.execute(ws, actions), cancel).await
     }
 
-    /// A new token to follow, for a window that depends on the credits left.
-    fn on_request(&mut self, request: Option<StartRequest>) -> Option<Action> {
+    fn on_request(&mut self, request: Option<FollowRequest>) -> Option<Action> {
         let Some(request) = request else {
             // Still serves the tokens being followed until they expire.
             self.requests_open = false;
             info!("no more follow-up requests will come");
             return None;
         };
+        match request {
+            FollowRequest::Start(request) => self.follow(&request),
+            FollowRequest::Extend {
+                mint,
+                during,
+                answer,
+            } => {
+                let is_followed: bool = self.tracker.extend(&mint, Instant::now(), during);
+                let _ = answer.send(is_followed); // nobody waits any more: a longer follow-up harms nothing
+                None
+            }
+        }
+    }
+
+    /// A new token to follow, for a window that depends on the credits left.
+    fn follow(&mut self, request: &StartRequest) -> Option<Action> {
         // Time passing raises the allowance: the mode is read again even if nothing was received.
         let change: Option<BudgetMode> = self.meter.evaluate(Utc::now());
         self.log_mode_change(change);
@@ -571,6 +636,7 @@ impl Feed<'_> {
             credits_used = self.meter.used_credits(),
             budget = ?self.meter.mode(),
             repeated = tracker.repeated,
+            extend_missed = tracker.extend_missed,
             stored = writer.inserted,
             late = writer.late,
             unknown_token = writer.unknown_token,

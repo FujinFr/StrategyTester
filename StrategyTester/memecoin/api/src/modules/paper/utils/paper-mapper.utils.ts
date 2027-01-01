@@ -8,6 +8,7 @@ export function toPositionDto(position: IPositionRecord): PositionDto {
   return {
     id: position._id.toHexString(),
     mint: position.mint,
+    strategy: position.strategy ?? 'baseline',
     status: position.status,
     openedAt: position.openedAt.toISOString(),
     closedAt: position.closedAt?.toISOString() ?? null,

@@ -56,12 +56,12 @@ describe('memecoin api client (relative URLs through the shared http client)', (
     expect([(error as HttpError).status, (error as HttpError).detail]).toEqual([404, 'Token not found']);
   });
 
-  it('fetchPositions: bare route, then status and cursor as query parameters', async () => {
+  it('fetchPositions: strategy, status and cursor as query parameters', async () => {
     const spy = spyFetch(json(200, page));
-    await fetchPositions();
-    await fetchPositions({ status: 'unevaluable', cursor: 'x/y' });
-    expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/positions');
-    expect(spy.mock.calls[1]?.[0]).toBe('/api/memecoin/positions?status=unevaluable&cursor=x%2Fy');
+    await fetchPositions({ strategy: 'baseline' });
+    await fetchPositions({ strategy: 'filtered', status: 'unevaluable', cursor: 'x/y' });
+    expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/positions?strategy=baseline');
+    expect(spy.mock.calls[1]?.[0]).toBe('/api/memecoin/positions?strategy=filtered&status=unevaluable&cursor=x%2Fy');
   });
 
   it('fetchPosition: the id cannot escape its path segment', async () => {
@@ -72,14 +72,14 @@ describe('memecoin api client (relative URLs through the shared http client)', (
 
   it('fetchPortfolio: GET /portfolio', async () => {
     const spy = spyFetch(json(200, { openPositions: 0 }));
-    await expect(fetchPortfolio()).resolves.toEqual({ openPositions: 0 });
-    expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/portfolio');
+    await expect(fetchPortfolio('filtered')).resolves.toEqual({ openPositions: 0 });
+    expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/portfolio?strategy=filtered');
   });
 
   it('fetchPerformance: GET /performance', async () => {
     const spy = spyFetch(json(200, { wins: 0 }));
-    await expect(fetchPerformance()).resolves.toEqual({ wins: 0 });
-    expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/performance');
+    await expect(fetchPerformance('filtered')).resolves.toEqual({ wins: 0 });
+    expect(spy.mock.calls[0]?.[0]).toBe('/api/memecoin/performance?strategy=filtered');
   });
 
   it('fetchMarketHype: GET /market/hype', async () => {

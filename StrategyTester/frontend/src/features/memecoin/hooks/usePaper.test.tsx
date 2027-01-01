@@ -21,25 +21,25 @@ function setup() {
 }
 
 describe('usePositions', () => {
-  it('puts the status in the cache key, so a filter change restarts at page 1', async () => {
+  it('puts the strategy and the status in the cache key, so a filter change restarts at page 1', async () => {
     positionsApi.mockResolvedValue({ items: [], nextCursor: null });
     const { client, wrapper } = setup();
-    const { result, rerender } = renderHook(({ status }: { status?: 'open' }) => usePositions(status), { wrapper, initialProps: {} });
+    const { result, rerender } = renderHook(({ status }: { status?: 'open' }) => usePositions('filtered', status), { wrapper, initialProps: {} });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     rerender({ status: 'open' });
-    await waitFor(() => expect(positionsApi).toHaveBeenCalledWith({ status: 'open', cursor: undefined }));
+    await waitFor(() => expect(positionsApi).toHaveBeenCalledWith({ strategy: 'filtered', status: 'open', cursor: undefined }));
     const keys = client.getQueryCache().getAll().map((query) => query.queryKey);
-    expect(keys).toContainEqual(['memecoin', 'positions', { status: null }]);
-    expect(keys).toContainEqual(['memecoin', 'positions', { status: 'open' }]);
+    expect(keys).toContainEqual(['memecoin', 'positions', { strategy: 'filtered', status: null }]);
+    expect(keys).toContainEqual(['memecoin', 'positions', { strategy: 'filtered', status: 'open' }]);
   });
 
   it('the next page asks for the previous page\'s cursor; null ends the list', async () => {
     positionsApi.mockResolvedValueOnce({ items: [], nextCursor: 'C1' }).mockResolvedValueOnce({ items: [], nextCursor: null });
     const { wrapper } = setup();
-    const { result } = renderHook(() => usePositions(), { wrapper });
+    const { result } = renderHook(() => usePositions('filtered'), { wrapper });
     await waitFor(() => expect(result.current.hasNextPage).toBe(true));
     await result.current.fetchNextPage();
-    expect(positionsApi).toHaveBeenLastCalledWith({ status: undefined, cursor: 'C1' });
+    expect(positionsApi).toHaveBeenLastCalledWith({ strategy: 'filtered', status: undefined, cursor: 'C1' });
     await waitFor(() => expect(result.current.hasNextPage).toBe(false));
   });
 });

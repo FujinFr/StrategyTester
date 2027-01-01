@@ -3,7 +3,7 @@
 // Live updates later: Server-Sent Events (@Sse) + EventSource on the front.
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ListPositionsQueryDto, PositionParamsDto } from '../dto/paper.dto';
+import { ListPositionsQueryDto, PaperStrategyQueryDto, PositionParamsDto } from '../dto/paper.dto';
 import { PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto } from '../dto/paper-response.dto';
 import { PaperService } from '../services/paper.service';
 
@@ -12,9 +12,9 @@ import { PaperService } from '../services/paper.service';
 export class PaperController {
   constructor(private readonly paperService: PaperService) {}
 
-  @ApiOperation({ summary: 'Paper positions, newest first, paginated by cursor' })
+  @ApiOperation({ summary: 'Paper positions of one strategy, newest first, paginated by cursor' })
   @ApiOkResponse({ type: PositionPageDto })
-  @ApiBadRequestResponse({ description: 'Invalid status, limit or cursor' })
+  @ApiBadRequestResponse({ description: 'Invalid strategy, status, limit or cursor' })
   @Get('positions')
   list(@Query() query: ListPositionsQueryDto): Promise<PositionPageDto> {
     return this.paperService.list(query);
@@ -29,18 +29,20 @@ export class PaperController {
     return this.paperService.get(params.id);
   }
 
-  @ApiOperation({ summary: 'Simulated capital, realized PnL and positions by status' })
+  @ApiOperation({ summary: 'Simulated capital, realized PnL and positions by status, of one strategy' })
   @ApiOkResponse({ type: PortfolioDto })
+  @ApiBadRequestResponse({ description: 'Unknown strategy' })
   @Get('portfolio')
-  portfolio(): Promise<PortfolioDto> {
-    return this.paperService.portfolio();
+  portfolio(@Query() query: PaperStrategyQueryDto): Promise<PortfolioDto> {
+    return this.paperService.portfolio(query.strategy);
   }
 
-  @ApiOperation({ summary: 'Results of the closed paper positions: win rate, expectancy, profit factor, drawdown' })
+  @ApiOperation({ summary: 'Results of the closed paper positions of one strategy: win rate, expectancy, profit factor, drawdown' })
   @ApiOkResponse({ type: PerformanceDto })
+  @ApiBadRequestResponse({ description: 'Unknown strategy' })
   @ApiNotFoundResponse({ description: 'No result computed yet' })
   @Get('performance')
-  performance(): Promise<PerformanceDto> {
-    return this.paperService.performance();
+  performance(@Query() query: PaperStrategyQueryDto): Promise<PerformanceDto> {
+    return this.paperService.performance(query.strategy);
   }
 }
