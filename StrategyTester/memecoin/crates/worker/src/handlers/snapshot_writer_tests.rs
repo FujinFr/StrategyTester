@@ -1,15 +1,19 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use chrono::{DateTime, TimeZone, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use memecoin_core::CurveState;
 
 use super::*;
 
 fn snapshot(mint: &str) -> Snapshot {
+    captured(mint, 0)
+}
+
+fn captured(mint: &str, seconds_ago: i64) -> Snapshot {
     Snapshot {
         mint: mint.to_owned(),
         slot: 10,
-        captured_at: Utc.with_ymd_and_hms(2026, 12, 18, 10, 0, 0).unwrap(),
+        captured_at: Utc::now() - TimeDelta::seconds(seconds_ago),
         state: CurveState::INITIAL,
     }
 }
@@ -118,6 +122,7 @@ async fn the_writer_counts_each_outcome_and_stops_when_the_queue_is_closed() {
         stats,
         WriterStats {
             inserted: 1,
+            late: 0,
             duplicate: 1,
             unknown_token: 1,
             refused: 1,
@@ -125,6 +130,22 @@ async fn the_writer_counts_each_outcome_and_stops_when_the_queue_is_closed() {
             lost_at_stop: 0,
         }
     );
+}
+
+#[tokio::test]
+async fn a_snapshot_stored_later_than_the_paper_simulation_waits_is_counted() {
+    let sink = Arc::new(ScriptedSink::new(vec![
+        Some(Ok(WriteOutcome::Inserted)),
+        Some(Ok(WriteOutcome::Inserted)),
+        // stored by an earlier try: when is not known
+        Some(Ok(WriteOutcome::Duplicate)),
+    ]));
+    let writer = SnapshotWriter::spawn(sink, 8, WRITE_TIMEOUT);
+    for (mint, seconds_ago) in [("A", 5), ("B", 15), ("C", 15)] {
+        writer.try_queue(captured(mint, seconds_ago)).unwrap();
+    }
+    let stats = writer.finish(WRITE_TIMEOUT).await;
+    assert_eq!((stats.inserted, stats.late, stats.duplicate), (2, 1, 1));
 }
 
 #[tokio::test]

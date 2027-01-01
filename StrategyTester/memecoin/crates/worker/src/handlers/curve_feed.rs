@@ -565,6 +565,7 @@ impl Feed<'_> {
             credits_used = self.meter.used_credits(),
             budget = ?self.meter.mode(),
             stored = writer.inserted,
+            late = writer.late,
             unknown_token = writer.unknown_token,
             not_stored = writer.failed + writer.refused,
             writes_dropped = self.stats.writes_dropped,
