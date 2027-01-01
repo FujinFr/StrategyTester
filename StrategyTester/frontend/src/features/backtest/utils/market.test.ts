@@ -8,8 +8,14 @@ describe('toMarketRequest', () => {
   it('trims the coin, converts numbers and UTC dates to Unix seconds', () => {
     expect(toMarketRequest(valid)).toEqual({
       ok: true,
-      request: { coin: 'ETH', interval: '4h', beginTime: 1704067200, endTime: 1704153600, initialCapital: 10000, feeBps: 10, slippageBps: 5 },
+      request: { coin: 'ETH', interval: '4h', beginTime: 1704067200, endTime: 1704239999, initialCapital: 10000, feeBps: 10, slippageBps: 5 },
     });
+  });
+
+  it('ends with the last second of the end day, so that its intraday candles are all asked for', () => {
+    const r = toMarketRequest({ ...valid, interval: '1h', endDate: '2024-01-31' });
+    expect(r.ok && new Date(r.request.endTime * 1000).toISOString()).toBe('2024-01-31T23:59:59.000Z');
+    expect(toMarketRequest({ ...valid, endDate: valid.beginDate }).ok).toBe(false);
   });
 
   it.each(['coin', 'initialCapital', 'feeBps', 'slippageBps'] as const)('empty %s → error on that field, never a silent 0', (field) => {

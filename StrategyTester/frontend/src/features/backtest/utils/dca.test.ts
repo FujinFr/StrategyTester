@@ -9,7 +9,7 @@ describe('toDcaRequest', () => {
   it('sends the amount and the pace, never a starting capital', () => {
     expect(toDcaRequest({ ...market, initialCapital: 'not used' }, '150', 14)).toEqual({
       ok: true,
-      request: { coin: 'BTC', interval: '1d', feeBps: 10, slippageBps: 0, beginTime: 1767225600, endTime: 1769904000, amount: 150, everyDays: 14 },
+      request: { coin: 'BTC', interval: '1d', feeBps: 10, slippageBps: 0, beginTime: 1767225600, endTime: 1769990399, amount: 150, everyDays: 14 },
     });
   });
 

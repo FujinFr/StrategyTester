@@ -13,7 +13,7 @@ describe('toBacktestRequest', () => {
       ok: true,
       request: {
         coin: 'BTC', interval: '1d', strategyId: 0, params: [10, 30], initialCapital: 10000, feeBps: 10, slippageBps: 0,
-        beginTime: Date.UTC(2024, 0, 1) / 1000, endTime: Date.UTC(2024, 5, 1) / 1000,
+        beginTime: Date.UTC(2024, 0, 1) / 1000, endTime: Date.UTC(2024, 5, 1, 23, 59, 59) / 1000,
       },
     });
   });
