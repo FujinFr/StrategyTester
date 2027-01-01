@@ -15,6 +15,10 @@ const EnvSchema = z.object({
   RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(120),
   /** Backtests per minute and per IP (CPU-bound: each one takes an engine thread). */
   BACKTEST_RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(10),
+  /** Port of GET /metrics (Prometheus), for the internal network only. Empty or absent: not served. */
+  METRICS_PORT: z.preprocess((value) => (value === '' ? undefined : value), z.coerce.number().int().min(1).max(65_535).optional()),
+  /** This machine only by default: /metrics asks for no session. In a container, 0.0.0.0. */
+  METRICS_HOST: z.string().min(1).default('127.0.0.1'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

@@ -10,8 +10,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logge
 import type { HttpArgumentsHost } from '@nestjs/common/interfaces';
 import { STATUS_CODES } from 'node:http';
 import type { Request, Response } from 'express';
-import { EngineCode } from '../../engine/interfaces/engine.interface';
-import { EngineError, InvalidCandleLayoutError } from '../../engine/errors/engine.errors';
+import { EngineError, InvalidCandleLayoutError, isCallerFault } from '../../engine/errors/engine.errors';
 import { MarketDataRequestError, MarketDataUnavailableError } from '../../market-data/errors/market-data.errors';
 import { AiUnavailableError, RuleGenerationError } from '../../strategy/errors/strategy.errors';
 import { IProblemDetails, NOT_FROM_ENGINE } from '../interfaces/problem-details.interface';
@@ -78,11 +77,6 @@ function classify(exception: unknown): { status: number; detail: string; engineC
     return { status: exception.status, detail: exception.message, engineCode: NOT_FROM_ENGINE };
   }
   return { status: HttpStatus.INTERNAL_SERVER_ERROR, detail: 'Internal error', engineCode: NOT_FROM_ENGINE };
-}
-
-/** Codes the caller can fix (bad input value, invalid rule) → 400; the rest is ours → 500. */
-function isCallerFault(code: number): boolean {
-  return code === EngineCode.USER_VALUE_INCORRECT || code === EngineCode.INVALID_RULE;
 }
 
 /** Express body-parser raises http-errors (413 too large, 400 malformed JSON): exposable 4xx, not ours. */

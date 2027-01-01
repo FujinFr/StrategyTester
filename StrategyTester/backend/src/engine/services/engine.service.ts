@@ -9,11 +9,12 @@
 // max_trades = n: a position lasts at least one bar, so n candles can never close more than n trades
 // (NUM-07: n/2 used to drop trades silently while the engine answered ST_OK).
 import { Injectable } from '@nestjs/common';
-import { EngineError, EngineInternalError, InvalidCandleLayoutError } from '../errors/engine.errors';
+import { EngineError, EngineInternalError, InvalidCandleLayoutError, isCallerFault } from '../errors/engine.errors';
 import {
   CANDLE_STRIDE, ERROR_CAP, EngineCode, IBacktestResult, IEngineRuleParams, IEngineRunParams, MAX_CANDLES,
   METRICS_LEN, TRADE_STRIDE,
 } from '../interfaces/engine.interface';
+import { engineDuration, timed, type Outcome } from '../../metrics/metrics';
 import { NativeEngineProvider } from '../providers/native-engine.provider';
 import { decodeCString, readEquity, readMetrics, readTrades } from '../utils/engine-output.utils';
 
@@ -77,10 +78,15 @@ function candleCount(candles: Float64Array): number {
 /** Only the native call is wrapped: the typed errors raised after it must pass through. */
 async function callNative(symbol: string, call: () => Promise<number>): Promise<number> {
   try {
-    return await call();
+    return await timed((outcome, seconds) => engineDuration.observe({ function: symbol, outcome }, seconds), call, toOutcome);
   } catch (cause) {
     throw new EngineInternalError(`l'appel natif ${symbol} a echoue`, { cause });
   }
+}
+
+function toOutcome(code: number): Outcome {
+  if (code === EngineCode.OK) return 'ok';
+  return isCallerFault(code) ? 'rejected' : 'error';
 }
 
 function allocateOutputs(n: number): IOutputBuffers {
