@@ -34,6 +34,10 @@ pub(crate) const WALLET_TRADES_COLLECTION: &str = "wallettrades";
 pub(crate) const MARKET_HYPES_COLLECTION: &str = "markethypes";
 /// Name of the collection Mongoose gives the `CreatorReputation` model.
 pub(crate) const CREATOR_REPUTATIONS_COLLECTION: &str = "creatorreputations";
+/// Name of the collection Mongoose gives the `TokenReturn` model.
+pub(crate) const TOKEN_RETURNS_COLLECTION: &str = "tokenreturns";
+/// Name of the collection Mongoose gives the `ReturnReport` model.
+pub(crate) const RETURN_REPORTS_COLLECTION: &str = "returnreports";
 /// MongoDB's "namespace not found" code: `listIndexes` on a collection that does not exist yet.
 const NAMESPACE_NOT_FOUND: i32 = 26;
 
@@ -56,6 +60,13 @@ pub async fn unique_assessment_index_exists(
     database: &Database,
 ) -> Result<bool, mongodb::error::Error> {
     unique_index_exists(database, ASSESSMENTS_COLLECTION, &["mint"]).await
+}
+
+/// `true` when `tokenreturns` has a unique index on `mint` alone: a token is followed once.
+pub async fn unique_return_index_exists(
+    database: &Database,
+) -> Result<bool, mongodb::error::Error> {
+    unique_index_exists(database, TOKEN_RETURNS_COLLECTION, &["mint"]).await
 }
 
 /// `true` when both paper collections have the unique index that makes saving a position twice

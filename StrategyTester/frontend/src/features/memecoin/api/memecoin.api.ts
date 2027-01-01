@@ -2,7 +2,7 @@
 import { getJson, postJson } from '@/common/api/http';
 import { queryString } from '@/common/api/query-string';
 import type {
-  HistoryOrder, HypeDto, MetasDto, MetaWindow, OpportunityPageDto, PaperStrategy, PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, SnapshotPageDto,
+  HistoryOrder, HypeDto, MetasDto, MetaWindow, OpportunityPageDto, PaperStrategy, PerformanceDto, PortfolioDto, PositionDetailDto, PositionPageDto, PositionStatus, ReturnsDto, SnapshotPageDto,
   TokenCreatorDto, TokenDetailDto, TokenPageDto, TokenStatus, TweetVerificationDto, TweetVerificationListDto, WalletTradePageDto,
   WatchedWalletPageDto,
 } from '../types';
@@ -83,6 +83,11 @@ export function fetchMetas(hours: MetaWindow): Promise<MetasDto> {
 /** How hot the memecoin market is; 404 until the worker computed it once. */
 export function fetchMarketHype(): Promise<HypeDto> {
   return getJson<HypeDto>(`${BASE}/market/hype`);
+}
+
+/** What the price did after each verdict; 404 until the worker counted it once. */
+export function fetchReturns(): Promise<ReturnsDto> {
+  return getJson<ReturnsDto>(`${BASE}/market/returns`);
 }
 
 /** Results of the closed paper positions of one strategy; 404 until the worker computed them once. */

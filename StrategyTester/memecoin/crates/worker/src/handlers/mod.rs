@@ -30,6 +30,8 @@
 //!
 //! `reputation::run_reputations` keeps what became of the creators' past tokens up to date, on its own too.
 //!
+//! `returns::run_returns` reads the price of the judged tokens again, up to one day later, on its own too.
+//!
 //! `x_accounts::run_x_accounts` reads which X account every new token names, on its own too.
 //!
 //! `socket` holds what both share: opening a connection, reading it and the way a session ends.
@@ -43,6 +45,7 @@ mod market_hype;
 mod paper;
 mod performance;
 mod reputation;
+mod returns;
 mod signal_sink;
 mod snapshot_writer;
 mod socket;
@@ -71,6 +74,7 @@ pub use market_hype::{HYPE_EVERY, HypeFailure, refresh_hype, run_market_hype};
 pub use paper::{PAPER_TICK, PaperDesk, PaperStats, run_paper};
 pub use performance::{PERFORMANCE_EVERY, run_performance};
 pub use reputation::{REPUTATION_EVERY, refresh_reputations, run_reputations};
+pub use returns::{RETURNS_TICK, Round, run_returns, take_round};
 pub use signal_sink::{BASELINE_REASON, SIGNAL_QUEUE, SignalSender, SignalSink, signal_channel};
 pub use snapshot_writer::{DRAIN_TIMEOUT, WRITE_ATTEMPTS, WRITE_TIMEOUT, WriterStats};
 pub use tweets::{BETWEEN_LOOKUPS, MAX_ATTEMPTS, TWEET_TICK, run_tweet_verifications};

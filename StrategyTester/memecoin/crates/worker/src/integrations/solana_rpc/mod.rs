@@ -4,6 +4,7 @@
 //! ```text
 //!  getTransactionsForAddress(curve) ──► Page { trades, last position, next page }     10 credits
 //!  getAccountInfo(mint) ──────────────► MintAccount { supply, authorities }            1 credit
+//!  getMultipleAccounts(curves) ───────► one CurveState or None per curve, 100 at most  1 credit
 //! ```
 //!
 //! `getTransactionsForAddress` exists at Helius only:
@@ -14,11 +15,12 @@ mod answers;
 
 use std::future::Future;
 
+use memecoin_core::CurveState;
 use reqwest::{Client, Response};
 use serde_json::{Value, json};
 use thiserror::Error;
 
-pub use answers::{MintAccount, Page, Position, parse_mint, parse_page};
+pub use answers::{MintAccount, Page, Position, parse_curves, parse_mint, parse_page};
 
 use super::http;
 use crate::config::Secret;
@@ -30,6 +32,11 @@ pub const MINT_CREDITS: u64 = 1;
 /// A transaction weighs about 10 kB, 100 of them about 1 MB.
 const MAX_PAGE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_MINT_BYTES: usize = 64 * 1024;
+/// Accounts in one `getMultipleAccounts`: the limit of the method. The call has one price, whatever their number.
+pub const MAX_CURVES: usize = 100;
+pub const CURVES_CREDITS: u64 = 1;
+/// A curve account is a few hundred bytes.
+const MAX_CURVES_BYTES: usize = 1024 * 1024;
 
 /// Why a question got no usable answer. No text here ever holds the URL: it carries the API key.
 #[derive(Debug, Error)]
@@ -53,6 +60,11 @@ impl RpcFailure {
     }
 }
 
+/// Whether the call that gave `answer` was billed, readable or not.
+pub fn is_billed<T>(answer: &Result<T, RpcFailure>) -> bool {
+    answer.as_ref().err().is_none_or(RpcFailure::is_billed)
+}
+
 /// Reads the chain: Helius in production, a fake in tests.
 pub trait ChainReader {
     /// The successful transactions of `curve` from `from_slot` on, oldest first. `next` is the
@@ -65,6 +77,16 @@ pub trait ChainReader {
     ) -> impl Future<Output = Result<Page, RpcFailure>> + Send;
 
     fn mint(&self, mint: &str) -> impl Future<Output = Result<MintAccount, RpcFailure>> + Send;
+}
+
+/// Reads many curves at once: Helius in production, a fake in tests.
+pub trait CurveReader {
+    /// The state of each curve now, in the order asked, [`MAX_CURVES`] at most. `None`: no such account, or
+    /// not a curve priced in SOL.
+    fn curves(
+        &self,
+        addresses: &[&str],
+    ) -> impl Future<Output = Result<Vec<Option<CurveState>>, RpcFailure>> + Send;
 }
 
 #[derive(Debug, Clone)]
@@ -121,6 +143,14 @@ impl ChainReader for RpcClient {
         let params = json!([mint, { "encoding": "base64", "commitment": "confirmed" }]);
         let body = self.ask("getAccountInfo", params, MAX_MINT_BYTES);
         parse_mint(&body.await?)
+    }
+}
+
+impl CurveReader for RpcClient {
+    async fn curves(&self, addresses: &[&str]) -> Result<Vec<Option<CurveState>>, RpcFailure> {
+        let params = json!([addresses, { "encoding": "base64", "commitment": "confirmed" }]);
+        let body = self.ask("getMultipleAccounts", params, MAX_CURVES_BYTES);
+        parse_curves(&body.await?, addresses.len())
     }
 }
 

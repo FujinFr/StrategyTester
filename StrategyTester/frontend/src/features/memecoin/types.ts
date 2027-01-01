@@ -371,6 +371,36 @@ export interface MetasDto {
   metas: MetaDto[];
 }
 
+/** Mirror of memecoin/api RETURN_HORIZONS_SECS: when the price is read again, in seconds after the last verdict. */
+export const RETURN_HORIZONS_SECS = [60, 300, 3_600, 86_400] as const;
+export type ReturnHorizonSecs = (typeof RETURN_HORIZONS_SECS)[number];
+
+/** What the price did after one verdict, at one horizon, all tokens together. */
+export interface ReturnRowDto {
+  status: TokenStatus;
+  horizonSecs: ReturnHorizonSecs;
+  /** Tokens whose price was read. */
+  measured: number;
+  /** Left the curve: price not read, often winners. */
+  graduated: number;
+  /** Price not read in time. */
+  missing: number;
+  /** Out of `measured`, like `doubled`. */
+  rose: number;
+  doubled: number;
+  /** Before fees, 10000 = doubled; null when nothing was measured. */
+  medianReturnBps: number | null;
+}
+
+/** GET /api/memecoin/market/returns. */
+export interface ReturnsDto {
+  /** ISO 8601 instant of the count. */
+  computedAt: string;
+  /** The verdicts counted are later than this (ISO 8601). */
+  since: string;
+  rows: ReturnRowDto[];
+}
+
 /** GET /api/memecoin/market/hype. */
 export interface HypeDto {
   /** ISO 8601 instant of the computation: the age of the report. */

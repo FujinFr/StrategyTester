@@ -5,7 +5,7 @@ mod local;
 
 use local::{http, server};
 use memecoin_worker::config::Secret;
-use memecoin_worker::integrations::solana_rpc::{ChainReader, RpcClient, RpcFailure};
+use memecoin_worker::integrations::solana_rpc::{ChainReader, CurveReader, RpcClient, RpcFailure};
 
 const KEY: &str = "very-secret";
 
@@ -25,6 +25,15 @@ async fn a_page_is_read() {
         .unwrap();
     assert_eq!(page.transactions.len(), 1);
     assert_eq!(page.next, None);
+}
+
+#[tokio::test]
+async fn an_answer_about_other_curves_is_refused() {
+    let body = r#"{"jsonrpc":"2.0","id":1,"result":{"context":{"slot":1},"value":[null]}}"#;
+    let client = client(vec![http("200 OK", body), http("200 OK", body)]).await;
+    assert_eq!(client.curves(&["A"]).await.unwrap(), [None]);
+    let refused = client.curves(&["A", "B"]).await.unwrap_err();
+    assert!(refused.is_billed(), "{refused}");
 }
 
 #[tokio::test]

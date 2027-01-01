@@ -2,12 +2,14 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use memecoin_core::Authorities;
+use memecoin_core::{Authorities, CurveState};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use super::RpcFailure;
-use crate::integrations::pumpfun::{LoggedTrades, TradeEvent, trades_in_logs};
+use crate::integrations::pumpfun::{
+    DecodedCurve, LoggedTrades, PUMP_PROGRAM_ID, TradeEvent, decode_bonding_curve, trades_in_logs,
+};
 use crate::utils::text::snippet;
 
 /// The two token programs; Pump.fun uses the second one since 2025.
@@ -82,6 +84,30 @@ pub fn parse_mint(body: &str) -> Result<MintAccount, RpcFailure> {
         .decode(&account.data.0)
         .map_err(|_| RpcFailure::Shape("the mint is not base64"))?;
     mint_account(&data).ok_or(RpcFailure::Shape("the mint cannot be read"))
+}
+
+/// An answer of another length than asked cannot be matched to the curves: refused as a whole.
+pub fn parse_curves(body: &str, asked: usize) -> Result<Vec<Option<CurveState>>, RpcFailure> {
+    let answer: AccountsAnswer = result(body)?;
+    if answer.value.len() != asked {
+        return Err(RpcFailure::Shape("not one account per curve asked"));
+    }
+    Ok(answer
+        .value
+        .into_iter()
+        .map(|account| account.and_then(|account| sol_curve(&account)))
+        .collect())
+}
+
+fn sol_curve(account: &Account) -> Option<CurveState> {
+    if account.owner != PUMP_PROGRAM_ID {
+        return None;
+    }
+    let data: Vec<u8> = STANDARD.decode(&account.data.0).ok()?;
+    match decode_bonding_curve(&data) {
+        Ok(DecodedCurve::Sol(state)) => Some(state),
+        Ok(DecodedCurve::OtherQuote) | Err(_) => None,
+    }
 }
 
 /// ```text
@@ -173,6 +199,11 @@ struct AccountAnswer {
 }
 
 #[derive(Deserialize)]
+struct AccountsAnswer {
+    value: Vec<Option<Account>>,
+}
+
+#[derive(Deserialize)]
 struct Account {
     owner: String,
     /// The bytes, then the name of their encoding.
@@ -184,6 +215,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::integrations::pumpfun::DISCRIMINATOR;
 
     const TOKEN_2022: &str = TOKEN_PROGRAMS[1];
 
@@ -221,6 +253,30 @@ mod tests {
         assert!(parse_mint(&mint_answer(TOKEN_2022, &mint_bytes(2, 0))).is_err());
         assert!(parse_mint(&mint_answer(TOKEN_2022, &[0; 82])).is_err());
         assert!(parse_mint(r#"{"result":{"value":null}}"#).is_err());
+    }
+
+    #[test]
+    fn curves_keep_the_order_asked_and_what_is_not_one_is_none() {
+        let mut data = vec![0_u8; 206];
+        data[..8].copy_from_slice(&DISCRIMINATOR);
+        data[8..16].copy_from_slice(&7_u64.to_le_bytes());
+        data[16..24].copy_from_slice(&9_u64.to_le_bytes());
+        let account = |owner: &str, data: &[u8]| json!({ "owner": owner, "data": [STANDARD.encode(data), "base64"] });
+        let body = json!({ "result": { "context": { "slot": 1 }, "value": [
+            null,
+            account(PUMP_PROGRAM_ID, &data),
+            account(TOKEN_2022, &data),
+            account(PUMP_PROGRAM_ID, &data[..50]),
+        ] } })
+        .to_string();
+        let curves = parse_curves(&body, 4).unwrap();
+        let state = curves[1].unwrap();
+        assert_eq!(
+            (state.virtual_token_reserves, state.virtual_sol_reserves),
+            (7, 9)
+        );
+        assert_eq!([curves[0], curves[2], curves[3]], [None; 3]);
+        assert!(parse_curves(&body, 3).is_err(), "cannot be matched");
     }
 
     #[test]

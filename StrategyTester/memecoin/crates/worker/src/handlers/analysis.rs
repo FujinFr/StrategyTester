@@ -28,10 +28,13 @@ use tracing::{debug, error, info, warn};
 
 use super::analysis_sink::AnalysisEvent;
 use super::filtered_buys::FilteredBuys;
-use crate::integrations::solana_rpc::{ChainReader, MINT_CREDITS, PAGE_CREDITS, Page, RpcFailure};
+use crate::integrations::solana_rpc::{
+    ChainReader, MINT_CREDITS, PAGE_CREDITS, Page, RpcFailure, is_billed,
+};
 use crate::repositories::AssessmentStorage;
 use crate::services::{
-    Assessment, BudgetMode, CreditMeter, Due, History, NewToken, Rules, Schedule, Watchlist,
+    Assessment, BudgetMode, CreditMeter, Due, History, NewToken, PriceStart, Rules, Schedule,
+    Watchlist,
 };
 use crate::utils::retry::write_retry_waits;
 use crate::utils::time::unix_now;
@@ -56,6 +59,8 @@ pub struct AnalysisConfig {
     pub rules: Rules,
     /// Credits of the paid calls per month.
     pub monthly_credits: u64,
+    /// Have the price read again after the final verdict (`returns.rs`).
+    pub follows_prices: bool,
 }
 
 /// Runs until `cancel`; the verdicts being given are then dropped.
@@ -76,6 +81,7 @@ pub async fn run_analysis<C, S>(
         store,
         buys,
         rules: config.rules,
+        follows_prices: config.follows_prices,
         meter: Mutex::new(CreditMeter::new(config.monthly_credits, 100)),
         readers: Semaphore::new(READERS),
     });
@@ -135,6 +141,7 @@ struct Analyst<C, S> {
     /// `None`: paper trading is off.
     buys: Option<FilteredBuys>,
     rules: Rules,
+    follows_prices: bool,
     meter: Mutex<CreditMeter>,
     readers: Semaphore,
 }
@@ -168,6 +175,11 @@ impl<C: ChainReader, S: AssessmentStorage> Analyst<C, S> {
             history.is_bought = buys.buy(&token, &assessment).await;
         }
         self.save(&assessment).await;
+        if self.follows_prices
+            && let Some(start) = PriceStart::new(&assessment, &token.curve)
+        {
+            self.follow_price(&start).await;
+        }
         (token.mint, history)
     }
 
@@ -231,6 +243,15 @@ impl<C: ChainReader, S: AssessmentStorage> Analyst<C, S> {
         }
     }
 
+    async fn follow_price(&self, start: &PriceStart) {
+        let asked: Result<(), mongodb::error::Error> = (|| self.store.follow_price(start))
+            .retry(write_retry_waits(SAVE_ATTEMPTS))
+            .await;
+        if let Err(e) = asked {
+            warn!(mint = %start.mint, error = %e, "the price of a token will not be followed");
+        }
+    }
+
     fn can_spend(&self) -> bool {
         self.with_meter(|meter| {
             let change = meter.evaluate(Utc::now());
@@ -241,7 +262,7 @@ impl<C: ChainReader, S: AssessmentStorage> Analyst<C, S> {
 
     /// Counts a call that was billed, readable or not.
     fn spend_on<T>(&self, answer: &Result<T, RpcFailure>, credits: u64) {
-        if answer.as_ref().is_err_and(|e| !e.is_billed()) {
+        if !is_billed(answer) {
             return;
         }
         self.with_meter(|meter| log_budget(meter.record_credits(credits, Utc::now())));

@@ -40,6 +40,13 @@ export type TradeSide = (typeof TRADE_SIDES)[number];
 export const HYPE_MEASURES = ['solPrice', 'creations', 'tokenVolume'] as const;
 export type HypeMeasure = (typeof HYPE_MEASURES)[number];
 
+/** When the price of a token is read again, in seconds after its final verdict. Mirror of `HORIZONS` (crates/worker/src/services/price_follow.rs). */
+export const RETURN_HORIZONS_SECS = [60, 300, 3_600, 86_400] as const;
+export type ReturnHorizonSecs = (typeof RETURN_HORIZONS_SECS)[number];
+/** `graduated`: it trades elsewhere, its price is not read. `missing`: not read in time, never a price of 0. */
+export const RETURN_OUTCOMES = ['measured', 'graduated', 'missing'] as const;
+export type ReturnOutcome = (typeof RETURN_OUTCOMES)[number];
+
 /** What is measured on the past tokens of a creator: share rejected by the filters, average score, share they sold early. */
 export const REPUTATION_MEASURES = ['rejected', 'averageScore', 'earlySales'] as const;
 export type ReputationMeasure = (typeof REPUTATION_MEASURES)[number];

@@ -44,6 +44,7 @@ export const SPACES: readonly NavSpace[] = [
       { group: 'Follow', label: 'My buys', to: '/memecoin/my-buys' },
       { group: 'Simulate', label: 'Paper portfolio', to: '/memecoin/portfolio', also: ['/memecoin/positions'] },
       { label: 'Paper results', to: '/memecoin/performance' },
+      { label: 'After the verdict', to: '/memecoin/returns' },
     ],
   },
 ];

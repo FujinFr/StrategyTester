@@ -14,6 +14,7 @@ describe('activeSpace / activeTab', () => {
     ['/memecoin/tokens/abc', 'Memecoins', 'New tokens'],
     ['/memecoin/opportunities', 'Memecoins', 'Opportunities'],
     ['/memecoin/metas', 'Memecoins', 'Metas'],
+    ['/memecoin/returns', 'Memecoins', 'After the verdict'],
     ['/memecoin/my-buys', 'Memecoins', 'My buys'],
     ['/memecoin/portfolio', 'Memecoins', 'Paper portfolio'],
     ['/memecoin/positions/42', 'Memecoins', 'Paper portfolio'],

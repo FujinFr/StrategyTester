@@ -42,7 +42,7 @@ describe('App', () => {
     expect(spaces.getByRole('link', { name: 'Backtest' })).not.toHaveAttribute('aria-current');
     expect(spaces.getByRole('link', { name: 'Account' })).toHaveAttribute('href', '/account');
     const tabs = within(screen.getByRole('navigation', { name: 'Memecoins' }));
-    expect(tabs.getAllByRole('link')).toHaveLength(6);
+    expect(tabs.getAllByRole('link')).toHaveLength(7);
     expect(tabs.getByRole('link', { current: 'page' })).toHaveTextContent('Paper portfolio');
   });
 

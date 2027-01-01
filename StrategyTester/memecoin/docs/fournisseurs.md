@@ -18,7 +18,8 @@ Le palier gratuit donne 1 million de crédits par mois et 10 requêtes par secon
 ```
  HELIUS_MONTHLY_CREDITS    1 000 000
    ├─ ANALYSIS_MONTHLY_CREDITS 400 000   trades
-   └─ le reste                 600 000   courbes (~380 000 mesurés)
+   ├─ RETURNS_MONTHLY_CREDITS  100 000   prix relus après le verdict (~90 000 au plus, calculés)
+   └─ le reste                 500 000   courbes (~380 000 mesurés)
  hors budget : webhooks, à compter en plus
 ```
 
