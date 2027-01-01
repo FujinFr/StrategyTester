@@ -4,8 +4,9 @@ import { HttpError } from '@/common/api/http';
 import type { TimeSeriesPoint } from '@/common/components';
 import { priceInLamports, SOL_DECIMALS } from './amounts';
 import { OPPORTUNITIES_PATH, parseMinScore, type MinScore } from './assessment';
+import { parseMetaWindow } from './metas';
 import { isNotFound, mergePages } from './pages';
-import { TOKEN_STATUSES, type CurveSnapshotDto, type TokenDetailDto, type TokenDto, type TokenStatus } from '../types';
+import { TOKEN_STATUSES, type CurveSnapshotDto, type MetaWindow, type TokenDetailDto, type TokenDto, type TokenStatus } from '../types';
 
 /** Label of each status, shown by the badge and the filter. */
 export const STATUS_LABELS: Record<TokenStatus, string> = {
@@ -100,6 +101,8 @@ export const TOKENS_PATH = '/memecoin';
 /** The page of the watched wallets and their purchases, opened from the token list. */
 export const MY_BUYS_PATH = `${TOKENS_PATH}/my-buys`;
 
+export const METAS_PATH = `${TOKENS_PATH}/metas`;
+
 /** The detail page of a token. */
 export function tokenPath(mint: string): string {
   return `${TOKENS_PATH}/tokens/${encodeURIComponent(mint)}`;
@@ -107,18 +110,20 @@ export function tokenPath(mint: string): string {
 
 /** What a list tells the detail page through the router state: which list the user came from, and its filter. */
 export interface DetailLocationState {
-  from?: 'opportunities' | 'my-buys';
+  from?: 'opportunities' | 'my-buys' | 'metas';
   status?: TokenStatus;
   minScore?: MinScore;
+  hours?: MetaWindow;
 }
 
 /** Where "back" goes: the list the user came from with its filter, or the bare token list for a direct visit or a state that is not ours. */
 export function backLink(state: unknown): { path: string; label: string } {
-  const { from, status, minScore }: Record<string, unknown> = typeof state === 'object' && state !== null ? { ...state } : {};
+  const { from, status, minScore, hours }: Record<string, unknown> = typeof state === 'object' && state !== null ? { ...state } : {};
   if (from === 'opportunities') {
     const known: MinScore | undefined = parseMinScore(textOrNull(minScore));
     return { path: known === undefined ? OPPORTUNITIES_PATH : `${OPPORTUNITIES_PATH}?minScore=${known}`, label: 'Back to the opportunities' };
   }
+  if (from === 'metas') return { path: `${METAS_PATH}?hours=${parseMetaWindow(typeof hours === 'number' ? String(hours) : null)}`, label: 'Back to the metas' };
   if (from === 'my-buys') return { path: MY_BUYS_PATH, label: 'Back to my buys' };
   const known: TokenStatus | undefined = parseStatus(textOrNull(status));
   return { path: known === undefined ? TOKENS_PATH : `${TOKENS_PATH}?status=${known}`, label: 'Back to the tokens' };

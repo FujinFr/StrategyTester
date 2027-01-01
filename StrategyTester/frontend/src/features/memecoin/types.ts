@@ -339,6 +339,34 @@ export interface HypePartDto {
   text: string;
 }
 
+/** Mirror of memecoin/api META_WINDOWS: tokens created over the last N hours. */
+export const META_WINDOWS = [1, 6, 24] as const;
+export type MetaWindow = (typeof META_WINDOWS)[number];
+
+/** A word that several creators put in the name of their tokens. */
+export interface MetaDto {
+  word: string;
+  tokens: number;
+  /** 3 at least. */
+  creators: number;
+  /** Tokens whose curve was known at their last verdict: the others say nothing. */
+  judged: number;
+  /** Among those judged, the tokens whose price had at least doubled. */
+  pumped: number;
+  /** Up to 3, the pumped ones first. */
+  examples: { mint: string; name: string; symbol: string }[];
+}
+
+/** GET /api/memecoin/market/metas. */
+export interface MetasDto {
+  /** ISO 8601 instant of the count. */
+  computedAt: string;
+  hours: MetaWindow;
+  /** Created over these hours. */
+  tokens: number;
+  metas: MetaDto[];
+}
+
 /** GET /api/memecoin/market/hype. */
 export interface HypeDto {
   /** ISO 8601 instant of the computation: the age of the report. */

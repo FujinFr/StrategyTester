@@ -35,6 +35,7 @@ export const SPACES: readonly NavSpace[] = [
     tabs: [
       { label: 'Tokens', to: '/memecoin', also: ['/memecoin/tokens'] },
       { label: 'Opportunities', to: '/memecoin/opportunities' },
+      { label: 'Metas', to: '/memecoin/metas' },
       { label: 'My buys', to: '/memecoin/my-buys' },
       { label: 'Paper portfolio', to: '/memecoin/portfolio', also: ['/memecoin/positions'] },
       { label: 'Paper results', to: '/memecoin/performance' },

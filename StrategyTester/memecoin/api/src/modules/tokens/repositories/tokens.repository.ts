@@ -11,7 +11,7 @@ import { descendingAfter } from '../../../common/pagination/utils/cursor.utils';
 import type { HistoryOrder, TokenStatus } from '../../../interfaces/memecoin.types';
 import { CurveSnapshot } from '../entities/curve-snapshot.entity';
 import { Token } from '../entities/token.entity';
-import type { IAccountUse, ISnapshotRecord, ITimeRange, ITokenRecord } from '../interfaces/token-records.interface';
+import type { IAccountUse, ISnapshotRecord, ITimeRange, INamedToken, ITokenRecord } from '../interfaces/token-records.interface';
 
 @Injectable()
 export class TokensRepository {
@@ -38,6 +38,13 @@ export class TokensRepository {
   /** In no particular order. */
   async findByMints(mints: string[]): Promise<ITokenRecord[]> {
     return this.tokenModel.find({ mint: { $in: mints } }).lean<ITokenRecord[]>().exec();
+  }
+
+  /** Names of the tokens created since then, newest first. A day is tens of thousands of them: only what is needed is read. */
+  async namesSince(since: Date): Promise<INamedToken[]> {
+    return this.tokenModel
+      .find({ createdAt: { $gte: since } }, { _id: 0, mint: 1, name: 1, symbol: 1, creator: 1 })
+      .sort({ createdAt: -1, _id: -1 }).lean<INamedToken[]>().exec();
   }
 
   async countByCreator(creator: string): Promise<number> {
