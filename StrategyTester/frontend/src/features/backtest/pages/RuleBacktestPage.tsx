@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { NavigateFunction } from 'react-router-dom';
 import { Stack, TextField } from '@mui/material';
 import { Button, Card, ErrorMessage, Loader, PageHeader } from '@/common/components';
@@ -9,7 +9,8 @@ import MarketFields from '../components/MarketFields';
 import NextChecks from '../components/NextChecks';
 import RuleJsonField from '../components/RuleJsonField';
 import RulePreview from '../components/RulePreview';
-import type { BacktestReport, BacktestResponse, MarketFieldsValue, ParsedRule, Rule } from '../types';
+import SaveStrategy from '../components/SaveStrategy';
+import type { BacktestReport, BacktestResponse, CheckStart, MarketFieldsValue, ParsedRule, Rule } from '../types';
 import type { ErrorDescription } from '@/common/api/describe-http-error';
 import { describeBacktestError } from '../utils/describe-backtest-error';
 import { defaultMarketFields, toMarketRequest, type MarketFieldErrors } from '../utils/market';
@@ -19,12 +20,14 @@ import { parseRuleText, ruleToText, type RuleTextResult } from '../utils/rule-te
 
 // "/backtest/rule" — Voie B: text → rule (local AI) → the user checks it, corrects it or writes it → backtest → /results
 function RuleBacktestPage() {
+  // opened with a saved strategy to change it, or with nothing
+  const { state }: { state: CheckStart | null } = useLocation();
   const [text, setText] = useState<string>('');
   // the rule as JSON text, written by the AI or by the user: the only source of what is shown and run
-  const [json, setJson] = useState<string>('');
+  const [json, setJson] = useState<string>(() => (state?.rule ? ruleToText(state.rule) : ''));
   /** Null once the user wrote or changed the rule: it is theirs, no longer the translation of the sentence. */
   const [attempts, setAttempts] = useState<number | null>(null);
-  const [market, setMarket] = useState<MarketFieldsValue>(defaultMarketFields);
+  const [market, setMarket] = useState<MarketFieldsValue>(() => state?.market ?? defaultMarketFields());
   const [loading, setLoading] = useState<'parse' | 'run' | null>(null);
   const [error, setError] = useState<ErrorDescription | null>(null);
   const [marketErrors, setMarketErrors] = useState<MarketFieldErrors>({});
@@ -128,6 +131,7 @@ function RuleBacktestPage() {
               </div>
             </Stack>
           </Card>
+          <SaveStrategy rule={rule} />
           <Card title="Or start with a check"><NextChecks rule={rule} market={market} busy={loading !== null} /></Card>
         </>
       )}

@@ -6,7 +6,7 @@ import { availableRules, averageCorrelation, averageDrawdown, rulesError, smooth
 it('availableRules puts the rule of the user first', () => {
   const own: Rule = { version: 1, long: { type: 'obv' } };
   expect(availableRules(own)).toEqual([own, ...EXAMPLE_RULES]);
-  expect(availableRules(undefined)).toBe(EXAMPLE_RULES);
+  expect(availableRules(undefined)).toEqual(EXAMPLE_RULES);
   // the AI wrote one of the examples: offered once
   const same: Rule = { version: 1, long: EXAMPLE_RULES[4]!.long };
   expect(availableRules(same)).toEqual([same, ...EXAMPLE_RULES.filter((_, k) => k !== 4)]);
@@ -32,4 +32,10 @@ it('smoothsRisk asks for less risk and no worse return for that risk', () => {
   const alone = figures(20, 1);
   expect([figures(12, 1.2), figures(12, 1), figures(12, 0.6), figures(25, 2), figures(20, 2)].map((pair) => smoothsRisk(pair, alone)))
     .toEqual([true, true, false, false, false]);
+});
+
+it('availableRules lists the saved strategies before the ready-made ones, each rule once', () => {
+  const opened: Rule = { version: 1, long: { type: 'obv' } };
+  const other: Rule = { version: 1, name: 'Other', long: { type: 'adx' } };
+  expect(availableRules(opened, [{ ...opened, name: 'Kept' }, other])).toEqual([opened, other, ...EXAMPLE_RULES]);
 });

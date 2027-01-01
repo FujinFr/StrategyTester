@@ -10,6 +10,7 @@ import MarketFields from '../components/MarketFields';
 import RobustnessPanel from '../components/RobustnessPanel';
 import type { BacktestResponse, CheckStart, MarketFieldsValue, MarketRequest, PortfolioResponse, Rule } from '../types';
 import { describeBacktestError } from '../utils/describe-backtest-error';
+import { useSavedStrategies, type SavedStrategies } from '../hooks/useSavedStrategies';
 import { describeRule } from '../utils/describe-rule';
 import { splitInHalves, type Half, type HalfResult } from '../utils/halves';
 import { defaultMarketFields, toMarketRequest, type MarketFieldErrors, type MarketResult } from '../utils/market';
@@ -22,7 +23,8 @@ type Report = { variants: VariantResult[]; halves: HalfResult[] };
 // "/backtest/robustness" — one rule (the one of "/backtest/rule" or a ready-made one), with its periods made shorter and longer, then on each half of the dates
 function RobustnessPage() {
   const { state }: { state: CheckStart | null } = useLocation();
-  const [rules] = useState<Rule[]>(() => availableRules(state?.rule));
+  const { saved }: SavedStrategies = useSavedStrategies();
+  const [rules] = useState<Rule[]>(() => availableRules(state?.rule, saved.map(({ rule }) => rule)));
   const [picked, setPicked] = useState<number>(0);
   const [market, setMarket] = useState<MarketFieldsValue>(() => state?.market ?? defaultMarketFields());
   const [errors, setErrors] = useState<MarketFieldErrors>({});

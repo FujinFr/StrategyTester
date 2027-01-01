@@ -9,6 +9,7 @@ import LuckPanel from '../components/LuckPanel';
 import MetricsPanel from '../components/MetricsPanel';
 import NextChecks from '../components/NextChecks';
 import ReadingPanel from '../components/ReadingPanel';
+import SaveStrategy from '../components/SaveStrategy';
 import TradeTable from '../components/TradeTable';
 import { toMarketFields } from '../utils/market';
 import { describeTested, reportTitle } from '../utils/read-report';
@@ -43,6 +44,7 @@ function ResultsPage() {
       </Card>
       <MetricsPanel resultMetrics={result.metrics} holding={result.buyAndHold?.metrics} />
       {result.tested && <Card title="Check it further"><NextChecks rule={result.tested.rule} market={toMarketFields(result.tested.market)} /></Card>}
+      {result.tested && <SaveStrategy rule={result.tested.rule} />}
       <ConsistencyPanel result={result} />
       <LuckPanel result={result} />
       {result.funding && <FundingPanel funding={result.funding} />}

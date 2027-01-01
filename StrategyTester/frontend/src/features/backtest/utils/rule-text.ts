@@ -12,9 +12,19 @@ export function parseRuleText(text: string): RuleTextResult {
   }
 }
 
+/** For what comes from storage, possibly edited by hand. */
+export function isRule(value: unknown): value is Rule {
+  return parseRuleText(JSON.stringify(value) ?? '').ok;
+}
+
 /** `{...}` as text, ready to be edited. */
 export function ruleToText(rule: Rule): string {
   return JSON.stringify(rule, null, 2);
+}
+
+/** Same signals, whatever their names. */
+export function isSameRule(a: Rule, b: Rule): boolean {
+  return JSON.stringify([a.long, a.short]) === JSON.stringify([b.long, b.short]);
 }
 
 function checkRule(value: unknown): RuleTextResult {
