@@ -1,3 +1,5 @@
+use memecoin_core::PaperConfig;
+
 use super::*;
 use crate::config::Secret;
 
@@ -71,8 +73,16 @@ fn from_settings_keeps_the_operators_values_and_the_production_limits() {
     assert_eq!(config.max_live, 42);
     assert_eq!(config.reconnect_min, Duration::from_millis(500));
     assert_eq!(config.reconnect_max, Duration::from_secs(20));
-    assert_eq!(config.ping_every, Duration::from_secs(45));
+    assert_eq!(config.repeat_after, REPEAT_AFTER);
+    assert_eq!(config.ping_every, PING_EVERY);
     assert_eq!(config.write_queue, WRITE_QUEUE);
     assert_eq!(config.write_timeout, WRITE_TIMEOUT);
     assert_eq!(config.drain_timeout, DRAIN_TIMEOUT);
+}
+
+#[test]
+fn a_quiet_curve_never_gets_too_old_for_the_simulation_on_a_live_connection() {
+    // A second of margin for the check, one for the rounding of `CurvePoint::at`.
+    let oldest: Duration = REPEAT_AFTER + PING_EVERY + PONG_TIMEOUT + Duration::from_secs(2);
+    assert!(oldest < Duration::from_secs(PaperConfig::default().max_curve_age_secs));
 }

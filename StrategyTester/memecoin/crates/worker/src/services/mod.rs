@@ -26,7 +26,7 @@ pub use assessment::{Assessment, Rules};
 pub use breaker::BreakerConfig;
 pub(crate) use breaker::{Gate, SinkBreaker};
 pub use credit_meter::{BudgetMode, CreditMeter};
-pub use curve_tracker::{Action, Snapshot, Tracker, TrackerStats};
+pub use curve_tracker::{Action, REPEAT_AFTER, Snapshot, Tracker, TrackerStats};
 pub(crate) use heartbeat::{Beat, Heartbeat};
 pub use history::History;
 pub use market_hype::{Aged, HISTORY_HOURS, SLOT_MINUTES, hype_input};

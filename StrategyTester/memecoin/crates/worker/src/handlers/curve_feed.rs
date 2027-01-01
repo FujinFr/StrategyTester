@@ -47,7 +47,7 @@ use crate::integrations::solana_pubsub::{
 };
 use crate::repositories::SnapshotSink;
 use crate::services::{
-    Action, Beat, BudgetMode, CreditMeter, Heartbeat, Snapshot, Tracker, TrackerStats,
+    Action, Beat, BudgetMode, CreditMeter, Heartbeat, REPEAT_AFTER, Snapshot, Tracker, TrackerStats,
 };
 use crate::utils::retry::ReconnectWaits;
 use crate::utils::text::snippet;
@@ -57,9 +57,9 @@ use crate::utils::text::snippet;
 pub const START_QUEUE: usize = 256;
 /// Snapshots waiting for the writer (feed → database).
 pub const WRITE_QUEUE: usize = 1024;
-/// A ping this often: a cut that sends no Close frame must be noticed within a token's first
-/// minutes, and Helius closes a connection left quiet for 10 minutes.
-pub const PING_EVERY: Duration = Duration::from_secs(45);
+/// A ping this often. Its answer is what lets a quiet curve be written again (see
+/// `REPEAT_AFTER`), and what notices a cut that sends no Close frame.
+pub const PING_EVERY: Duration = Duration::from_secs(15);
 /// A ping unanswered for this long means the connection is dead.
 pub const PONG_TIMEOUT: Duration = Duration::from_secs(10);
 /// How often the summary line is logged.
@@ -97,6 +97,8 @@ pub struct FeedConfig {
     pub reconnect_max: Duration,
     /// See [`HEALTHY_AFTER`].
     pub healthy_after: Duration,
+    /// See [`REPEAT_AFTER`].
+    pub repeat_after: Duration,
     pub ping_every: Duration,
     pub pong_timeout: Duration,
     pub summary_every: Duration,
@@ -123,6 +125,7 @@ impl FeedConfig {
             reconnect_min,
             reconnect_max,
             healthy_after: HEALTHY_AFTER,
+            repeat_after: REPEAT_AFTER,
             ping_every: PING_EVERY,
             pong_timeout: PONG_TIMEOUT,
             summary_every: SUMMARY_EVERY,
@@ -219,7 +222,7 @@ where
 {
     let mut feed = Feed {
         config,
-        tracker: Tracker::new(config.max_live),
+        tracker: Tracker::new(config.max_live, config.repeat_after),
         meter: CreditMeter::new(config.monthly_credits, config.budget_percent),
         requests,
         requests_open: true,
@@ -422,7 +425,8 @@ impl Feed<'_> {
             .start(&request.mint, &request.address, Instant::now(), window)
     }
 
-    /// One read from the socket: the actions a text frame asks for, or the end of the session.
+    /// One read from the socket: the actions a text frame asks for, then the quiet curves to write
+    /// again (any frame proves the connection alive), or the end of the session.
     fn on_frame(
         &mut self,
         frame: Option<Result<Message, SocketError>>,
@@ -430,10 +434,12 @@ impl Feed<'_> {
         if let Some(Ok(message)) = &frame {
             self.count_received(message.len());
         }
-        match read(frame)? {
-            Received::Text(text) => Ok(self.on_text(text.as_str())),
-            Received::Other => Ok(Vec::new()),
-        }
+        let mut actions: Vec<Action> = match read(frame)? {
+            Received::Text(text) => self.on_text(text.as_str()),
+            Received::Other => Vec::new(),
+        };
+        actions.extend(self.tracker.repeat_quiet(Instant::now(), Utc::now()));
+        Ok(actions)
     }
 
     /// Every byte received is billed, whether the frame is useful or not.
@@ -564,6 +570,7 @@ impl Feed<'_> {
             unreadable_frames = self.stats.unreadable_frames,
             credits_used = self.meter.used_credits(),
             budget = ?self.meter.mode(),
+            repeated = tracker.repeated,
             stored = writer.inserted,
             late = writer.late,
             unknown_token = writer.unknown_token,

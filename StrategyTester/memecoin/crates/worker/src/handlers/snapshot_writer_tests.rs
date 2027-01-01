@@ -15,6 +15,7 @@ fn captured(mint: &str, seconds_ago: i64) -> Snapshot {
         slot: 10,
         captured_at: Utc::now() - TimeDelta::seconds(seconds_ago),
         state: CurveState::INITIAL,
+        is_repeat: false,
     }
 }
 
@@ -43,6 +44,7 @@ impl SnapshotSink for ScriptedSink {
         _mint: &str,
         _captured_at: DateTime<Utc>,
         _state: &CurveState,
+        _is_repeat: bool,
     ) -> Result<WriteOutcome, WriteError> {
         let call = self.calls.fetch_add(1, Ordering::SeqCst);
         match self.script.get(call) {
@@ -197,4 +199,21 @@ async fn a_lost_answer_is_retried_and_comes_back_as_a_duplicate() {
     let outcome = write_with_retry(&sink, &snapshot("MintA"), WRITE_TIMEOUT).await;
     assert_eq!(outcome.unwrap(), WriteOutcome::Duplicate);
     assert_eq!(sink.calls(), 2);
+}
+
+#[tokio::test]
+async fn a_repeat_never_takes_the_last_places_of_the_queue() {
+    let sink = Arc::new(ScriptedSink::new(vec![None; 10])); // hangs: nothing leaves the queue
+    let writer = SnapshotWriter::spawn(sink, 8, WRITE_TIMEOUT);
+    let repeat = || Snapshot {
+        is_repeat: true,
+        ..snapshot("Quiet")
+    };
+    // No await here: the task has not run, so the 8 places are counted exactly.
+    let queued = (0..8)
+        .filter(|_| writer.try_queue(repeat()).is_ok())
+        .count();
+    assert_eq!(queued, 7, "refused once fewer than 2 places are free");
+    writer.try_queue(snapshot("Moving")).unwrap();
+    assert!(writer.try_queue(snapshot("Moving")).is_err());
 }

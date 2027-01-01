@@ -63,7 +63,7 @@ fn ms(n: u64) -> Duration {
 
 /// A connected tracker whose `MINT` subscription is sent (request id returned), not yet acked.
 fn pending(t0: Instant) -> (Tracker, u64) {
-    let mut tracker = Tracker::new(900);
+    let mut tracker = Tracker::new(900, REPEAT_AFTER);
     tracker.on_connected(t0);
     let Some(Action::Subscribe { request_id, .. }) = tracker.start(MINT, CURVE, t0, WINDOW) else {
         panic!("a new token must be subscribed");
@@ -114,7 +114,7 @@ fn is_unsubscribe_of(action: &Action, subscription: u64) -> bool {
 #[test]
 fn a_new_token_is_subscribed_by_its_curve_address() {
     let t0 = Instant::now();
-    let mut tracker = Tracker::new(900);
+    let mut tracker = Tracker::new(900, REPEAT_AFTER);
     tracker.on_connected(t0);
 
     let action = tracker.start(MINT, CURVE, t0, WINDOW);
@@ -137,7 +137,7 @@ fn a_token_already_followed_is_not_subscribed_twice() {
 #[test]
 fn past_max_live_a_new_token_is_counted_and_not_followed() {
     let t0 = Instant::now();
-    let mut tracker = Tracker::new(1);
+    let mut tracker = Tracker::new(1, REPEAT_AFTER);
     tracker.on_connected(t0);
     tracker.start(MINT, CURVE, t0, WINDOW);
 
@@ -149,7 +149,7 @@ fn past_max_live_a_new_token_is_counted_and_not_followed() {
 #[test]
 fn a_token_started_while_disconnected_waits_for_the_connection() {
     let t0 = Instant::now();
-    let mut tracker = Tracker::new(900);
+    let mut tracker = Tracker::new(900, REPEAT_AFTER);
 
     assert_eq!(tracker.start(MINT, CURVE, t0, WINDOW), None);
     assert_eq!(tracker.live(), 1);
@@ -306,6 +306,7 @@ fn a_new_state_is_written_with_its_slot_and_reception_time() {
             slot: 100,
             captured_at: wall(),
             state: s,
+            is_repeat: false,
         })]
     );
     assert_eq!(tracker.stats().written, 1);
@@ -451,7 +452,7 @@ fn a_notification_at_the_deadline_is_not_written() {
 fn each_token_keeps_the_window_it_started_with() {
     // The degraded mode only shortens the window of tokens started after it (ADR-018).
     let t0 = Instant::now();
-    let mut tracker = Tracker::new(900);
+    let mut tracker = Tracker::new(900, REPEAT_AFTER);
     tracker.on_connected(t0);
     tracker.start("Normal", "CurveN", t0, WINDOW);
     tracker.start("Degraded", "CurveD", t0, Duration::from_secs(60));
@@ -465,7 +466,7 @@ fn each_token_keeps_the_window_it_started_with() {
 #[test]
 fn next_deadline_is_the_earliest_one() {
     let t0 = Instant::now();
-    let mut tracker = Tracker::new(900);
+    let mut tracker = Tracker::new(900, REPEAT_AFTER);
     assert_eq!(tracker.next_deadline(), None);
 
     tracker.start("A", "CurveA", t0, WINDOW);
@@ -482,7 +483,7 @@ fn next_deadline_is_the_earliest_one() {
 #[test]
 fn after_a_reconnection_only_the_live_tokens_are_subscribed_again() {
     let t0 = Instant::now();
-    let mut tracker = Tracker::new(900);
+    let mut tracker = Tracker::new(900, REPEAT_AFTER);
     tracker.on_connected(t0);
     tracker.start("Short", "CurveS", t0, Duration::from_secs(10));
     tracker.start("Long", "CurveL", t0, WINDOW);
@@ -524,8 +525,7 @@ fn an_expiry_while_disconnected_sends_nothing() {
 }
 
 #[test]
-fn the_last_state_survives_a_reconnection() {
-    // The first notification after resubscribing repeats the current state: it is not a new snapshot.
+fn a_notification_after_a_reconnection_with_the_same_state_is_not_a_change() {
     let t0 = Instant::now();
     let mut tracker = following(t0);
     let s = state(31_000_000_000);
@@ -696,7 +696,7 @@ fn frames_after_the_orphan_unsubscribe_of_a_late_ack_are_dropped() {
 #[test]
 fn a_slot_freed_by_an_end_can_be_taken_again() {
     let t0 = Instant::now();
-    let mut tracker = Tracker::new(1);
+    let mut tracker = Tracker::new(1, REPEAT_AFTER);
     tracker.on_connected(t0);
     tracker.start(MINT, CURVE, t0, WINDOW);
     tracker.on_tick(t0 + WINDOW);
@@ -712,7 +712,7 @@ fn a_slot_freed_by_an_end_can_be_taken_again() {
 #[test]
 fn an_overflowing_window_is_not_followed() {
     let t0 = Instant::now();
-    let mut tracker = Tracker::new(900);
+    let mut tracker = Tracker::new(900, REPEAT_AFTER);
     tracker.on_connected(t0);
 
     assert_eq!(tracker.start(MINT, CURVE, t0, Duration::MAX), None);
@@ -725,7 +725,7 @@ fn an_overflowing_window_is_not_followed() {
 #[test]
 fn tokens_are_subscribed_again_in_mint_order() {
     let t0 = Instant::now();
-    let mut tracker = Tracker::new(900);
+    let mut tracker = Tracker::new(900, REPEAT_AFTER);
     for (mint, curve) in [
         ("MintC", "CurveC"),
         ("MintA", "CurveA"),
@@ -749,7 +749,7 @@ fn tokens_are_subscribed_again_in_mint_order() {
 #[test]
 fn request_ids_are_never_reused() {
     let t0 = Instant::now();
-    let mut tracker = Tracker::new(900);
+    let mut tracker = Tracker::new(900, REPEAT_AFTER);
     tracker.on_connected(t0);
     let mut ids = Vec::new();
     let mut collect = |actions: Vec<Action>| {
@@ -815,7 +815,7 @@ fn shutdown_unsubscribes_every_active_subscription_and_forgets_every_token() {
 
 #[test]
 fn shutdown_of_an_idle_tracker_does_nothing() {
-    let mut tracker = Tracker::new(900);
+    let mut tracker = Tracker::new(900, REPEAT_AFTER);
     assert!(tracker.shutdown().is_empty());
     assert_eq!(tracker.stats().shut_down, 0);
 }
@@ -888,4 +888,113 @@ fn after_a_shutdown_a_new_token_waits_for_a_connection() {
 
     assert_eq!(tracker.start("MintB", "CurveB", t0, WINDOW), None);
     assert_eq!(tracker.live(), 1);
+}
+
+// ── quiet curves ───────────────────────────────────────────────────────────────────────────
+
+/// A tracker whose `MINT` curve was written at `t0`, then said nothing.
+fn quiet_since(t0: Instant) -> Tracker {
+    let mut tracker = following(t0);
+    tracker.on_account(&update(100, &state(31_000_000_000)), t0, wall());
+    tracker
+}
+
+/// Resubscribes `MINT` after a cut, under `SUB`.
+fn reconnect(tracker: &mut Tracker, now: Instant) {
+    tracker.on_disconnected();
+    let actions = tracker.on_connected(now);
+    let [Action::Subscribe { request_id, .. }] = actions.as_slice() else {
+        panic!("one resubscription expected");
+    };
+    tracker.on_subscribe_ack(*request_id, SUB, now);
+}
+
+#[test]
+fn a_quiet_curve_is_written_again_as_a_repeat_dated_from_the_frame() {
+    let t0 = Instant::now();
+    let mut tracker = quiet_since(t0);
+    let at = wall() + chrono::Duration::seconds(30);
+
+    assert!(
+        tracker
+            .repeat_quiet(t0 + REPEAT_AFTER - ms(1), at)
+            .is_empty()
+    );
+    assert_eq!(
+        tracker.repeat_quiet(t0 + REPEAT_AFTER + REPEAT_CHECK_EVERY, at),
+        vec![Action::Write(Snapshot {
+            mint: MINT.to_owned(),
+            slot: 100,
+            captured_at: at,
+            state: state(31_000_000_000),
+            is_repeat: true,
+        })]
+    );
+    assert_eq!(tracker.stats().repeated, 1);
+    assert_eq!(tracker.stats().written, 1);
+}
+
+#[test]
+fn a_repeat_waits_for_its_turn_like_a_change() {
+    let t0 = Instant::now();
+    let mut tracker = quiet_since(t0);
+    assert_eq!(tracker.repeat_quiet(t0 + REPEAT_AFTER, wall()).len(), 1);
+
+    let second = t0 + REPEAT_AFTER * 2;
+    assert!(tracker.repeat_quiet(second - ms(1), wall()).is_empty());
+    assert_eq!(
+        tracker
+            .repeat_quiet(second + REPEAT_CHECK_EVERY, wall())
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn a_curve_that_moved_recently_or_never_spoke_is_not_repeated() {
+    let t0 = Instant::now();
+    let mut moved = quiet_since(t0);
+    moved.on_account(&update(101, &state(32_000_000_000)), t0 + ms(9_000), wall());
+    assert!(moved.repeat_quiet(t0 + REPEAT_AFTER, wall()).is_empty());
+
+    assert!(
+        following(t0)
+            .repeat_quiet(t0 + REPEAT_AFTER, wall())
+            .is_empty()
+    );
+}
+
+#[test]
+fn after_a_cut_nothing_is_repeated_until_the_curve_speaks_again() {
+    let t0 = Instant::now();
+    let mut tracker = quiet_since(t0);
+    reconnect(&mut tracker, t0 + ms(10));
+
+    let due = t0 + REPEAT_AFTER;
+    assert!(tracker.repeat_quiet(due, wall()).is_empty());
+
+    // The same state counts: it is what the curve is now.
+    let heard = due + REPEAT_CHECK_EVERY;
+    tracker.on_account(&update(100, &state(31_000_000_000)), heard, wall());
+    assert_eq!(tracker.repeat_quiet(heard, wall()).len(), 1);
+}
+
+#[test]
+fn after_an_unreadable_change_nothing_is_repeated() {
+    let t0 = Instant::now();
+    let mut tracker = quiet_since(t0);
+    let broken = AccountUpdate {
+        data: vec![1, 2, 3],
+        ..update(101, &state(31_000_000_000))
+    };
+    tracker.on_account(&broken, t0 + ms(5), wall());
+
+    assert!(tracker.repeat_quiet(t0 + REPEAT_AFTER, wall()).is_empty());
+}
+
+#[test]
+fn past_its_window_a_curve_is_not_repeated() {
+    let t0 = Instant::now();
+    let mut tracker = quiet_since(t0);
+    assert!(tracker.repeat_quiet(t0 + WINDOW, wall()).is_empty());
 }

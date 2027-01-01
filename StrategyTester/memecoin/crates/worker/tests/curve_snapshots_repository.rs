@@ -92,7 +92,9 @@ async fn a_snapshot_is_stored_and_read_back_exactly() {
     let token = insert_token(&db, MINT).await;
     let writer = MongoSnapshotWriter::new(&db, RAW_LIFE);
 
-    let outcome = writer.write(MINT, at(1_800_000_000_123), &state()).await;
+    let outcome = writer
+        .write(MINT, at(1_800_000_000_123), &state(), false)
+        .await;
     assert_eq!(outcome.unwrap(), WriteOutcome::Inserted);
 
     let stored: CurveSnapshotDoc = db
@@ -103,7 +105,7 @@ async fn a_snapshot_is_stored_and_read_back_exactly() {
         .expect("one snapshot");
     assert_eq!(
         stored,
-        CurveSnapshotDoc::new(token, at(1_800_000_000_123), &state())
+        CurveSnapshotDoc::new(token, at(1_800_000_000_123), &state(), false)
     );
     // The value above 2^63 survives as an exact Decimal128.
     assert_eq!(
@@ -120,9 +122,15 @@ async fn writing_the_same_instant_twice_is_a_duplicate_not_an_error() {
     insert_token(&db, MINT).await;
     let writer = MongoSnapshotWriter::new(&db, RAW_LIFE);
 
-    let first = writer.write(MINT, at(1_800_000_000_000), &state()).await;
-    let second = writer.write(MINT, at(1_800_000_000_000), &state()).await;
-    let later = writer.write(MINT, at(1_800_000_001_000), &state()).await;
+    let first = writer
+        .write(MINT, at(1_800_000_000_000), &state(), false)
+        .await;
+    let second = writer
+        .write(MINT, at(1_800_000_000_000), &state(), false)
+        .await;
+    let later = writer
+        .write(MINT, at(1_800_000_001_000), &state(), false)
+        .await;
 
     assert_eq!(first.unwrap(), WriteOutcome::Inserted);
     assert_eq!(second.unwrap(), WriteOutcome::Duplicate);
@@ -142,12 +150,16 @@ async fn an_unknown_mint_writes_nothing_and_is_not_cached() {
     let db = scratch_database("snapunknown").await;
     let writer = MongoSnapshotWriter::new(&db, RAW_LIFE);
 
-    let outcome = writer.write(MINT, at(1_800_000_000_000), &state()).await;
+    let outcome = writer
+        .write(MINT, at(1_800_000_000_000), &state(), false)
+        .await;
     assert_eq!(outcome.unwrap(), WriteOutcome::UnknownToken);
 
     // The token shows up afterwards: the earlier miss must not be remembered.
     insert_token(&db, MINT).await;
-    let outcome = writer.write(MINT, at(1_800_000_000_000), &state()).await;
+    let outcome = writer
+        .write(MINT, at(1_800_000_000_000), &state(), false)
+        .await;
     assert_eq!(outcome.unwrap(), WriteOutcome::Inserted);
     db.drop().await.unwrap();
 }
@@ -158,7 +170,9 @@ async fn the_token_id_is_looked_up_once_then_served_from_the_cache() {
     let db = scratch_database("snapcache").await;
     insert_token(&db, MINT).await;
     let writer = MongoSnapshotWriter::new(&db, RAW_LIFE);
-    let first = writer.write(MINT, at(1_800_000_000_000), &state()).await;
+    let first = writer
+        .write(MINT, at(1_800_000_000_000), &state(), false)
+        .await;
     assert_eq!(first.unwrap(), WriteOutcome::Inserted);
 
     // Without the cache the next write would not find the token any more.
@@ -166,7 +180,9 @@ async fn the_token_id_is_looked_up_once_then_served_from_the_cache() {
         .delete_many(doc! {})
         .await
         .unwrap();
-    let second = writer.write(MINT, at(1_800_000_001_000), &state()).await;
+    let second = writer
+        .write(MINT, at(1_800_000_001_000), &state(), false)
+        .await;
     assert_eq!(second.unwrap(), WriteOutcome::Inserted);
     db.drop().await.unwrap();
 }
@@ -190,14 +206,14 @@ async fn one_snapshot_per_minute_and_the_end_of_the_curve_are_kept_for_good() {
         (62_000, end),
     ] {
         writer
-            .write(MINT, at(minute + after), &state)
+            .write(MINT, at(minute + after), &state, false)
             .await
             .unwrap();
     }
     // a replay changes nothing, even by a worker that remembers nothing
     let writer = MongoSnapshotWriter::new(&db, RAW_LIFE);
     writer
-        .write(MINT, at(minute + 59_999), &state())
+        .write(MINT, at(minute + 59_999), &state(), false)
         .await
         .unwrap();
 
@@ -216,5 +232,34 @@ async fn one_snapshot_per_minute_and_the_end_of_the_curve_are_kept_for_good() {
     }
     let week = Some(604_800_000);
     assert_eq!(lives, [None, week, None, week, None]);
+    db.drop().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs MONGODB_TEST_URI"]
+async fn a_repeat_is_flagged_expires_and_leaves_its_minute_to_the_next_change() {
+    let db = scratch_database("snaprepeat").await;
+    insert_token(&db, MINT).await;
+    let writer = MongoSnapshotWriter::new(&db, RAW_LIFE);
+    let minute = 1_800_000_000_000; // a whole minute
+    for (after, is_repeat) in [(0, false), (60_000, true), (61_000, false)] {
+        writer
+            .write(MINT, at(minute + after), &state(), is_repeat)
+            .await
+            .unwrap();
+    }
+
+    let mut found = db
+        .collection::<Document>("curvesnapshots")
+        .find(doc! {})
+        .sort(doc! { "capturedAt": 1 })
+        .await
+        .unwrap();
+    let mut stored: Vec<(Option<bool>, bool)> = Vec::new();
+    while found.advance().await.unwrap() {
+        let doc = found.deserialize_current().unwrap();
+        stored.push((doc.get_bool("isRepeat").ok(), doc.contains_key("expiresAt")));
+    }
+    assert_eq!(stored, [(None, false), (Some(true), true), (None, false)]);
     db.drop().await.unwrap();
 }
