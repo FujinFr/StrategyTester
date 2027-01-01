@@ -79,8 +79,8 @@ export class BacktestService {
     const { coin }: { coin: string } = request.window;
     try {
       const candles: Float64Array = await this.marketDataService.findFlatCandles(request.window);
-      const { metrics }: IBacktestResult = await this.engineService.runRule(candles, request);
-      return { coin, metrics, error: null };
+      const { metrics, equity }: IBacktestResult = await this.engineService.runRule(candles, request);
+      return isSolvent(equity) ? { coin, metrics, error: null } : { coin, metrics: null, error: WIPED_OUT };
     } catch (error) {
       if (!isAboutThisCoin(error)) throw error;
       return { coin, metrics: null, error: error.message };
