@@ -174,6 +174,22 @@ export interface CoinDto {
   dayChangePct: number | null
 };
 
+/** One hour of GET /api/market-data/open-interest (mirror of OpenInterestPointDto). */
+export interface OpenInterestPoint {
+  /** Start of the hour, Unix seconds. */
+  time: number,
+  /** Open positions in coins, one side only. */
+  coins: number,
+  markPrice: number
+};
+
+export interface OpenInterestHistory {
+  /** False when the server has no database: nothing will ever come. */
+  isRecording: boolean,
+  /** Oldest first; an hour that was missed is absent. */
+  points: OpenInterestPoint[]
+};
+
 // ── Several rules on one coin ─────────────────────────────────────────────────
 
 /** POST /api/backtest/rule/portfolio (mirror of PortfolioRuleDto): 2 to 10 rules as JSON texts, each once. */

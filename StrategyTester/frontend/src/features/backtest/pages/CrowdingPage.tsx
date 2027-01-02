@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Alert, Stack, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { Alert, Autocomplete, Stack, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Card, HttpErrorMessage, Loader, PageHeader } from '@/common/components';
 import { formatCompactUsd } from '@/common/utils/format';
 import CrowdedTable from '../components/CrowdedTable';
+import OpenInterestPanel from '../components/OpenInterestPanel';
 import { useCoins } from '../hooks/useCoins';
-import type { CoinDto } from '../types';
+import { useOpenInterest } from '../hooks/useOpenInterest';
+import type { CoinDto, OpenInterestHistory } from '../types';
 import { crowdedCoins, MIN_OPEN_INTEREST_USD, type CrowdedCoin, type CrowdedSide } from '../utils/crowding';
 
 const MEANING: Record<CrowdedSide, string> = {
@@ -41,10 +43,36 @@ function CrowdingPage() {
           </p>
         </Stack>
       </Card>
+      {coins.data && coins.data.length > 0 && <PositionsOverTime coins={coins.data} suggested={crowded[0]?.coin ?? coins.data[0].coin} />}
       <Alert severity="warning">
         A crowded side can stay crowded for weeks. This list shows a risk, not a signal: nothing here has been backtested.
       </Alert>
     </div>
+  );
+}
+
+/** The history of one asset: the suggested one until another is picked. */
+function PositionsOverTime({ coins, suggested }: { coins: CoinDto[]; suggested: string }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const coin: string = picked ?? suggested;
+  const history: UseQueryResult<OpenInterestHistory> = useOpenInterest(coin);
+  return (
+    <Card title="Positions over time">
+      <Stack spacing={2}>
+        <Autocomplete
+          disableClearable
+          size="small"
+          id="open-interest-coin"
+          options={coins.map((listed) => listed.coin)}
+          value={coin}
+          onChange={(_event, next) => setPicked(next)}
+          renderInput={(params) => <TextField {...params} label="Asset" />}
+        />
+        <Loader active={history.isPending} label="Reading the recorded positions" />
+        {history.error && <HttpErrorMessage error={history.error} />}
+        {history.data && <OpenInterestPanel history={history.data} />}
+      </Stack>
+    </Card>
   );
 }
 
