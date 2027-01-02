@@ -1,6 +1,7 @@
 // The backtester's REST calls, all through common/api/http.ts (relative URLs, typed HttpError).
 import { getJson, postJson } from '@/common/api/http';
-import type { BacktestRequest, BacktestResponse, CoinDto, CompareRuleRequest, ComparisonResponse, DcaRequest, DcaResponse, FollowRequest, FollowResponse, ParsedRule, PortfolioRequest, PortfolioResponse, RuleBacktestRequest } from '../types';
+import { queryString } from '@/common/api/query-string';
+import type { BacktestRequest, BacktestResponse, CoinDto, CompareRuleRequest, ComparisonResponse, DcaRequest, DcaResponse, FollowRequest, FollowResponse, OpenInterestHistory, ParsedRule, PortfolioRequest, PortfolioResponse, RuleBacktestRequest } from '../types';
 
 /** Voie A: predefined strategy by id. */
 export function runBacktest(request: BacktestRequest): Promise<BacktestResponse> {
@@ -40,4 +41,9 @@ export function runDca(request: DcaRequest): Promise<DcaResponse> {
 /** The coins that trade now, most traded first. */
 export function fetchCoins(): Promise<CoinDto[]> {
   return getJson<CoinDto[]>('/api/market-data/coins');
+}
+
+/** The open positions of a coin, hour by hour, as the server recorded them. */
+export function fetchOpenInterest(coin: string): Promise<OpenInterestHistory> {
+  return getJson<OpenInterestHistory>(`/api/market-data/open-interest${queryString({ coin })}`);
 }

@@ -92,4 +92,23 @@ it('once closed, is not opened again by a recorder that was still running', asyn
     const records = await database.model(OpenInterest.name, OpenInterestSchema, 'openinterests').find({ hour }).lean();
     expect(records).toEqual([expect.objectContaining({ coin: 'BTC', coins: 10.5, markPrice: 40_000, measuredAt: expect.any(Date) })]);
   });
+
+  it('gives the hours of one coin back, oldest first, without those older than 90 days', async () => {
+    const now = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+    const record = async (hour: number, openInterestOfSol: string) => {
+      perps.mockResolvedValueOnce([
+        { name: 'SOL', isDelisted: false, openInterest: openInterestOfSol, markPx: '200' },
+        { name: 'ETH', isDelisted: false, openInterest: '7', markPx: '3000' },
+      ]);
+      await openInterest.record(new Date(hour));
+    };
+    await record(now, '12');
+    await record(now - 3_600_000, '11');
+    await record(now - 91 * DAY, '1');
+    expect(await openInterest.findHistory('SOL')).toEqual({
+      isRecording: true,
+      points: [{ time: now / 1000 - 3_600, coins: 11, markPrice: 200 }, { time: now / 1000, coins: 12, markPrice: 200 }],
+    });
+    expect(await openInterest.findHistory('DOGE')).toEqual({ isRecording: true, points: [] });
+  });
 });
